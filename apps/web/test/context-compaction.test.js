@@ -224,17 +224,34 @@ describe('compactionWatermarkTokens / shouldShowWatermark', () => {
     assert.equal(compactionWatermarkTokens([], 1000000), null);
     assert.equal(compactionWatermarkTokens(norm([{ script: 's', threshold: { mode: 'percent', value: 75 }, enabled: false }]), 1000000), null);
   });
-  it('shouldShowWatermark: hidden until within 100K of the line, shown at/past it', () => {
-    // watermark 750K, near window 100K → visible from 650K up
-    assert.equal(shouldShowWatermark(750000, 649999), false);
-    assert.equal(shouldShowWatermark(750000, 650000), true);   // exactly 100K away
-    assert.equal(shouldShowWatermark(750000, 749000), true);
-    assert.equal(shouldShowWatermark(750000, 800000), true);   // already past the line
+  it('shouldShowWatermark: hidden until within 10% of the window below the line, shown at/past it', () => {
+    // watermark 750K on a 1M window, near window = 10% of 1M = 100K → visible from 650K up
+    assert.equal(shouldShowWatermark(750000, 649999, 1000000), false);
+    assert.equal(shouldShowWatermark(750000, 650000, 1000000), true);   // exactly 10% of window away
+    assert.equal(shouldShowWatermark(750000, 749000, 1000000), true);
+    assert.equal(shouldShowWatermark(750000, 800000, 1000000), true);   // already past the line
+  });
+  it('shouldShowWatermark: near window scales with the window cap, not a fixed token count', () => {
+    // 1M window: near = 100K; 200K window: near = 20K; 10M window: near = 1M
+    assert.equal(shouldShowWatermark(750000, 660000, 1000000), true);
+    assert.equal(shouldShowWatermark(150000, 129999, 200000), false);
+    assert.equal(shouldShowWatermark(150000, 130000, 200000), true);
+    assert.equal(shouldShowWatermark(7500000, 6499999, 10000000), false);
+    assert.equal(shouldShowWatermark(7500000, 6500000, 10000000), true);
+    // The 22%-usage case: watermark 75% on a 1M window — line must stay hidden at 220K
+    assert.equal(shouldShowWatermark(750000, 220000, 1000000), false);
+  });
+  it('shouldShowWatermark: without a window cap the threshold itself is the proximity base', () => {
+    // maxTokens missing/invalid → falls back to watermarkTokens so a percent-mode rule still gates sanely
+    assert.equal(shouldShowWatermark(750000, 674999, null), false);
+    assert.equal(shouldShowWatermark(750000, 675000, null), true);
+    assert.equal(shouldShowWatermark(750000, 675000, 0), true);
+    assert.equal(shouldShowWatermark(750000, 675000, NaN), true);
   });
   it('shouldShowWatermark: invalid inputs → false', () => {
-    assert.equal(shouldShowWatermark(null, 800000), false);
-    assert.equal(shouldShowWatermark(750000, 0), false);
-    assert.equal(shouldShowWatermark(0, 100), false);
+    assert.equal(shouldShowWatermark(null, 800000, 1000000), false);
+    assert.equal(shouldShowWatermark(750000, 0, 1000000), false);
+    assert.equal(shouldShowWatermark(0, 100, 1000000), false);
   });
 });
 

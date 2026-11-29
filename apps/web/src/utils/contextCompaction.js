@@ -349,16 +349,20 @@ export function compactionWatermarkTokens(items, maxTokens) {
   return best;
 }
 
-/** The watermark dashed line only appears once usage is within this many tokens of the compaction
- *  threshold (the "almost there" proximity window), so the bar stays clean far below the line. */
-export const WATERMARK_NEAR_TOKENS = 100 * 1000;
+/** The watermark dashed line only appears once usage enters the last stretch of the context window
+ *  before the compaction threshold — this share of the window's total tokens ("almost there" proximity),
+ *  so the bar stays clean far below the line. */
+export const WATERMARK_NEAR_WINDOW_SHARE = 0.1;
 
-/** Should the watermark line be visible? Only when currentTokens is within WATERMARK_NEAR_TOKENS
- *  of (or past) the watermark threshold. Both args are token counts; null/invalid → false. */
-export function shouldShowWatermark(watermarkTokens, currentTokens, nearTokens = WATERMARK_NEAR_TOKENS) {
+/** Should the watermark line be visible? Only when currentTokens is within the proximity window of (or
+ *  past) the watermark threshold — the proximity window is WATERMARK_NEAR_WINDOW_SHARE of maxTokens
+ *  (defaults to the threshold itself when no window cap is available). Null/invalid → false. */
+export function shouldShowWatermark(watermarkTokens, currentTokens, maxTokens = null, nearWindowShare = WATERMARK_NEAR_WINDOW_SHARE) {
   if (!(typeof watermarkTokens === 'number' && Number.isFinite(watermarkTokens) && watermarkTokens > 0)) return false;
   if (!(typeof currentTokens === 'number' && Number.isFinite(currentTokens) && currentTokens > 0)) return false;
-  return currentTokens >= watermarkTokens - nearTokens;
+  const max = (typeof maxTokens === 'number' && Number.isFinite(maxTokens) && maxTokens > 0) ? maxTokens : watermarkTokens;
+  const share = (typeof nearWindowShare === 'number' && Number.isFinite(nearWindowShare) && nearWindowShare > 0) ? nearWindowShare : WATERMARK_NEAR_WINDOW_SHARE;
+  return currentTokens >= watermarkTokens - max * share;
 }
 
 /** Whether the reading hits this command's threshold. */

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(web): **压缩水位线改为窗口最后 10% 才显示** — 虚线原以固定 ≤100K token 判定「接近阈值」，在 1M 窗口（Opus 4.5）上 22% 用量就出现；改为窗口上限的 10%：任意窗口大小下，75% 阈值都只在用量进入最后 10%（≥65%）后才显示。窗口上限不可用时以阈值自身作近邻基准。Coverage: `context-compaction.test.js`。
+
 - feat(web+server): **压缩设置入口图标改为压缩包 + 压缩规则支持项目独立配置** — 「上下文压缩设置」菜单行图标从「向内收缩」箭头改为「压缩包（归档盒）」图形，让用户直看出「打包压缩上下文」的含义。压缩规则从机器全局改为普通用户偏好（与 `themeColor` 一致），可随项目独立配置（fork）覆盖；无该配置的旧偏好仍归一化出内置默认规则，向前/向后兼容。Coverage: `api-preferences.test.js`, `project-prefs.test.js`, `context-compaction-wiring.test.js`。
 
 - feat(web): **压缩气泡正文补充压缩理由** — 正文从「已达到触发条件」改为「已触发 + 上下文持续在增长,及时压缩能保持响应质量」（18 语言同步），向用户解释为什么需要压缩而不只是规则命中。Coverage: `context-compaction-i18n.test.js`。

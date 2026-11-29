@@ -47,15 +47,15 @@ function LiveTagPopover({
   const merged = mergeSdkContextBar({ sdk, fallbackPercent: contextPercent, fallbackTokens: contextTokens });
   const effectiveColor = merged.sdkActive ? contextSeverityColor(merged.percent) : ctxColor;
   // Compaction watermark: the window cap comes from bar.maxTokens in SDK mode, degrading to contextWindow's size in PTY.
-  // The dashed line is only shown once usage is within 100K of the compaction threshold (shouldShowWatermark),
-  // so the bar stays clean while still far below the line.
+  // The dashed line is only shown once usage is within the last 10% of the window before the compaction
+  // threshold (shouldShowWatermark), so the bar stays clean while still far below the line.
   const watermarkPct = useMemo(() => {
     const items = normalizeCompactionConfig(contextCompaction);
     const maxTokens = (merged.bar && merged.bar.maxTokens > 0)
       ? merged.bar.maxTokens
       : (contextWindow && typeof contextWindow.context_window_size === 'number' ? contextWindow.context_window_size : null);
     const watermarkTokens = compactionWatermarkTokens(items, maxTokens);
-    if (!shouldShowWatermark(watermarkTokens, merged.tokens)) return null;
+    if (!shouldShowWatermark(watermarkTokens, merged.tokens, maxTokens)) return null;
     return compactionWatermarkPercent(items, maxTokens);
   }, [contextCompaction, merged.bar, merged.tokens, contextWindow]);
   const triggerStyle = useMemo(() => ({
