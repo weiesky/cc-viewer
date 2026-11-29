@@ -1,0 +1,60 @@
+apps/web/src/components/common/quickMenuIcons.jsx
+  s_886472cfd1f411::t_453c838f1bbd1f 119-120,124-126
+packages/app/test/api-preferences.test.js
+  s_886472cfd1f411::t_2e81e01a723753 108-110,142,144-145,156
+  s_886472cfd1f411::t_7f0c902e6ac26d 147,149,154
+  s_886472cfd1f411::t_e093c0b2ddda0f 159-166
+apps/web/src/components/chat/ChatInputBar.jsx
+  s_886472cfd1f411::t_5de659de17765d 627
+packages/app/server/routes/preferences.js
+  s_886472cfd1f411::t_f8a4154623a314 157-160
+packages/app/server/lib/project-prefs.js
+  s_886472cfd1f411::t_71f3b654c4ce8a 18,20
+  s_886472cfd1f411::t_aa6d5e12567f4f 84-85
+apps/web/src/components/terminal/TerminalPanel.jsx
+  s_886472cfd1f411::t_c0fe8698d8bd5f 2260
+  s_886472cfd1f411::t_3aa0475fe17563 648
+  s_886472cfd1f411::t_37019e5ecb071d 1853
+README.md
+  s_886472cfd1f411::t_c0ba97663331f7 167
+apps/web/src/contexts/SettingsContext.jsx
+  s_886472cfd1f411::t_e65226736394c2 125
+packages/app/test/project-prefs.test.js
+  s_886472cfd1f411::t_7a0996d2bb307e 219-235
+  s_886472cfd1f411::t_b11dc3d553d837 381-386
+  s_886472cfd1f411::t_047a8d93165486 184-201
+  s_886472cfd1f411::t_8bb988945028bd 138,144-148
+  s_886472cfd1f411::t_8f4152f0b6105f 81-86,99-109,111-112,115,117-118,121
+.changeset/compaction-archive-icon-forkable.md
+  s_886472cfd1f411::t_e5d4ecb7f58f9c 5,8
+  s_886472cfd1f411::t_196d6ac4b81fee 1-4,6-7,9-10
+docs/README.zh.md
+  s_886472cfd1f411::t_6bfb6ef60f37ea 186
+history.md
+  s_886472cfd1f411::t_da057f919a8dff 6
+  s_886472cfd1f411::t_39a98a78712414 5
+packages/app/server/routes/project-prefs.js
+  s_886472cfd1f411::t_b3eb3d9cd39652 42-47
+apps/web/test/context-compaction-wiring.test.js
+  s_886472cfd1f411::t_7e8697a561ae95 37-47
+apps/web/src/components/chat/ChatView.jsx
+  s_886472cfd1f411::t_9b165225dbc7f8 6711
+  s_886472cfd1f411::t_6d2e75398456af 3115-3117
+  s_886472cfd1f411::t_1d2abb7f1ba28f 6661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52eb7a112d224e875a98983729b35730ae42785d",
+  "prompts": {},
+  "sessions": {
+    "s_886472cfd1f411": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "452e31af-d133-4cc2-98e9-9ab7ecdcf9bc",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
