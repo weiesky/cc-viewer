@@ -624,7 +624,7 @@ function ChatInputBar({ inputRef, inputEmpty, inputSuggestion, terminalVisible, 
                         <span className={chrome.quickMenuLabel}>{t('ui.schedule.menuItem')}</span>
                       </button>
                     )}
-                    {/* Context compaction settings (global entry, independent of project binding) */}
+                    {/* Context compaction settings (always present, independent of project binding) */}
                     {onOpenCompactionSettings && (
                       <button
                         className={chrome.quickMenuRow}

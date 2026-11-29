@@ -39,6 +39,12 @@ function cleanPatch(patch) {
   const out = { ...patch };
   for (const k of Object.keys(out)) if (k[0] === '_') delete out[k];
   stripSensitive(out); // 含 auth/IM + logDir/claudeConfigDir + prefsByProject（单一来源）
+  // contextCompaction is a rule list; a non-array value would otherwise be persisted as-is and
+  // break older consumers. Drop malformed values rather than storing them (frontend normalizer
+  // already degrades a missing key to the built-in default rule).
+  if (Object.prototype.hasOwnProperty.call(out, 'contextCompaction') && !Array.isArray(out.contextCompaction)) {
+    delete out.contextCompaction;
+  }
   return out;
 }
 

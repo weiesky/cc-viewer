@@ -645,7 +645,7 @@ class TerminalPanel extends React.Component {
     const customExperts = Array.isArray(data.customUltraplanExperts) ? data.customUltraplanExperts : [];
     const expertOrder = Array.isArray(data.ultraplanExpertOrder) ? data.ultraplanExpertOrder : [];
     const expertHidden = Array.isArray(data.ultraplanExpertHidden) ? data.ultraplanExpertHidden : [];
-    // Context compaction commands (global key, no prefix/built-in item; stable content-addressed id, shared with ChatView via assignCompactionIds)
+    // Context compaction commands (no prefix/built-in item; stable content-addressed id, shared with ChatView via assignCompactionIds)
     const compactionItems = assignCompactionIds(normalizeCompactionConfig(data.contextCompaction), 'cc');
     const next = { presetItems: items, customUltraplanExperts: customExperts, ultraplanExpertOrder: expertOrder, ultraplanExpertHidden: expertHidden, compactionItems };
     // 若当前选中的变体已不可见（被另一端删除 / 隐藏），回退到首个可见专家（无可见则 codeExpert）。
@@ -1850,7 +1850,7 @@ class TerminalPanel extends React.Component {
                       <span className={chrome.quickMenuLabel}>{t('ui.schedule.menuItem')}</span>
                     </button>
                   )}
-                  {/* Context compaction settings (global entry, independent of viewProject): opens the compaction command management panel */}
+                  {/* Context compaction settings (always present, independent of viewProject): opens the compaction command management panel */}
                   <button
                     className={chrome.quickMenuRow}
                     onClick={() => this.setState({ quickSettingsOpen: false, quickSettingsExpanded: null, compactionModalVisible: true })}
@@ -2257,7 +2257,7 @@ class TerminalPanel extends React.Component {
           onClose={() => this.setState({ compactionModalVisible: false })}
           items={this.state.compactionItems}
           onItemsChange={(items) => this.setState({ compactionItems: items })}
-          onSave={(payload) => { const fn = this.props.onUpdateGlobalPreferences || this.props.onUpdatePreferences; if (fn) fn(payload); }}
+          onSave={(payload) => { const fn = this.props.onUpdatePreferences; if (fn) fn(payload); }}
         />
         <CustomUltraplanEditModal
           open={this.state.customUltraplanEditOpen}

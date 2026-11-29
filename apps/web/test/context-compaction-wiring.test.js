@@ -34,6 +34,17 @@ describe('menu entries open the compaction settings modal', () => {
   });
 });
 
+describe('compaction rules save through the scoped-aware updater (forkable per-project preference)', () => {
+  it('ChatView modal onSave uses onUpdatePreferences, never the removed machine-global updater', () => {
+    assert.match(chatView, /onSave=\{\(payload\) => \{ const fn = this\.props\.onUpdatePreferences;/, 'scoped-aware save');
+    assert.ok(!/onUpdateGlobalPreferences/.test(chatView), 'no leftover machine-global updater in ChatView');
+  });
+  it('TerminalPanel modal onSave uses onUpdatePreferences, never the removed machine-global updater', () => {
+    assert.match(terminalPanel, /onSave=\{\(payload\) => \{ const fn = this\.props\.onUpdatePreferences;/, 'scoped-aware save');
+    assert.ok(!/onUpdateGlobalPreferences/.test(terminalPanel), 'no leftover machine-global updater in TerminalPanel');
+  });
+});
+
 describe('ChatView trigger + confirm + inject wiring', () => {
   it('loads + normalizes contextCompaction prefs and resets the state machine on change', () => {
     assert.match(chatView, /normalizeCompactionConfig\(data\.contextCompaction\)/, 'config normalized');

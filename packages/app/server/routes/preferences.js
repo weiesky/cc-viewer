@@ -154,19 +154,11 @@ function preferencesPost(req, res, parsedUrl, isLocal, deps) {
       // (admin included) may inject/clear/overwrite tasks through a prefs POST (claim CAS and schedule
       // state validation live only in the store layer).
       delete incoming.scheduledTasks;
-      // Compaction rules are machine-global, and executionTiming:'auto' is auto-injected by the frontend
-      // without confirmation — the danger class is identical to scheduledTasks. Non-admin clients (an
-      // open no-password LAN session, or a cross-site form) must not plant a "low threshold + auto +
-      // arbitrary script" rule into every session of the host operator. Admin-only; stripped otherwise.
-      if (!isAdminReq(req, isLocal)) {
+      // contextCompaction is a rule list; a non-array value would be persisted verbatim and the web
+      // normalizer would silently collapse it to the built-in default rule. Drop malformed values,
+      // mirroring the fork-side cleanPatch guard (routes/project-prefs.js).
+      if (Object.prototype.hasOwnProperty.call(incoming, 'contextCompaction') && !Array.isArray(incoming.contextCompaction)) {
         delete incoming.contextCompaction;
-      } else if (Object.prototype.hasOwnProperty.call(incoming, 'contextCompaction')) {
-        // Admin writes still require same-origin (blocks cross-site form POSTs; same gate as CLAUDE_EXECUTABLE).
-        if (!isSameOriginBrowserRequest(req, parsedUrl)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Same-origin request required' }));
-          return;
-        }
       }
       for (const k of Object.keys(incoming)) if (k[0] === '_') delete incoming[k];
       // IM bridge configs 同理：只能经 admin-only 的 /api/dingtalk/config、/api/im/* 修改，禁止借

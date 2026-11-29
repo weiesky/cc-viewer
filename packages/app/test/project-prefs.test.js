@@ -78,8 +78,13 @@ describe('project-prefs lib + routes', { concurrency: false }, () => {
       prefsByProject: { '/q': {} }, logDir: '/l', claudeConfigDir: '/c',
       dingtalk: { secret: 's' }, _isLocal: true,
       scheduledTasks: { version: 1, tasks: [{ id: 'st_1', prompt: 'secret' }] },
+      contextCompaction: [{ title: 'c', script: 's', threshold: { mode: 'percent', value: 80 } }],
     });
-    assert.deepEqual(snap, { expandThinking: true, themeColor: 'dark' });
+    assert.deepEqual(snap, {
+      expandThinking: true, themeColor: 'dark',
+      // contextCompaction is a forkable per-project preference, so it is copied into new forks.
+      contextCompaction: [{ title: 'c', script: 's', threshold: { mode: 'percent', value: 80 } }],
+    });
   });
 
   it('resolveScoped drops scheduledTasks from both global and fork (tasks are global-only)', () => {
@@ -91,18 +96,29 @@ describe('project-prefs lib + routes', { concurrency: false }, () => {
     assert.equal(out.themeColor, 'dark');
   });
 
-  it('resolveScoped keeps the GLOBAL contextCompaction and never lets a fork shadow it', () => {
-    const global = [{ title: 'g', script: 'sg', threshold: { mode: 'percent', value: 75 } }];
-    // A dirty/legacy fork carries its own copy — it must be dropped in favour of the global list.
+  it('resolveScoped lets a fork contextCompaction win over the global list', () => {
+    const forkRules = [{ title: 'fork', script: 'x', threshold: { mode: 'percent', value: 60 } }];
     const out = lib.resolveScoped(
-      { themeColor: 'light', contextCompaction: global },
-      { themeColor: 'dark', contextCompaction: [{ title: 'fork-shadow', script: 'x' }] },
+      { themeColor: 'light', contextCompaction: [{ title: 'g', script: 'sg', threshold: { mode: 'percent', value: 75 } }] },
+      { themeColor: 'dark', contextCompaction: forkRules },
     );
     assert.equal(out.themeColor, 'dark', 'unrelated fork keys still win');
-    assert.deepEqual(out.contextCompaction, global, 'global rules survive; fork copy is stripped');
+    assert.deepEqual(out.contextCompaction, forkRules, 'fork rules shadow the global list (per-project preference)');
   });
 
-  it('resolveScoped omits contextCompaction when the global has none', () => {
+  it('resolveScoped keeps the global contextCompaction when the fork has none (forward-compat)', () => {
+    const global = [{ title: 'g', script: 'sg', threshold: { mode: 'percent', value: 75 } }];
+    // A fork created before compaction became forkable (or that never set it) carries no copy —
+    // it must inherit the global list rather than lose the rules.
+    const out = lib.resolveScoped(
+      { themeColor: 'light', contextCompaction: global },
+      { themeColor: 'dark' },
+    );
+    assert.equal(out.themeColor, 'dark');
+    assert.deepEqual(out.contextCompaction, global, 'fork without the key inherits the global rules');
+  });
+
+  it('resolveScoped omits contextCompaction when neither global nor fork has it', () => {
     const out = lib.resolveScoped({ themeColor: 'light' }, { themeColor: 'dark' });
     assert.equal('contextCompaction' in out, false);
   });
@@ -119,13 +135,17 @@ describe('project-prefs lib + routes', { concurrency: false }, () => {
 
   // ─── toggle (fork lifecycle) ────────────────────────────────────────────
   it('toggle on snapshots current global prefs into prefsByProject[key]', async () => {
-    writeFileSync(prefsFile, JSON.stringify({ expandThinking: true, themeColor: 'dark', scheduledTasks: { version: 1, tasks: [{ id: 'st_1', prompt: 'x' }] } }));
+    writeFileSync(prefsFile, JSON.stringify({ expandThinking: true, themeColor: 'dark', scheduledTasks: { version: 1, tasks: [{ id: 'st_1', prompt: 'x' }] }, contextCompaction: [{ title: 'c', script: 's', threshold: { mode: 'percent', value: 80 } }] }));
     const { status, data } = await callPost(toggle, { enabled: true });
     assert.equal(status, 200);
     assert.equal(data.projectScoped, true);
     const onDisk = JSON.parse(readFileSync(prefsFile, 'utf-8'));
     assert.ok(onDisk.prefsByProject[projectKey], 'fork created');
-    assert.deepEqual(onDisk.prefsByProject[projectKey], { expandThinking: true, themeColor: 'dark' }, 'fork snapshot never carries scheduledTasks');
+    assert.deepEqual(onDisk.prefsByProject[projectKey], {
+      expandThinking: true, themeColor: 'dark',
+      // forkable preference is copied into the new fork; scheduledTasks is not.
+      contextCompaction: [{ title: 'c', script: 's', threshold: { mode: 'percent', value: 80 } }],
+    }, 'fork snapshot never carries scheduledTasks');
   });
 
   it('toggle off deletes the fork key (inherits global again)', async () => {
@@ -161,6 +181,24 @@ describe('project-prefs lib + routes', { concurrency: false }, () => {
     assert.deepEqual(new Set(data._projectPrefsKeys), new Set([projectKey, '/other/app']));
   });
 
+  it('GET (non-loopback) resolves contextCompaction from the fork, or the global when the fork lacks it', () => {
+    // Fork carries its own rules → LAN client sees the fork list.
+    const forkRules = [{ title: 'fork', script: 'x', threshold: { mode: 'percent', value: 60 } }];
+    writeFileSync(prefsFile, JSON.stringify({
+      contextCompaction: [{ title: 'global', script: 'g', threshold: { mode: 'percent', value: 75 } }],
+      prefsByProject: { [projectKey]: { contextCompaction: forkRules } },
+    }));
+    let data = getPrefs(prefsGet, /* isLocal */ false);
+    assert.deepEqual(data.contextCompaction, forkRules, 'fork rules win');
+    // Fork without the key → LAN client inherits the global list (forward-compat).
+    writeFileSync(prefsFile, JSON.stringify({
+      contextCompaction: [{ title: 'global', script: 'g', threshold: { mode: 'percent', value: 75 } }],
+      prefsByProject: { [projectKey]: { themeColor: 'dark' } },
+    }));
+    data = getPrefs(prefsGet, /* isLocal */ false);
+    assert.deepEqual(data.contextCompaction, [{ title: 'global', script: 'g', threshold: { mode: 'percent', value: 75 } }], 'fork without the key inherits global');
+  });
+
   // ─── update / delete ────────────────────────────────────────────────────
   it('update (current project, no project param) merges into the fork', async () => {
     writeFileSync(prefsFile, JSON.stringify({ prefsByProject: { [projectKey]: { themeColor: 'dark' } } }));
@@ -176,6 +214,23 @@ describe('project-prefs lib + routes', { concurrency: false }, () => {
     assert.equal(status, 200);
     const onDisk = JSON.parse(readFileSync(prefsFile, 'utf-8'));
     assert.equal('scheduledTasks' in onDisk.prefsByProject[projectKey], false, 'cleanPatch strips scheduledTasks');
+  });
+
+  it('update patch writes contextCompaction into a fork (forkable preference)', async () => {
+    writeFileSync(prefsFile, JSON.stringify({ prefsByProject: { [projectKey]: { themeColor: 'dark' } } }));
+    const rules = [{ title: 'c', script: 's', threshold: { mode: 'percent', value: 80 }, executionTiming: 'auto' }];
+    const { status } = await callPost(update, { patch: { contextCompaction: rules } });
+    assert.equal(status, 200);
+    const onDisk = JSON.parse(readFileSync(prefsFile, 'utf-8'));
+    assert.deepEqual(onDisk.prefsByProject[projectKey].contextCompaction, rules, 'cleanPatch no longer strips compaction');
+  });
+
+  it('update patch drops a non-array contextCompaction value instead of persisting it', async () => {
+    writeFileSync(prefsFile, JSON.stringify({ prefsByProject: { [projectKey]: { themeColor: 'dark' } } }));
+    const { status } = await callPost(update, { patch: { contextCompaction: 'not-an-array' } });
+    assert.equal(status, 200);
+    const onDisk = JSON.parse(readFileSync(prefsFile, 'utf-8'));
+    assert.equal('contextCompaction' in onDisk.prefsByProject[projectKey], false, 'malformed (non-array) value is not stored');
   });
 
   it('update for a fork that does not exist 404s', async () => {
@@ -323,8 +378,12 @@ describe('project-prefs lib + routes', { concurrency: false }, () => {
   });
 
   it('stripSensitive removes secrets, IM creds, machine-level paths and the forks map (single source)', () => {
-    const o = lib.stripSensitive({ themeColor: 'dark', auth: {}, authByProject: {}, prefsByProject: {}, logDir: '/l', claudeConfigDir: '/c', dingtalk: {} });
-    assert.deepEqual(o, { themeColor: 'dark' });
+    const o = lib.stripSensitive({
+      themeColor: 'dark', auth: {}, authByProject: {}, prefsByProject: {}, logDir: '/l', claudeConfigDir: '/c', dingtalk: {},
+      // contextCompaction is a forkable preference, so stripSensitive must preserve it.
+      contextCompaction: [{ title: 'c', script: 's' }],
+    });
+    assert.deepEqual(o, { themeColor: 'dark', contextCompaction: [{ title: 'c', script: 's' }] });
   });
 
   it('readPrefsRaw returns {} on a corrupt file', () => {

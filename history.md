@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(web+server): **压缩设置入口图标改为压缩包 + 压缩规则支持项目独立配置** — 「上下文压缩设置」菜单行图标从「向内收缩」箭头改为「压缩包（归档盒）」图形，让用户直看出「打包压缩上下文」的含义。压缩规则从机器全局改为普通用户偏好（与 `themeColor` 一致），可随项目独立配置（fork）覆盖；无该配置的旧偏好仍归一化出内置默认规则，向前/向后兼容。Coverage: `api-preferences.test.js`, `project-prefs.test.js`, `context-compaction-wiring.test.js`。
+
 - feat(web): **压缩气泡正文补充压缩理由** — 正文从「已达到触发条件」改为「已触发 + 上下文持续在增长,及时压缩能保持响应质量」（18 语言同步），向用户解释为什么需要压缩而不只是规则命中。Coverage: `context-compaction-i18n.test.js`。
 
 - feat(web): **压缩气泡 busy 提示改为 inline** — 「立即压缩」按钮在 turn 进行中 disabled 时，提示「本轮对话结束后才能压缩」改为直接显示在按钮后方，不再依赖 hover tooltip；样式用 warning color 区别于正文。Coverage: 无新增（UI 仅展示层改动，逻辑未变）。

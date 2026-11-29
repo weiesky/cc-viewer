@@ -3112,8 +3112,9 @@ class ChatView extends React.Component {
     // componentDidUpdate 监听 props.preferences / props.claudeSettings 后重试。
     const data = this.props.preferences;
     if (!data) return;
-    // Context compaction commands load independently of the AgentTeam switch (it is a global feature and must not be
-    // cut off by CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS — otherwise rules never hydrate under the default config and the
+    // Context compaction commands load independently of the AgentTeam switch (the rules follow the
+    // per-project preference scope like any other pref and must not be cut off by
+    // CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS — otherwise rules never hydrate under the default config and the
     // confirm bar never triggers; review P1). Config content change → reset the trigger state machine to avoid stale counters misfiring.
     const compactionItems = normalizeCompactionConfig(data.contextCompaction);
     const compactionSignature = JSON.stringify(compactionItems);
@@ -6657,7 +6658,7 @@ class ChatView extends React.Component {
                 {this.props.sdkMode ? (
                   <TerminalPanel scratchOnly scratchOpen={terminalVisible} viewProject={this.props.viewProject} viewInstance={this.props.viewInstance} />
                 ) : (
-                <TerminalPanel claudeSettings={this.props.claudeSettings} preferences={this.props.preferences} onUpdatePreferences={this.props.onUpdatePreferences} onUpdateGlobalPreferences={this.props.onUpdateGlobalPreferences} onUpdateClaudeSettings={this.props.onUpdateClaudeSettings} onEditorOpen={(sessionId, filePath) => {
+                <TerminalPanel claudeSettings={this.props.claudeSettings} preferences={this.props.preferences} onUpdatePreferences={this.props.onUpdatePreferences} onUpdateClaudeSettings={this.props.onUpdateClaudeSettings} onEditorOpen={(sessionId, filePath) => {
                   this.setState({
                     editorSessionId: sessionId,
                     editorFilePath: filePath,
@@ -6707,7 +6708,7 @@ class ChatView extends React.Component {
         onClose={() => this.setState({ compactionModalVisible: false })}
         items={this.state.compactionItems || []}
         onItemsChange={(items) => this.setState({ compactionItems: items })}
-        onSave={(payload) => { const fn = this.props.onUpdateGlobalPreferences || this.props.onUpdatePreferences; if (fn) fn(payload); }}
+        onSave={(payload) => { const fn = this.props.onUpdatePreferences; if (fn) fn(payload); }}
         autoCompactThreshold={(this._compactionSdkUsage && this._compactionSdkUsage.usage && this._compactionSdkUsage.usage.autoCompactThreshold) || null}
       />
       <ScheduleTaskModal

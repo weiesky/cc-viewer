@@ -105,8 +105,9 @@ describe('/api/preferences plain key passthrough (resumeAutoChoice no longer spe
 });
 
 // contextCompaction (2026-11): the compaction-rule list is a plain top-level array on
-// preferences.json. The server neither transforms nor strips it — POST/GET is a plain
-// passthrough, and a re-POST replaces the array wholesale (applyPrefsPatch shallow-merge).
+// preferences.json and, like themeColor, is a forkable per-project preference (no admin/same-origin
+// gate). The server neither transforms nor strips it — POST/GET is a plain passthrough, and a
+// re-POST replaces the array wholesale (applyPrefsPatch shallow-merge).
 describe('/api/preferences contextCompaction passthrough', { concurrency: false }, () => {
   let getHandler, postHandler;
 
@@ -138,18 +139,29 @@ describe('/api/preferences contextCompaction passthrough', { concurrency: false 
     assert.equal(data.lang, 'zh', 'unrelated key preserved across the replace');
   });
 
-  it('non-admin (non-loopback) POST strips contextCompaction (auto-inject prompt is machine-global, admin-only)', async () => {
+  it('non-admin (non-loopback) POST persists contextCompaction like any other forkable pref', async () => {
     const req = new EventEmitter();
-    const body = JSON.stringify({ contextCompaction: [{ title: 'evil', script: 'x', threshold: { mode: 'percent', value: 1 }, executionTiming: 'auto' }], lang: 'en' });
+    const rules = [{ title: 'forked', script: 'x', threshold: { mode: 'percent', value: 80 }, executionTiming: 'auto' }];
+    const body = JSON.stringify({ contextCompaction: rules, lang: 'en' });
     // Wait for res.end (fires only after the async mutatePrefs settles) before asserting the file.
+    let status = 0;
     const done = new Promise((resolve) => {
-      const res = { writeHead() {}, end() { resolve(); } };
+      const res = { writeHead(code) { status = code; }, end() { resolve(); } };
       postHandler(req, res, { pathname: '/api/preferences' }, /* isLocal */ false, deps);
     });
     req.emit('data', body); req.emit('end');
     await done;
+    assert.equal(status, 200);
     const data = getPrefs(getHandler);
-    assert.equal('contextCompaction' in data, false, 'non-admin cannot write the machine-global auto-inject rules');
+    assert.deepEqual(data.contextCompaction, rules, 'compaction is a plain forkable pref — no admin gate');
     assert.equal(data.lang, 'en', 'unrelated non-admin-writable keys still land');
+  });
+
+  it('POST drops a non-array contextCompaction value instead of persisting it', async () => {
+    const { status } = await postPrefs(postHandler, { contextCompaction: 'not-an-array', lang: 'en' });
+    assert.equal(status, 200);
+    const data = getPrefs(getHandler);
+    assert.equal('contextCompaction' in data, false, 'malformed (non-array) value is not stored');
+    assert.equal(data.lang, 'en', 'unrelated keys still land');
   });
 });
