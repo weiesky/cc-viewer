@@ -1,0 +1,27 @@
+history.md
+  s_94ba54c2572ee5::t_75ced0cfd598d8 5-6
+.changeset/watermark-window-share-proximity.md
+  s_94ba54c2572ee5::t_3463e6851e122f 1-7
+apps/web/src/utils/contextCompaction.js
+  s_94ba54c2572ee5::t_101ac3a58c640f 352-355,357-360,363-365
+apps/web/test/context-compaction.test.js
+  s_94ba54c2572ee5::t_b76eb6623a0b28 227-249,252-254
+apps/web/src/components/dashboard/LiveTagPopover.jsx
+  s_94ba54c2572ee5::t_df91036b462618 50-51,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4dc448e1543192fa06eb56dfd43ff5c68c7f3269",
+  "prompts": {},
+  "sessions": {
+    "s_94ba54c2572ee5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cd6057d-5fc2-40b5-ac5c-9841322bb109",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
