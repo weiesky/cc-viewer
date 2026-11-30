@@ -175,6 +175,13 @@ const KEYS = [
   'ui.voicePack.event.agentLoopEnd',
   // SDK active subAgent/teammate card (ActiveAgentsBar.jsx):
   'ui.activeAgents.title',
+  // Messaging integration per-platform proxy-profile selector (ImPlatformSettings.jsx advanced section):
+  'ui.im.proxyProfile',
+  'ui.im.proxyProfileHelp',
+  'ui.im.proxyProfileFollowGlobal',
+  'ui.im.proxyProfileDeleted',
+  'ui.im.proxyProfileRestartHint',
+  'ui.im.proxyProfileLoadFailed',
 ];
 
 describe('new UI key i18n coverage', () => {
@@ -216,6 +223,9 @@ describe('new UI key i18n coverage', () => {
     ['ui.sdkSlowUpstream', '{seconds}'],
     // SDK active-agents card header count interpolation key (reused from workflow).
     ['ui.workflow.agentsShort', '{count}'],
+    // IM proxy-profile selector interpolation keys (ImPlatformSettings.jsx).
+    ['ui.im.proxyProfileFollowGlobal', '{name}'],
+    ['ui.im.proxyProfileDeleted', '{id}'],
   ];
   for (const [key, placeholder] of PLACEHOLDER_KEYS) {
     it(`${key} 每个 locale 保留占位符 ${placeholder}`, () => {

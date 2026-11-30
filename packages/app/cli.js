@@ -708,7 +708,8 @@ async function waitForImServerPort(serverMod) {
 // skip-permissions」的 runCliMode，外加：全局唯一锁、CC_APPEND_SYSTEM.md 人格预置/迁移、IM 专属 env。
 // 注意：裸 `--im` 与 `--im-sdk` 现在都走 runImSdkMode（SDK），本函数仅由 --im-pty 触发。
 async function runImMode(platformId) {
-  const { getDescriptor } = await import('./server/lib/im/im-config.js');
+  const { getDescriptor, loadConfig } = await import('./server/lib/im/im-config.js');
+  const { applyImProxyProfile } = await import('./server/lib/im/im-proxy-profile.js');
   if (!getDescriptor(platformId)) {
     console.error(t('cli.imUnknownPlatform', { id: platformId }));
     process.exit(1);
@@ -757,6 +758,13 @@ async function runImMode(platformId) {
   // 解析，确保 ensureHooks() 与子进程读取同一目录。
   await resolveImClaudeConfigDir();
 
+  // Pin cwd to the IM dir so the interceptor binds this platform's workspace (IM_<id>), and apply
+  // the platform's proxy-profile pin BEFORE runCliMode imports server/proxy.js (which loads the
+  // interceptor). Same contract as runImSdkMode; non-fatal on write failure.
+  process.chdir(dir);
+  try { applyImProxyProfile(platformId, loadConfig(platformId).proxyProfileId); }
+  catch (err) { reportSwallowed('cli.imProxyProfileApply', err); }
+
   // worker 全自动：skip-permissions + 不开浏览器，工作目录设为 IM_<id>/
   return runCliMode(['--dangerously-skip-permissions'], dir, true);
 }
@@ -765,7 +773,8 @@ async function runImMode(platformId) {
 // 与 runImMode 共享：全局唯一锁、IM_<id>/ 工作目录、CC_APPEND_SYSTEM.md 人格、内置技能、
 // 7050-7099 loopback 端口段、CCV_IM_DENY=1 硬拦截。由 im-process-manager 以 `--im-sdk`（或裸 `--im`）拉起。
 async function runImSdkMode(platformId) {
-  const { getDescriptor } = await import('./server/lib/im/im-config.js');
+  const { getDescriptor, loadConfig } = await import('./server/lib/im/im-config.js');
+  const { applyImProxyProfile } = await import('./server/lib/im/im-proxy-profile.js');
   if (!getDescriptor(platformId)) {
     console.error(t('cli.imUnknownPlatform', { id: platformId }));
     process.exit(1);
@@ -787,6 +796,10 @@ async function runImSdkMode(platformId) {
 
   const dir = imDir(platformId);
   mkdirSync(dir, { recursive: true });
+  // Pin the process cwd to the IM dir so the interceptor binds this platform's workspace
+  // (IM_<id>) even when a worker is hand-started from another directory; manager-spawned
+  // workers already run with cwd=dir, so this is a no-op there.
+  process.chdir(dir);
 
   // 1) 全局唯一锁（与 runImMode 一致；exit 钩子按身份释放）
   const lockRes = acquireImLock(platformId);
@@ -836,6 +849,12 @@ async function runImSdkMode(platformId) {
   process.env.CCV_SDK_MODE = '1';
   process.env.CCV_PROJECT_DIR = dir;
   process.env.CCV_PROXY_MODE = '1';
+  // Apply this platform's pinned proxy profile BEFORE importing proxy.js — that import runs
+  // setupInterceptor(), and interceptor.js binds the workspace from process.cwd() (= IM_<id>)
+  // and reads <LOG_DIR>/IM_<id>/active-profile.json at module top. Non-fatal: on failure the
+  // worker falls back to the existing/global profile.
+  try { applyImProxyProfile(platformId, loadConfig(platformId).proxyProfileId); }
+  catch (err) { reportSwallowed('cli.imProxyProfileApply', err); }
   const { startProxy } = await import('./server/proxy.js');
   const proxyPort = await startProxy();
   process.env.CCV_PROXY_PORT = String(proxyPort);
@@ -976,7 +995,6 @@ async function runImSdkMode(platformId) {
 
   // 13) 启动 SDK 形状的 IM bridge —— 必须在 initSdkSession 之后（session 已注册，消息不丢）。
   const imCore = await import('./server/lib/im/im-bridge-core.js');
-  const { loadConfig } = await import('./server/lib/im/im-config.js');
   await imCore.startBridge(platformId, {
     // 入站：结构化推送（sendUserMessage），无需 bracketed-paste 转义帧。
     sendPrompt: (text, cb) => {

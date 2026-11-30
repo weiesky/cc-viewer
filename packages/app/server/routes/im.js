@@ -186,6 +186,10 @@ function imConfigPost(req, res, parsedUrl, isLocal, deps) {
     const incomingObj = (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) ? incoming : {};
     const touchesOthers = desc.fields.some((f) => f.key !== 'enabled' && f.key in incomingObj);
     const effective = touchesOthers ? incomingObj : { ...loadConfig(id), enabled: !!incomingObj.enabled };
+    // Preserve the proxy-profile pin across full saves from a client that predates the field (a
+    // stale browser bundle / older API caller): absent from the body must not reset it to ''.
+    // Mirrors the secret-field "empty = keep" convention so the pin survives version skew.
+    if (!('proxyProfileId' in effective)) effective.proxyProfileId = loadConfig(id).proxyProfileId;
     if (effective.enabled) warnIfEmptyAllowlist(id, effective);
     const saved = saveConfig(id, effective);
     // applyProcess（默认 true，保持旧调用方语义）：前端 onBlur 自动保存传 false → 仅存盘、不驱动进程，

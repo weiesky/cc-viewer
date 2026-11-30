@@ -25,7 +25,7 @@ describe('wecom descriptor + normalize', () => {
   it('exposes the wecom defaults and allowList field', () => {
     const d = getDescriptor('wecom');
     assert.equal(d.allowListField, 'allowUserIds');
-    assert.deepEqual(d.defaults, { enabled: false, botId: '', secret: '', allowUserIds: [], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false });
+    assert.deepEqual(d.defaults, { enabled: false, botId: '', secret: '', allowUserIds: [], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '' });
   });
 
   it('empty config matches the default shape', () => {
@@ -34,7 +34,7 @@ describe('wecom descriptor + normalize', () => {
 
   it('coerces types, trims, de-dups allowUserIds, clamps chunk', () => {
     const n = normalize('wecom', { enabled: 1, botId: '  bot_x  ', secret: ' s ', allowUserIds: ['a', 'a', ' b ', '', 9], maxChunkChars: '99999' });
-    assert.deepEqual(n, { enabled: true, botId: 'bot_x', secret: 's', allowUserIds: ['a', 'b'], maxChunkChars: 5000, blockOnSkipPermissions: false, ackCard: true, aiCard: false });
+    assert.deepEqual(n, { enabled: true, botId: 'bot_x', secret: 's', allowUserIds: ['a', 'b'], maxChunkChars: 5000, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '' });
   });
 });
 
@@ -46,11 +46,12 @@ describe('wecom save / load roundtrip', () => {
 
   it('roundtrips (plaintext in memory; botId base64 on disk; secret in the vault)', () => {
     reset();
-    saveConfig('wecom', { enabled: true, botId: 'bot_abc', secret: 'topsecret', allowUserIds: ['zhangsan'] });
-    assert.deepEqual(loadConfig('wecom'), { enabled: true, botId: 'bot_abc', secret: 'topsecret', allowUserIds: ['zhangsan'], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false });
+    saveConfig('wecom', { enabled: true, botId: 'bot_abc', secret: 'topsecret', allowUserIds: ['zhangsan'], proxyProfileId: 'foxcode' });
+    assert.deepEqual(loadConfig('wecom'), { enabled: true, botId: 'bot_abc', secret: 'topsecret', allowUserIds: ['zhangsan'], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: 'foxcode' });
     const onDisk = JSON.parse(readFileSync(getPrefsPath(), 'utf-8'));
     assert.equal(onDisk.wecom.secret, '', 'secret field cleared on disk (vault-backed)');
     assert.equal(onDisk.wecom.botId, Buffer.from('bot_abc', 'utf-8').toString('base64'), 'low-sensitivity cred stays base64');
+    assert.equal(onDisk.wecom.proxyProfileId, 'foxcode', 'proxyProfileId is stored plaintext');
     const creds = JSON.parse(readFileSync(credFile, 'utf-8'));
     assert.ok(creds.creds['im-secret:wecom.secret'], 'secret lives in the vault');
   });
@@ -83,11 +84,13 @@ describe('wecom save / load roundtrip', () => {
 describe('wecom loadState (admin-facing)', () => {
   it('masks the secret, exposes hasSecret + botId, never secret', () => {
     reset();
-    saveConfig('wecom', { enabled: true, botId: 'pub_bot', secret: 'shh' });
+    saveConfig('wecom', { enabled: true, botId: 'pub_bot', secret: 'shh', proxyProfileId: 'foxcode' });
     const st = loadState('wecom');
     assert.equal(st.botId, 'pub_bot');
     assert.equal(st.hasSecret, true);
     assert.equal('secret' in st, false, 'must never return the secret');
+    // loadState feeds the settings panel's hydration; the pin must round-trip here.
+    assert.equal(st.proxyProfileId, 'foxcode', 'loadState surfaces proxyProfileId for panel hydration');
   });
 });
 

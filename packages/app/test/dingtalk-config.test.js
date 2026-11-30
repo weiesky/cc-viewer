@@ -50,7 +50,7 @@ describe('encodeSecret / decodeSecret', () => {
 describe('normalizeDingTalk', () => {
   it('coerces types and trims', () => {
     const n = normalizeDingTalk({ enabled: 1, appKey: '   key  ', appSecret: ' sec ', allowStaffIds: ['a', 'a', ' b ', '', 2], maxChunkChars: '4000' });
-    assert.deepEqual(n, { enabled: true, appKey: 'key', appSecret: 'sec', allowStaffIds: ['a', 'b'], maxChunkChars: 4000, blockOnSkipPermissions: false, ackCard: true, cardTemplateId: '', aiCardTemplateId: '', aiCardStreamKey: '' });
+    assert.deepEqual(n, { enabled: true, appKey: 'key', appSecret: 'sec', allowStaffIds: ['a', 'b'], maxChunkChars: 4000, blockOnSkipPermissions: false, ackCard: true, cardTemplateId: '', aiCardTemplateId: '', aiCardStreamKey: '', proxyProfileId: '' });
   });
   it('defaults / clamps maxChunkChars', () => {
     assert.equal(normalizeDingTalk({}).maxChunkChars, 3800);
@@ -71,10 +71,11 @@ describe('save / load roundtrip', () => {
 
   it('roundtrips through preferences.json (plaintext in memory; appKey base64 on disk; appSecret in the vault)', () => {
     reset();
-    saveDingTalkConfig({ enabled: true, appKey: 'ding123', appSecret: 'topsecret', allowStaffIds: ['u1'], maxChunkChars: 2000 });
-    assert.deepEqual(loadDingTalkConfig(), { enabled: true, appKey: 'ding123', appSecret: 'topsecret', allowStaffIds: ['u1'], maxChunkChars: 2000, blockOnSkipPermissions: false, ackCard: true, cardTemplateId: '', aiCardTemplateId: '', aiCardStreamKey: '' });
+    saveDingTalkConfig({ enabled: true, appKey: 'ding123', appSecret: 'topsecret', allowStaffIds: ['u1'], maxChunkChars: 2000, proxyProfileId: 'foxcode' });
+    assert.deepEqual(loadDingTalkConfig(), { enabled: true, appKey: 'ding123', appSecret: 'topsecret', allowStaffIds: ['u1'], maxChunkChars: 2000, blockOnSkipPermissions: false, ackCard: true, cardTemplateId: '', aiCardTemplateId: '', aiCardStreamKey: '', proxyProfileId: 'foxcode' });
     const onDisk = JSON.parse(readFileSync(getPrefsPath(), 'utf-8'));
     assert.equal(onDisk.dingtalk.enabled, true);
+    assert.equal(onDisk.dingtalk.proxyProfileId, 'foxcode', 'proxyProfileId is stored plaintext');
     // appSecret is NOT on disk (cleared); it lives as ciphertext in credentials.json
     assert.equal(onDisk.dingtalk.appSecret, '', 'secret field cleared on disk (vault-backed)');
     assert.equal(onDisk.dingtalk.appKey, Buffer.from('ding123', 'utf-8').toString('base64'), 'low-sensitivity cred stays base64');
@@ -151,12 +152,14 @@ describe('save / load roundtrip', () => {
 describe('loadDingTalkState (admin-facing)', () => {
   it('masks the secret, exposes hasSecret + appKey', () => {
     reset();
-    saveDingTalkConfig({ enabled: true, appKey: 'pubkey', appSecret: 'shh' });
+    saveDingTalkConfig({ enabled: true, appKey: 'pubkey', appSecret: 'shh', proxyProfileId: 'foxcode' });
     const st = loadDingTalkState();
     assert.equal(st.appKey, 'pubkey');
     assert.equal(st.hasSecret, true);
     assert.equal(st.enabled, true);
     assert.equal('appSecret' in st, false, 'must never return appSecret');
+    // loadState feeds the settings panel's hydration; the pin must round-trip here.
+    assert.equal(st.proxyProfileId, 'foxcode', 'loadState surfaces proxyProfileId for panel hydration');
   });
   it('hasSecret is false when no secret stored', () => {
     reset();

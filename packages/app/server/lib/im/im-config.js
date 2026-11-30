@@ -37,6 +37,7 @@ const DESCRIPTORS = {
     defaults: {
       enabled: false, appKey: '', appSecret: '', allowStaffIds: [],
       maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, cardTemplateId: '', aiCardTemplateId: '', aiCardStreamKey: '',
+      proxyProfileId: '',
     },
     fields: [
       { key: 'enabled', type: 'bool' },
@@ -52,6 +53,9 @@ const DESCRIPTORS = {
       { key: 'aiCardTemplateId', type: 'string' },
       // AI 卡片模板里那个「流式 Markdown 变量」的名字。留空按钉钉/官方惯例用 'content'；模板若用别名在此填。
       { key: 'aiCardStreamKey', type: 'string' },
+      // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
+      // takes effect after this IM worker restarts.
+      { key: 'proxyProfileId', type: 'string' },
     ],
   },
   feishu: {
@@ -59,7 +63,7 @@ const DESCRIPTORS = {
     allowListField: 'allowUserIds',
     defaults: {
       enabled: false, appId: '', appSecret: '', region: 'feishu', allowUserIds: [],
-      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false,
+      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '',
     },
     fields: [
       { key: 'enabled', type: 'bool' },
@@ -73,6 +77,9 @@ const DESCRIPTORS = {
       // 开启即用 CardKit v1 流式卡片逐字回复（需应用具备 cardkit:card:write scope）；关闭/缺 scope
       // 回退到「占位卡片 + 整段替换」。
       { key: 'aiCard', type: 'bool', default: false },
+      // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
+      // takes effect after this IM worker restarts.
+      { key: 'proxyProfileId', type: 'string' },
     ],
   },
   wecom: {
@@ -80,7 +87,7 @@ const DESCRIPTORS = {
     allowListField: 'allowUserIds',
     defaults: {
       enabled: false, botId: '', secret: '', allowUserIds: [],
-      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false,
+      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '',
     },
     fields: [
       { key: 'enabled', type: 'bool' },
@@ -92,6 +99,9 @@ const DESCRIPTORS = {
       { key: 'ackCard', type: 'bool', default: true },
       // 开启即用智能机器人长连接 stream 消息逐字回复；关闭回退到「整段 proactive 文本」。
       { key: 'aiCard', type: 'bool', default: false },
+      // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
+      // takes effect after this IM worker restarts.
+      { key: 'proxyProfileId', type: 'string' },
     ],
   },
   discord: {
@@ -100,7 +110,7 @@ const DESCRIPTORS = {
     defaults: {
       // 1900 < Discord's hard 2000-char/message limit (the adapter also hard-splits as defense).
       enabled: false, botToken: '', allowUserIds: [],
-      maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true,
+      maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: '',
     },
     fields: [
       { key: 'enabled', type: 'bool' },
@@ -109,6 +119,9 @@ const DESCRIPTORS = {
       { key: 'maxChunkChars', type: 'chunk', default: 1900 }, // < Discord's 2000-char limit
       { key: 'blockOnSkipPermissions', type: 'bool' },
       { key: 'ackCard', type: 'bool', default: true },
+      // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
+      // takes effect after this IM worker restarts.
+      { key: 'proxyProfileId', type: 'string' },
     ],
   },
 };
