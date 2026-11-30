@@ -48,8 +48,13 @@ describe('runIdentityOf / hasThinkingBlock', () => {
   it('maps roles to stream identities', () => {
     assert.equal(runIdentityOf({ role: 'assistant' }), 'assistant');
     assert.equal(runIdentityOf({ role: 'assistant', label: 'worker' }), 'tm:worker');
-    assert.equal(runIdentityOf({ role: 'sub-agent-chat', label: 'SubAgent:Plan' }), 'sub:SubAgent:Plan');
-    assert.equal(runIdentityOf({ role: 'sub-agent-chat' }), 'sub:SubAgent');
+    // Legacy label-only identity when no per-task spawn id is present (PTY/unresolved).
+    assert.equal(runIdentityOf({ role: 'sub-agent-chat', label: 'SubAgent:Plan' }), 'sub:SubAgent:Plan|');
+    assert.equal(runIdentityOf({ role: 'sub-agent-chat' }), 'sub:SubAgent|');
+    // SDK subagent rows fold the per-task spawn id into the identity so distinct
+    // subagents sharing a label never merge across task boundaries.
+    assert.equal(runIdentityOf({ role: 'sub-agent-chat', label: 'SubAgent:Plan', subAgentTaskId: 'toolu_A' }), 'sub:SubAgent:Plan|toolu_A');
+    assert.equal(runIdentityOf({ role: 'sub-agent-chat', label: 'SubAgent:Plan', subAgentTaskId: 'toolu_B' }), 'sub:SubAgent:Plan|toolu_B');
     assert.equal(runIdentityOf({ role: 'user' }), null);
     assert.equal(runIdentityOf(null), null);
   });

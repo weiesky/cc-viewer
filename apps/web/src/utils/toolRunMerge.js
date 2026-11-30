@@ -90,7 +90,15 @@ export function isToolOnlyAssistantContent(content) {
 export function runIdentityOf(props) {
   if (!props) return null;
   if (props.role === 'assistant') return props.label ? `tm:${props.label}` : 'assistant';
-  if (props.role === 'sub-agent-chat') return `sub:${props.label || 'SubAgent'}`;
+  // Sub-agent streams must not cross task boundaries: two distinct subagents
+  // can share a label (e.g. unresolved PTY rows labelled "SubAgent:General"),
+  // and merging them would clone the LAST member's props — putting one agent's
+  // portrait over another's content. Fold the per-task spawn id into the run
+  // identity; rows without one (PTY / unresolved) keep the legacy label-only
+  // behavior. (SDK rows carry a description-based label AND a spawn id.)
+  if (props.role === 'sub-agent-chat') {
+    return `sub:${props.label || 'SubAgent'}|${props.subAgentTaskId || ''}`;
+  }
   return null;
 }
 

@@ -14,6 +14,7 @@ import MarkdownBlock from '../viewers/MarkdownBlock';
 import { IM_SOURCE_ICONS } from '../settings/imPlatforms';
 import { parseImOrigin } from '../../utils/imOrigin';
 import { getTeammateAvatar } from '../../utils/teammateAvatars';
+import { subAgentAvatarKey } from '../../utils/activeAgents';
 import { renderAssistantText } from '../../utils/systemTags';
 import { apiUrl } from '../../utils/apiUrl';
 import { segmentUserTextWithImages } from '../../utils/userImageRefs';
@@ -208,6 +209,7 @@ class ChatMessage extends React.Component {
       p.activePlanPrompt !== n.activePlanPrompt || p.activeDangerousPrompt !== n.activeDangerousPrompt ||
       p.activePtyPlanId !== n.activePtyPlanId ||
       p.requestIndex !== n.requestIndex || p.cacheTotalTokens !== n.cacheTotalTokens || p.label !== n.label || p.isTeammate !== n.isTeammate ||
+      p.sdkMode !== n.sdkMode || p.subAgentTaskId !== n.subAgentTaskId ||
       p.animateAvatar !== n.animateAvatar ||
       p.isHistoryLog !== n.isHistoryLog ||
       p.isUltraplan !== n.isUltraplan ||
@@ -1612,12 +1614,30 @@ class ChatMessage extends React.Component {
 
   _getSubAvatarType() {
     if (this.props.isTeammate) return 'teammate';
+    // Prefer the explicit subtype glyph from the resolver (spawn's subagent_type).
+    // The label is free text (`SubAgent: <description>`), so re-parsing it for a
+    // subtype would mis-glyph (a General agent described "Search for X"). The
+    // regex stays only as a fallback for legacy rows labelled `SubAgent:<subType>`.
+    if (this.props.avatarType) return this.props.avatarType;
     const label = this.props.label || '';
     const match = label.match(/SubAgent:\s*(\w+)/i);
     const st = match ? match[1].toLowerCase() : '';
     if (st === 'explore' || st === 'search') return 'sub-search';
     if (st === 'plan') return 'sub-plan';
     return 'sub';
+  }
+
+  // Portrait for a sub-agent/teammate chat row. Teammates hash their cleaned
+  // label. In --sdk mode a subagent with a resolved spawn tool_use id hashes the
+  // SAME `sa:<toolUseId>` the active-agents card uses, so the bubble and the card
+  // show the identical portrait. Returns null when neither applies (glyph fallback).
+  _getSubAgentPortrait() {
+    const animated = this.props.animateAvatar !== false;
+    if (this.props.isTeammate) return getTeammateAvatar(this.props.label, { animated });
+    if (this.props.sdkMode && this.props.subAgentTaskId) {
+      return getTeammateAvatar(subAgentAvatarKey(this.props.subAgentTaskId), { animated });
+    }
+    return null;
   }
 
   renderSubAgentChatMessage() {
@@ -1652,7 +1672,7 @@ class ChatMessage extends React.Component {
           </div>
           {this.renderHighlightBubble(styles.bubbleAssistant, innerContent)}
         </div>
-        {(() => { const ta = this.props.isTeammate ? getTeammateAvatar(label, { animated: this.props.animateAvatar !== false }) : null; return (
+        {(() => { const ta = this._getSubAgentPortrait(); return (
           <div className={styles.avatar} style={{ background: ta ? ta.color : 'var(--bg-sub-avatar)' }}
             dangerouslySetInnerHTML={{ __html: ta ? ta.svg : getSvgAvatar(this._getSubAvatarType()) }}
           />
@@ -1663,7 +1683,7 @@ class ChatMessage extends React.Component {
 
   renderSubAgentMessage() {
     const { label, resultText, toolName, toolInput, images, workflow } = this.props;
-    const tmAvatar = this.props.isTeammate ? getTeammateAvatar(label, { animated: this.props.animateAvatar !== false }) : null;
+    const tmAvatar = this._getSubAgentPortrait();
     return (
       <div className={styles.messageRow}>
         <div className={styles.avatar} style={{ background: tmAvatar ? tmAvatar.color : 'var(--bg-sub-avatar)' }}

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- fix(web): **网络报文详情非 mainAgent 选中时隐藏「上下文用量」「MCP 状态」tab** — 这两个 tab 是会话级（整个 SDK 会话）内容，与单个报文无关；门控从 `sdkMode` 收紧为 `sdkMode && isMainAgent(request)`，SubAgent/Teammate 选中不再显示不属于它们的 tab，mainAgent 选中不变。tab 条 active-key 兜底在活跃 tab 被隐藏时回落到「Context」。Coverage: `detail-panel-sdk-tab-gate.test.js`。
+
+- feat(web+server): **通讯软件集成支持按平台选择大模型** — 各 IM 平台（钉钉/飞书/企业微信/Discord）「高级设置」新增「选择大模型」下拉：可把该平台独立接到某个代理 profile 对应的大模型（上游地址/模型/密钥），留空跟随全局默认，选项复用 `/api/proxy-profiles` 列表。选择存于该平台 `preferences.json.<platform>.proxyProfileId`，worker 启动时（导入 proxy/interceptor 之前）写入 `IM_<id>/active-profile.json` 生效，SDK 与 legacy PTY worker 均接入。运行中切换弹「重启生效」提示；pinned profile 被删时运行期回退 Default、UI 标「已删除」。升级安全：config 为空且 workspace 已有 pin 时首次启动会把该 pin 采纳进 config（不丢用户既有选择），之后才以 config 为权威；旧客户端/旧 tab 的全量保存缺该字段时服务端回填保留 pin。worker 顶部 `process.chdir(IM_<id>)` 兼容手动启动。Coverage: `im-proxy-profile.test.js`, `{dingtalk,feishu,wecom,discord}-config.test.js`, `im-routes-gap.test.js`, `im-proxy-profile-select.test.js`, `new-ui-i18n.test.js`。
+
+- feat(web): **SDK subAgent 聊天气泡头像用 teammate 肖像与悬浮卡片严格一致，并改用任务描述作标签** — 聊天气泡 subagent 走 getTeammateAvatar（角色 SVG + hash 取色），与活跃卡片 hash 同一身份 `sa:<toolUseId>`（spawn 块的不可变 tool_use id，纯转录派生、不依赖 task store）。身份按与卡片一致的鲁棒 join 解析（行内 conv 通道 `sub-<suffix>`，与 spawn 块 id 字节一致；否则用行自身 prompt 前缀），覆盖全部轮次/并行兄弟/后台 spawn，任务完成/批重置后头像仍保留。subagent 气泡标签从 `SubAgent:<subtype>` 改为 `SubAgent: <description>`（全模式），与卡片标题一致，无 description 时回退 subtype；glyph 由 spawn 的 `subagent_type` 显式传入（不再从描述文本反推，Search/Plan 主题 glyph 保留），角色筛选 chip 按 subtype 聚合。sdk subagent 行纳入头像动画 post-pass（仅最新一条播入场）；merged tool-run 不再跨 subagent 任务合并。spawn tool_use 映射按 requests 引用记忆化。teammate 不变；非 sdk 行保留 glyph 兜底。Coverage: `activeAgents.test.js`, `chat-subagent-avatar.test.js`, `avatar-animation-post-pass.test.js`, `chat-active-agents-wiring.test.js`, `tool-run-merge.test.js`。
+
+- feat(web): **活跃 SubAgent/Teammate 面板行首状态点改为角色头像** — 每行用 getTeammateAvatar（hash 取色 + 角色 SVG）。卡片仅 `--sdk` 挂载，subAgent/teammate 行统一走该管线；非 SDK 的 glyph 兜底为防御性保留（当前不可达）。列表头像不闪烁（活跃感由标题栏 liveDot 承担），pending 变暗。hash 输入为 teammate 名或稳定 task key（非可变 title），避免 join 前跳色。Coverage: `active-agents-bar.test.js`, `chat-active-agents-wiring.test.js`。
+
 - fix(web): **压缩水位线改为窗口最后 10% 才显示** — 虚线原以固定 ≤100K token 判定「接近阈值」，在 1M 窗口（Opus 4.5）上 22% 用量就出现；改为窗口上限的 10%：任意窗口大小下，75% 阈值都只在用量进入最后 10%（≥65%）后才显示。窗口上限不可用时以阈值自身作近邻基准。Coverage: `context-compaction.test.js`。
 
 - feat(web+server): **压缩设置入口图标改为压缩包 + 压缩规则支持项目独立配置** — 「上下文压缩设置」菜单行图标从「向内收缩」箭头改为「压缩包（归档盒）」图形，让用户直看出「打包压缩上下文」的含义。压缩规则从机器全局改为普通用户偏好（与 `themeColor` 一致），可随项目独立配置（fork）覆盖；无该配置的旧偏好仍归一化出内置默认规则，向前/向后兼容。Coverage: `api-preferences.test.js`, `project-prefs.test.js`, `context-compaction-wiring.test.js`。

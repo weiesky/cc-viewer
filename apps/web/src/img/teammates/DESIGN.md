@@ -9,10 +9,12 @@ inject inline many times into one document.
 ## Delivery context (why the rules below exist)
 
 - Files are imported with Vite `?raw` (`src/utils/teammateAvatars.js`) and injected
-  as **live inline DOM** via `dangerouslySetInnerHTML` at six render sites. SMIL runs
+  as **live inline DOM** via `dangerouslySetInnerHTML` at seven render sites. SMIL runs
   there; the same string may appear dozens of times in one HTML document.
 - Rendered sizes: 32px (chat bubble, circular background, **not clipped**), 14px
-  (team panel — whose CSS sets `svg { fill: currentColor }`), 10px (role filter chip).
+  (team panel — whose CSS sets `svg { fill: currentColor }`), 10px (role filter chip),
+  ~18px card-row avatar (ActiveAgentsBar; SVG inset at 78% so the identity color stays
+  visible as a ring, uses the animation-stripped variant).
 - The circular container background is a per-name identity color (20 CSS vars,
   vivid in dark theme, pastel in light theme) — independent of the role artwork.
 

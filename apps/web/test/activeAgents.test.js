@@ -16,6 +16,10 @@ import {
   avatarTypeFromSubType,
   deriveActiveAgents,
   resolveAgentIdentity,
+  resolveSubAgentSpawnToolUseId,
+  resolveSubAgentIdentity,
+  subAgentChatLabel,
+  subAgentAvatarKey,
 } from '../src/utils/activeAgents.js';
 
 describe('activeAgents.js', () => {
@@ -166,8 +170,16 @@ describe('activeAgents.js', () => {
       const agent = { taskId: 't2', toolUseId: 'toolu_2', kind: 'subagent', taskType: 'local_agent', prompt: 'Find all boundary checks', description: 'Explore', status: 'in_progress' };
       const id = resolveAgentIdentity(agent, toolUseMap);
       assert.equal(id.avatarType, 'sub-search');
-      assert.equal(id.key, 'sa:t2');
+      // Avatar identity key is the spawn tool_use id (shared with the chat bubble),
+      // not the taskId.
+      assert.equal(id.key, 'sa:toolu_2');
       assert.ok(id.matchable);
+    });
+
+    it('subagent key falls back to a task-scoped id when no toolUseId resolves', () => {
+      const agent = { taskId: 't9', toolUseId: null, kind: 'subagent', taskType: 'local_agent', prompt: 'unmatched', description: 'X', status: 'in_progress' };
+      const id = resolveAgentIdentity(agent, { byToolUseId: new Map(), byPromptPrefix: new Map() });
+      assert.equal(id.key, 'sa:task:t9');
     });
 
     it('falls back to prompt-prefix join when toolUseId misses', () => {
@@ -218,6 +230,252 @@ describe('activeAgents.js', () => {
       // imperative blurb stays unmatchable (no resolvable display name).
       const id = resolveAgentIdentity(tmTask('Update all seventeen translated README files now'), emptyMap);
       assert.equal(id.name, null);
+    });
+  });
+
+  describe('subAgentAvatarKey', () => {
+    it('builds the shared sa:<toolUseId> identity key', () => {
+      assert.equal(subAgentAvatarKey('toolu_1'), 'sa:toolu_1');
+      assert.equal(subAgentAvatarKey('task:x'), 'sa:task:x');
+    });
+  });
+
+  describe('resolveSubAgentSpawnToolUseId', () => {
+    const spawn = (...ids) => ({ response: { body: { content: ids.map((id) => (
+      { type: 'tool_use', id, name: 'Agent', input: { description: 'd', prompt: 'p' } }
+    )) } } });
+    const toolCall = { response: { body: { content: [{ type: 'tool_use', id: 'toolu_x', name: 'Bash', input: {} }] } } };
+    const plain = { response: { body: { content: [{ type: 'text', text: 'hi' }] } } };
+
+    it('resolves the nearest preceding spawn block (first Agent/Task tool_use)', () => {
+      const requests = [spawn('toolu_1'), plain, plain];
+      assert.equal(resolveSubAgentSpawnToolUseId(requests, 2), 'toolu_1');
+    });
+
+    it('parallel spawns in one response share the FIRST block (accepted limitation)', () => {
+      const requests = [spawn('toolu_A', 'toolu_B'), plain, plain];
+      assert.equal(resolveSubAgentSpawnToolUseId(requests, 1), 'toolu_A');
+      assert.equal(resolveSubAgentSpawnToolUseId(requests, 2), 'toolu_A');
+    });
+
+    it('confines to the nearest tool-calling entry (never falls into an older agent)', () => {
+      // Nearest preceding entry makes a (non-spawn) tool call → null, NOT toolu_old.
+      const requests = [spawn('toolu_old'), plain, toolCall, plain];
+      assert.equal(resolveSubAgentSpawnToolUseId(requests, 3), null);
+    });
+
+    it('skips text-only entries to reach the nearest spawn/tool-call entry', () => {
+      const requests = [spawn('toolu_1'), plain, plain];
+      assert.equal(resolveSubAgentSpawnToolUseId(requests, 2), 'toolu_1');
+    });
+
+    it('accepts Task as well as Agent spawn blocks', () => {
+      const taskSpawn = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_T', name: 'Task', input: { prompt: 'p' } },
+      ] } } };
+      assert.equal(resolveSubAgentSpawnToolUseId([taskSpawn, plain], 1), 'toolu_T');
+    });
+
+    it('returns null with no preceding spawn entry / at index 0 / non-array', () => {
+      assert.equal(resolveSubAgentSpawnToolUseId([plain, plain], 1), null);
+      assert.equal(resolveSubAgentSpawnToolUseId([spawn('toolu_1')], 0), null);
+      assert.equal(resolveSubAgentSpawnToolUseId(null, 1), null);
+    });
+  });
+
+  describe('resolveSubAgentIdentity', () => {
+    // A spawn main row carrying Agent tool_use block(s) with prompt/description.
+    const spawnRow = (id, prompt, description) => ({
+      response: { body: { content: [
+        { type: 'tool_use', id, name: 'Agent', input: { description, prompt } },
+      ] } },
+    });
+    // A sub-agent request row: conv channel + first user prompt in body.messages.
+    const subRow = (conv, prompt) => ({
+      _v3Row: conv ? { conv } : undefined,
+      body: { messages: [{ role: 'user', content: prompt }] },
+      response: { body: { content: [{ type: 'text', text: 'working' }] } },
+    });
+
+    it('resolves by conv channel suffix (immune to interleaving), with description', () => {
+      // tool id suffix = last 12 chars. conv = "sub-<suffix>".
+      const id = 'toolu_abcdefghijkl'; // suffix 'abcdefghijkl'
+      const spawn = spawnRow(id, 'explore the codebase', 'CR: scan repo');
+      const interleaved = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_other', name: 'Bash', input: {} },
+      ] } } };
+      const sub = subRow('sub-abcdefghijkl', 'explore the codebase');
+      const requests = [spawn, interleaved, sub];
+      const map = buildAgentToolUseMap(requests);
+      const { toolUseId, description } = resolveSubAgentIdentity(requests, sub, 2, map);
+      assert.equal(toolUseId, id);
+      assert.equal(description, 'CR: scan repo');
+    });
+
+    it('parallel siblings resolve to their OWN spawn id via conv (not shared first block)', () => {
+      const idA = 'toolu_AAAAAAAAAAAA'; // suffix 'AAAAAAAAAAAA'
+      const idB = 'toolu_BBBBBBBBBBBB'; // suffix 'BBBBBBBBBBBB'
+      const spawn = { response: { body: { content: [
+        { type: 'tool_use', id: idA, name: 'Agent', input: { description: 'task A', prompt: 'prompt A' } },
+        { type: 'tool_use', id: idB, name: 'Agent', input: { description: 'task B', prompt: 'prompt B' } },
+      ] } } };
+      const subA = subRow('sub-AAAAAAAAAAAA', 'prompt A');
+      const subB = subRow('sub-BBBBBBBBBBBB', 'prompt B');
+      const requests = [spawn, subA, subB];
+      const map = buildAgentToolUseMap(requests);
+      // Sibling B resolves to idB, fixing the "share first block" limitation.
+      assert.equal(resolveSubAgentIdentity(requests, subA, 1, map).toolUseId, idA);
+      assert.equal(resolveSubAgentIdentity(requests, subB, 2, map).toolUseId, idB);
+      assert.equal(resolveSubAgentIdentity(requests, subB, 2, map).description, 'task B');
+    });
+
+    it('falls back to the row\'s own prompt prefix (legacy rows without _v3Row)', () => {
+      const id = 'toolu_promptcase';
+      const spawn = spawnRow(id, 'review the plan', 'plan review');
+      // Interleave a non-spawn tool_use row so the positional fallback (tier 3)
+      // short-circuits to null — only the prompt join (tier 2) can resolve. This
+      // keeps the test non-vacuous (it fails if extractFirstUserPrompt breaks).
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Bash', input: {} },
+      ] } } };
+      const sub = subRow(null, 'review the plan'); // no _v3Row
+      const requests = [spawn, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      const { toolUseId, description } = resolveSubAgentIdentity(requests, sub, 2, map);
+      assert.equal(toolUseId, id);
+      assert.equal(description, 'plan review');
+    });
+
+    it('strips a leading <system-reminder> preamble before prompt-prefix join', () => {
+      const id = 'toolu_remindercase';
+      const spawn = spawnRow(id, 'do the thing', 'the thing');
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Bash', input: {} },
+      ] } } };
+      const sub = subRow(null, '<system-reminder>\nIMPORTANT\n</system-reminder>\ndo the thing');
+      const requests = [spawn, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 2, map).toolUseId, id);
+    });
+
+    it('resolves a background spawn far from its first request via conv', () => {
+      const id = 'toolu_backgroundx'; // suffix 'backgroundx' (11) — pad to 12 below
+      const realId = `${id}0`; // make suffix 12 chars: 'backgroundx0'
+      const spawn = spawnRow(realId, 'bg task', 'bg desc');
+      // Hundreds of interleaved tool-calling rows between spawn and first request.
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Read', input: {} },
+      ] } } };
+      const sub = subRow('sub-backgroundx0', 'bg task');
+      const requests = [spawn, filler, filler, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 4, map).toolUseId, realId);
+    });
+
+    it('returns null id + null description when nothing resolves', () => {
+      const sub = subRow(null, 'unmatched prompt');
+      const plain = { response: { body: { content: [{ type: 'text', text: 'hi' }] } } };
+      const requests = [plain, sub];
+      const map = buildAgentToolUseMap(requests);
+      const out = resolveSubAgentIdentity(requests, sub, 1, map);
+      assert.equal(out.toolUseId, null);
+      assert.equal(out.description, null);
+    });
+
+    it('returns subagentType from the map join (for the glyph), null on no-match', () => {
+      const id = 'toolu_typedsearch'; // suffix 'typedsearch' (11) → pad to 12
+      const realId = `${id}X`;
+      const spawn = { response: { body: { content: [
+        { type: 'tool_use', id: realId, name: 'Agent', input: { description: 'find files', prompt: 'find files', subagent_type: 'Explore' } },
+      ] } } };
+      const sub = subRow('sub-typedsearchX', 'find files');
+      const requests = [spawn, sub];
+      const map = buildAgentToolUseMap(requests);
+      const out = resolveSubAgentIdentity(requests, sub, 1, map);
+      assert.equal(out.subagentType, 'Explore');
+      assert.equal(resolveSubAgentIdentity([], sub, 0, buildAgentToolUseMap([])).subagentType, null);
+    });
+
+    it('conv suffix collision → null marker → prompt/positional fallback (no guessing)', () => {
+      // Two spawns sharing the same last-12 suffix.
+      const suffix = 'COLLISION12X'; // 12 chars
+      const idA = `toolu_A_${suffix}`;
+      const idB = `toolu_B_${suffix}`;
+      const spawnA = spawnRow(idA, 'prompt alpha', 'alpha desc');
+      const spawnB = spawnRow(idB, 'prompt beta', 'beta desc');
+      // Sub row claims the ambiguous conv, but its own prompt matches only B.
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Bash', input: {} },
+      ] } } };
+      const sub = subRow(`sub-${suffix}`, 'prompt beta');
+      const requests = [spawnA, spawnB, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      const out = resolveSubAgentIdentity(requests, sub, 3, map);
+      // Conv is ambiguous → not guessed; prompt join resolves to B.
+      assert.equal(out.toolUseId, idB);
+      assert.equal(out.description, 'beta desc');
+    });
+
+    it('sub-fp-* conv rows fall through to the prompt join', () => {
+      const id = 'toolu_fallbackfp'; // suffix 'fallbackfp' (10) → pad
+      const realId = `${id}01`;
+      const spawn = spawnRow(realId, 'do fallback work', 'fp desc');
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Read', input: {} },
+      ] } } };
+      const sub = subRow('sub-fp-a1b2c3d4', 'do fallback work');
+      const requests = [spawn, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 2, map).toolUseId, realId);
+    });
+
+    it('accepts array-content user prompts (text blocks) for the prompt join', () => {
+      const id = 'toolu_arrayprompt'; // suffix 'arrayprompt' (11) → pad
+      const realId = `${id}0`;
+      const spawn = spawnRow(realId, 'array content task', 'array desc');
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Bash', input: {} },
+      ] } } };
+      const sub = {
+        body: { messages: [{ role: 'user', content: [
+          { type: 'text', text: '<system-reminder>\nREM\n</system-reminder>\n' },
+          { type: 'text', text: 'array content task' },
+        ] }] },
+        response: { body: { content: [{ type: 'text', text: 'working' }] } },
+      };
+      const requests = [spawn, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 2, map).toolUseId, realId);
+    });
+
+    it('falls back to spawn name when description is absent', () => {
+      const id = 'toolu_namedesc001'; // suffix 'namedesc001' (11) → pad
+      const realId = `${id}0`;
+      const spawn = { response: { body: { content: [
+        { type: 'tool_use', id: realId, name: 'Agent', input: { name: 'reviewer-x', prompt: 'named task' } },
+      ] } } };
+      const sub = subRow('sub-namedesc0010', 'named task');
+      const requests = [spawn, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 1, map).description, 'reviewer-x');
+    });
+  });
+
+  describe('subAgentChatLabel', () => {
+    it('uses the description as the label when resolvable', () => {
+      const out = subAgentChatLabel({ description: 'CR: scan repo', subagentType: 'Explore' }, 'SubAgent:Explore');
+      assert.equal(out.label, 'SubAgent: CR: scan repo');
+    });
+    it('falls back to the subtype label when no description', () => {
+      const out = subAgentChatLabel({ description: null, subagentType: null }, 'SubAgent:General');
+      assert.equal(out.label, 'SubAgent:General');
+    });
+    it('derives the glyph from subagent_type, not the free-text label', () => {
+      // A General agent described "Search for X" must keep the generic glyph, and a
+      // Search specialist keeps sub-search even with a non-search description.
+      assert.equal(subAgentChatLabel({ description: 'Search for X', subagentType: 'General' }, 'x').avatarType, 'sub');
+      assert.equal(subAgentChatLabel({ description: 'Locate files', subagentType: 'Explore' }, 'x').avatarType, 'sub-search');
+      assert.equal(subAgentChatLabel({ description: 'anything', subagentType: 'Plan' }, 'x').avatarType, 'sub-plan');
     });
   });
 });

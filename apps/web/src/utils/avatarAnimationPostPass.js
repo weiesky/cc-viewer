@@ -36,14 +36,19 @@ export function applyAvatarAnimationTargets(items, lastResponseTs = null) {
   return items;
 }
 
-// Mirrors ChatMessage.render()'s THREE teammate-avatar branches:
+// Mirrors ChatMessage.render()'s portrait-avatar branches:
 // renderSubAgentChatMessage (role 'sub-agent-chat'), renderSubAgentMessage
 // (role 'sub-agent' — currently never constructed, covered defensively), and
 // renderTeammateMessage (role 'teammate-message'). If ChatMessage gains a new
-// teammate-avatar branch, add it here — rows missed by this predicate default
-// to animated forever.
+// portrait-avatar branch, add it here — rows missed by this predicate default
+// to animated forever. A sub-agent row also renders a portrait (not a glyph)
+// when --sdk mode resolved its task id (sdkMode + subAgentTaskId), matching the
+// active-agents card — those rows must be animation-managed too.
 export function isTeammateAvatarItem(props) {
   if (!props) return false;
-  return ((props.role === 'sub-agent-chat' || props.role === 'sub-agent') && props.isTeammate)
-    || props.role === 'teammate-message';
+  if (props.role === 'teammate-message') return true;
+  if (props.role === 'sub-agent-chat' || props.role === 'sub-agent') {
+    return !!(props.isTeammate || (props.sdkMode && props.subAgentTaskId));
+  }
+  return false;
 }
