@@ -1,0 +1,57 @@
+apps/web/src/components/chat/ChatView.jsx
+  s_06e7ae47b65f24::t_3d9896ee2e22d1 4698-4707
+  s_06e7ae47b65f24::t_acac9ae36e11b8 2698
+  s_06e7ae47b65f24::t_7e7c21e44a5aba 5835,5839-5840,5844
+  s_06e7ae47b65f24::t_3e2ac60f39a976 5830,5832,5841
+  s_06e7ae47b65f24::t_d7e51d14a3d410 2692-2693,2695-2697,2699-2703,2705-2708
+  s_06e7ae47b65f24::t_75b9fa06c4d9d4 2691,2704,2709
+  s_06e7ae47b65f24::t_8ad589cd1a580a 2935-2936,2938
+  s_06e7ae47b65f24::t_5b41d69e6a3733 17
+  s_06e7ae47b65f24::t_55240ea31979bf 4690
+  s_06e7ae47b65f24::t_8d996aab23de13 4685-4689,4691-4697
+  s_06e7ae47b65f24::t_e15a8d4decdae1 5860
+  s_06e7ae47b65f24::t_f3aed5c80d7348 2958,2960
+apps/web/src/components/chat/ChatMessage.jsx
+  s_06e7ae47b65f24::t_d815ab6251fdfc 1617-1621
+apps/web/src/utils/toolRunMerge.js
+  s_06e7ae47b65f24::t_aa0d98bffb8b32 93-98
+apps/web/test/activeAgents.test.js
+  s_06e7ae47b65f24::t_f7c2360e00d3d5 20
+  s_06e7ae47b65f24::t_a22654f2ef9c85 335-340,342,344,352-354,356,358
+  s_06e7ae47b65f24::t_0bbbd0b31687c1 384-479
+  s_06e7ae47b65f24::t_fb49fa5c41cfd1 285-334,341,343,345-351,355,357,359-383,480
+  s_06e7ae47b65f24::t_1a6e48a8198dcd 21
+apps/web/test/chat-active-agents-wiring.test.js
+  s_06e7ae47b65f24::t_90c9a63bff1dd6 82
+  s_06e7ae47b65f24::t_56b37749a38e15 51
+  s_06e7ae47b65f24::t_971724c888eec8 32,38,41-42,48,53-54,62
+  s_06e7ae47b65f24::t_fb28708e84d1c7 34-37,39-40,49-50,52,63
+apps/web/src/utils/activeAgents.js
+  s_06e7ae47b65f24::t_76a4a202251eec 115-120,124-127
+  s_06e7ae47b65f24::t_0921e60a4a35ed 158-166,170,172-176,187-222,227-234,241-245,247-250,252-275,304-305
+  s_06e7ae47b65f24::t_1b252646182fa2 128,223-226,235-240,246,251,276-303
+  s_06e7ae47b65f24::t_85e297c00d6bd5 129-133
+  s_06e7ae47b65f24::t_1762de83309dbc 13-15
+  s_06e7ae47b65f24::t_b1c5fe8625d560 167-169,171,177-186
+.changeset/subagent-avatar-identity.md
+  s_06e7ae47b65f24::t_efde5fe664df72 1-7
+history.md
+  s_06e7ae47b65f24::t_68ad6c5052b2e4 6
+  s_06e7ae47b65f24::t_353ec56a0c9c62 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4bff86c88bbc1f7d810e8ee3ae5fce72e3507cce",
+  "prompts": {},
+  "sessions": {
+    "s_06e7ae47b65f24": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89fea240-3417-41f3-8b46-cf59eec89e33",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
