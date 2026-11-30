@@ -1,0 +1,20 @@
+history.md
+  s_06e7ae47b65f24::t_6d7d9035210b92 9
+  s_06e7ae47b65f24::t_46fecbafafa0dc 10,20-1249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57e075f16f605e37d0bc233f2f5320504c9099da",
+  "prompts": {},
+  "sessions": {
+    "s_06e7ae47b65f24": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89fea240-3417-41f3-8b46-cf59eec89e33",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
