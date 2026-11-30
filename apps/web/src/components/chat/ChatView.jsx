@@ -14,6 +14,7 @@ import { getModelInfo, getEffectiveModel, resolveProducerModelInfo, AUTO_APPROVE
 import { formatPromptNavTime, formatHms } from '../../utils/formatters';
 import { buildPromptNavItems, shouldUseComposerPromptNav } from '../../utils/promptNav';
 import { getTeammateAvatar } from '../../utils/teammateAvatars';
+import { resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap } from '../../utils/activeAgents';
 import { applyAvatarAnimationTargets } from '../../utils/avatarAnimationPostPass';
 import { mergeToolRuns } from '../../utils/toolRunMerge';
 import { buildResponseThinkingIndex, buildSessionThinkingDisplay, filterDisplayedResponseThinking } from '../../utils/responseThinking';
@@ -2591,6 +2592,7 @@ class ChatView extends React.Component {
           cache.subAgentEntries.pop();
         }
       }
+
       // 全局 tool_result 索引:并行 SubAgent / Teammate 的请求互相穿插,K+1 不可
       // 预测,需 id → result 全局映射。增量追加新请求,避免每次 setState 全量重扫。
       // 与 subStart 同样回退一位:上轮尾项的 response 可能刚到达,需补扫其 response.content。
@@ -2685,6 +2687,26 @@ class ChatView extends React.Component {
     }
 
     let subIdx = 0;
+    // SDK mode: a subagent bubble hashes the SAME `sa:<toolUseId>` portrait as the
+    // active-agents card. The id is resolved per sub row by resolveSubAgentIdentity
+    // (conv channel / own prompt first; the positional scan is only a last-resort
+    // fallback) — immune to interleaving.
+    const sdkSubAgent = !!this.props.sdkMode;
+    // Spawn tool_use map, memoized by the requests reference (the same map the
+    // card memoizes) so buildAllItems does not re-scan the whole transcript every
+    // pass (streaming / local-log auto-fill can call this many times per second).
+    const agentToolUseMap = this._memoAgentToolUseMap(requests);
+    // Resolve a sub-agent row's spawn identity + display label + glyph once;
+    // reused by both render loops below. Teammates keep their name label; subagents
+    // get a description-based label (all modes), a subtype glyph (all modes), and a
+    // portrait key (SDK only). The glyph comes from the spawn's subagent_type, NOT
+    // by re-parsing the free-text label.
+    const resolveSaIdentity = (sa) => {
+      if (sa.isTeammate) return { toolUseId: null, label: sa.label, avatarType: 'teammate' };
+      const identity = resolveSubAgentIdentity(requests, sa.req, sa.requestIndex, agentToolUseMap);
+      const { label, avatarType } = subAgentChatLabel(identity, sa.label);
+      return { toolUseId: sdkSubAgent ? identity.toolUseId : null, label, avatarType };
+    };
     // 仅展示当前会话：跳过更早 session 的 SubAgent entries，避免它们 bleed 进当前 session 顶部
     //（下方 forEach 对更早 session 直接 return，不会推进 subIdx，故这里先把游标快进到当前 session 起点）。
     if (onlyCurrentSession && mainAgentSessions.length > 1) {
@@ -2910,8 +2932,10 @@ class ChatView extends React.Component {
           const subCacheTotal = sa.requestIndex != null
             ? (requestCacheTokenMap?.get(sa.requestIndex) ?? 0)
             : null;
+          // The subagent's spawn tool_use id (null → glyph fallback) + subtype glyph.
+          const { toolUseId: saToolUseId, label: saLabel, avatarType: saAvatarType } = resolveSaIdentity(sa);
           rawAllItems.push(
-            <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={sa.label} isTeammate={sa.isTeammate} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
+            <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={saLabel} avatarType={saAvatarType} isTeammate={sa.isTeammate} sdkMode={this.props.sdkMode} subAgentTaskId={saToolUseId} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
           );
           subIdx++;
         }
@@ -2931,8 +2955,9 @@ class ChatView extends React.Component {
         const subCacheTotal = sa.requestIndex != null
           ? (requestCacheTokenMap?.get(sa.requestIndex) ?? 0)
           : null;
+        const { toolUseId: saToolUseId, label: saLabel, avatarType: saAvatarType } = resolveSaIdentity(sa);
         rawAllItems.push(
-          <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={sa.label} isTeammate={sa.isTeammate} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
+          <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={saLabel} avatarType={saAvatarType} isTeammate={sa.isTeammate} sdkMode={this.props.sdkMode} subAgentTaskId={saToolUseId} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
         );
         subIdx++;
       }
@@ -4657,6 +4682,29 @@ class ChatView extends React.Component {
     if (visible !== this.state.activeAgentsBarVisible) this.setState({ activeAgentsBarVisible: visible });
   };
 
+  // Memoized spawn tool_use map, keyed by the requests reference. buildAllItems
+  // runs many times per second while streaming / local-log auto-filling, and
+  // buildAgentToolUseMap re-scans every request's response (1500+ rows) — so the
+  // map (and its lazily-built conv-suffix index, cached on the map object) is
+  // rebuilt only when the transcript actually changes.
+  _memoAgentToolUseMap(requests) {
+    if (this._agentToolUseMapRequests !== requests || !this._agentToolUseMap) {
+      this._agentToolUseMapRequests = requests;
+      this._agentToolUseMap = buildAgentToolUseMap(requests);
+    }
+    return this._agentToolUseMap;
+  }
+
+  // Role-filter chip key for one sub-agent-chat row. Subagents group by their
+  // glyph subtype (`sub:<avatarType>` — one chip per subtype, stable across a
+  // subagent's whole run and immune to the free-text description label changing
+  // mid-stream); teammates group by name. Shared by the chip collector and the
+  // filter predicate so the two can never drift.
+  _subAgentChipKey(props) {
+    if (props && props.isTeammate) return `tm:${props.label || 'Teammate'}`;
+    return `sub:${(props && props.avatarType) || 'sub'}`;
+  }
+
   // An explicit user send starts a fresh turn: drop the pinned error rows (a retry's
   // own failure re-posts a row). Cleared here — NOT on sdk-session-state 'running' —
   // because the server's queue auto-drain announces running right after the error
@@ -5779,21 +5827,21 @@ class ChatView extends React.Component {
           collectedRolesMap.set('system', { key: 'system', name: t('ui.systemMessage'), avatarType: 'system', color: 'rgba(255,255,255,0.1)' });
         }
       } else if (role === 'sub-agent-chat') {
-        const label = item.props.label || 'SubAgent';
-        const key = `sub:${label}`;
+        const key = this._subAgentChipKey(item.props);
         if (!collectedRolesMap.has(key)) {
+          const label = item.props.label || 'SubAgent';
           const isTeammate = item.props.isTeammate;
           let avatarType = 'sub';
+          let chipName = label;
           if (isTeammate) {
             avatarType = 'teammate';
           } else {
-            const match = label.match(/SubAgent:\s*(\w+)/i);
-            const st = match ? match[1].toLowerCase() : '';
-            if (st === 'explore' || st === 'search') avatarType = 'sub-search';
-            else if (st === 'plan') avatarType = 'sub-plan';
+            avatarType = item.props.avatarType || 'sub';
+            // Chip label = the subtype (Search/Plan/general), not the description.
+            chipName = { 'sub-search': 'Search', 'sub-plan': 'Plan', sub: 'SubAgent' }[avatarType] || 'SubAgent';
           }
           const tmA = isTeammate ? getTeammateAvatar(label, { animated: false }) : null;
-          collectedRolesMap.set(key, { key, name: label.length > 12 ? label.slice(0, 12) + '…' : label, avatarType, avatarSvg: tmA ? tmA.svg : undefined, color: tmA ? tmA.color : 'rgba(255,255,255,0.1)' });
+          collectedRolesMap.set(key, { key, name: chipName.length > 12 ? chipName.slice(0, 12) + '…' : chipName, avatarType, avatarSvg: tmA ? tmA.svg : undefined, color: tmA ? tmA.color : 'rgba(255,255,255,0.1)' });
         }
       }
     }
@@ -5809,8 +5857,7 @@ class ChatView extends React.Component {
         if (role === 'assistant') return this.state.roleFilterSelected.has('assistant');
         if (role === 'system') return this.state.roleFilterSelected.has('system');
         if (role === 'sub-agent-chat') {
-          const key = `sub:${item.props.label || 'SubAgent'}`;
-          return this.state.roleFilterSelected.has(key);
+          return this.state.roleFilterSelected.has(this._subAgentChipKey(item.props));
         }
         return false;
       });
@@ -6004,11 +6051,13 @@ class ChatView extends React.Component {
     // historical session (?sid=): in all three the visible rows belong to an older
     // session, but the card's agents come from the LIVE one, so it is hidden.
     // Rendered in BOTH the empty and loaded branches below so its visibility
-    // effect always runs.
+    // effect always runs. sdkMode is passed through so every row (subagent or
+    // teammate) is routed through the teammate avatar pipeline.
     const showActiveAgentsBar = this.props.sdkMode && !this.state.roleFilterOpen && this.props.sessionUpperBoundTs == null && this.props.attachedSid == null;
     const activeAgentsBar = showActiveAgentsBar ? (
       <ActiveAgentsBar
         requests={this.props.requests}
+        sdkMode={this.props.sdkMode}
         onVisibleChange={this._handleActiveAgentsVisibility}
       />
     ) : null;

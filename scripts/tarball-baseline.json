@@ -1456,6 +1456,7 @@
   "server/lib/im/im-log-watcher.js",
   "server/lib/im/im-permissions.js",
   "server/lib/im/im-process-manager.js",
+  "server/lib/im/im-proxy-profile.js",
   "server/lib/im/im-senders.js",
   "server/lib/im/im-skills.js",
   "server/lib/interceptor-core.js",

@@ -105,6 +105,10 @@ function dingtalkConfigPost(req, res, parsedUrl, isLocal, deps) {
       cardTemplateId: incoming.cardTemplateId,
       aiCardTemplateId: incoming.aiCardTemplateId,
       aiCardStreamKey: incoming.aiCardStreamKey,
+      // Pass through the proxy-profile pin; a client that predates the field omits it, which would
+      // let normalize() reset it to ''. Preserve the stored value in that case (mirrors the
+      // secret-field "empty = keep" convention) so a legacy full save cannot silently clear the pin.
+      proxyProfileId: 'proxyProfileId' in incoming ? incoming.proxyProfileId : loadDingTalkConfig().proxyProfileId,
     });
     // 驱动进程管理器（替代旧的在进程 reloadBridge）：启用→重启 worker，停用→停 worker。
     try {

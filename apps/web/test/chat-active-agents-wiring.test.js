@@ -13,6 +13,9 @@
  *   4. render the bar in only ONE branch (visibility effect dies on empty state)
  *   5. gate the bar on roleFilterOpen the wrong way (two top bars stack)
  *   6. pass a handler the card no longer accepts (selectedKey/onSelect/onShowAll)
+ *   7. drop the sdkMode prop from <ActiveAgentsBar> (the prop string also appears
+ *      on ProxyChip/ChatInputBar/ProxyModal, so the assertion must anchor to the
+ *      element — a bare includes() would stay green)
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,11 +29,39 @@ const CSS = readFileSync(join(__dirname, '..', 'src', 'components', 'chat', 'Cha
 const APPBASE = readFileSync(join(__dirname, '..', 'src', 'AppBase.jsx'), 'utf-8');
 
 describe('ChatView active-agents wiring contract', () => {
-  it('imports the bar but NOT the removed pure helpers / task snapshot', () => {
+  it('imports the bar; the transcript join stays card-owned EXCEPT the subagent identity resolver', () => {
     assert.ok(JSX.includes("import ActiveAgentsBar from './ActiveAgentsBar'"), 'bar import');
-    assert.ok(!/from '\.\.\/\.\.\/utils\/activeAgents'/.test(JSX),
-      'ChatView no longer imports the activeAgents helpers (the card owns the join)');
-    assert.ok(!JSX.includes('getSnapshot as getTaskSnapshot'), 'no task snapshot import');
+    // ChatView imports resolveSubAgentIdentity (per-sub-row conv/prompt join),
+    // subAgentChatLabel (label+glyph policy), and buildAgentToolUseMap (the spawn
+    // map). The CARD still owns the active-set derivation (deriveActiveAgents) and
+    // the per-task identity (resolveAgentIdentity); ChatView must NOT read the task
+    // store (the bubble identity is transcript-derived, store-free).
+    assert.ok(/import \{ resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap \} from '\.\.\/\.\.\/utils\/activeAgents'/.test(JSX),
+      'ChatView imports resolveSubAgentIdentity + subAgentChatLabel + buildAgentToolUseMap');
+    for (const banned of ['deriveActiveAgents', 'resolveAgentIdentity']) {
+      assert.ok(!new RegExp(`\\b${banned}\\b`).test(JSX), `ChatView must not reference ${banned} (the card owns the task join)`);
+    }
+    assert.ok(!JSX.includes('getTaskSnapshot') && !/from '\.\.\/\.\.\/utils\/taskStore'/.test(JSX),
+      'ChatView does not read the task store (bubble identity is transcript-derived)');
+  });
+
+  it('sdk subagent rows derive their spawn identity so the bubble avatar matches the card', () => {
+    // The spawn map is memoized by the requests reference (not rebuilt per pass),
+    // and resolveSubAgentIdentity returns { toolUseId, description, subagentType }.
+    assert.ok(JSX.includes('const agentToolUseMap = this._memoAgentToolUseMap(requests);'),
+      'tool-use map memoized by the requests reference');
+    assert.ok(JSX.includes('resolveSubAgentIdentity(requests, sa.req, sa.requestIndex, agentToolUseMap)'),
+      'subagent rows resolve their spawn identity from the transcript');
+    // Anchor to BOTH sub-agent-chat render sites (the bare prop string also
+    // appears on ProxyChip/ActiveAgentsBar/ChatInputBar/ProxyModal).
+    const subRows = JSX.match(/<ChatMessage [^>]*role="sub-agent-chat"[^>]*\/>/g) || [];
+    assert.equal(subRows.length, 2, 'two sub-agent-chat render sites');
+    for (const r of subRows) {
+      assert.ok(r.includes('sdkMode={this.props.sdkMode}'), 'row receives sdkMode');
+      assert.ok(r.includes('subAgentTaskId={saToolUseId}'), 'row receives the spawn tool_use id');
+      assert.ok(r.includes('label={saLabel}'), 'row receives the description-aware label');
+      assert.ok(r.includes('avatarType={saAvatarType}'), 'row receives the subtype glyph');
+    }
   });
 
   it('keeps only the visibility state (activeAgent is gone)', () => {
@@ -48,7 +79,7 @@ describe('ChatView active-agents wiring contract', () => {
       '_handleAgentSelect', '_handleAgentShowAll', '_getAgentToolUseMap',
       '_clickedFocus', '_agentFocus', '_zeroHit', '_effectiveFocus',
       'transcriptRowMatchesAgent', 'labelMatchesAgent', 'firstUserText',
-      'isFocusActive', 'deriveActiveAgents', 'resolveAgentIdentity', 'buildAgentToolUseMap',
+      'isFocusActive', 'deriveActiveAgents', 'resolveAgentIdentity',
     ]) {
       assert.ok(!JSX.includes(gone), `must not reference ${gone}`);
     }
@@ -76,8 +107,13 @@ describe('ChatView active-agents wiring contract', () => {
       'single gate: sdk only, not role-filter-open, not pinned, not attached to a historical session');
   });
 
-  it('bar receives only requests + onVisibleChange (no selection/show-all handlers)', () => {
+  it('bar receives only requests + sdkMode + onVisibleChange (no selection/show-all handlers)', () => {
     assert.ok(JSX.includes('requests={this.props.requests}'), 'requests passed for the join');
+    // Anchored to the <ActiveAgentsBar> element: the bare prop string appears 4×
+    // in ChatView (ProxyChip/ChatInputBar/ProxyModal too), so a plain includes
+    // would stay green even if the card's own prop were dropped.
+    assert.ok(/<ActiveAgentsBar[\s\S]{0,400}?sdkMode=\{this\.props\.sdkMode\}/.test(JSX),
+      'sdkMode passed to the card so SDK subagents use the teammate avatar pipeline');
     assert.ok(JSX.includes('onVisibleChange={this._handleActiveAgentsVisibility}'), 'onVisibleChange handler');
     assert.ok(!JSX.includes('selectedKey='), 'no selectedKey prop');
     assert.ok(!JSX.includes('onSelect='), 'no onSelect prop');

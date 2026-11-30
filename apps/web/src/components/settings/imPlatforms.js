@@ -49,6 +49,11 @@ export const dingtalkDescriptor = {
       labelKey: 'ui.dingtalk.aiCardStreamKey', fallback: 'AI Card streaming variable name (default: content)',
       helpKey: 'ui.dingtalk.aiCardStreamKeyHelp', helpFallback: 'Name of the streaming markdown variable in your AI-card template. Leave empty to use the default “content”; set it only if your template names that variable differently.',
     },
+    {
+      key: 'proxyProfileId', type: 'proxyProfile', section: 'more', optional: true,
+      labelKey: 'ui.im.proxyProfile', fallback: 'Select model',
+      helpKey: 'ui.im.proxyProfileHelp', helpFallback: 'Choose which model this IM uses (via a proxy profile that sets the upstream URL, model, and API key). Leave empty to follow the global default. Changing it takes effect after you restart this IM.',
+    },
   ],
   notes: [],
 };
@@ -93,6 +98,11 @@ export const feishuDescriptor = {
       labelKey: 'ui.im.aiCard', fallback: 'AI card streaming reply',
       helpKey: 'ui.im.aiCardHelp', helpFallback: 'Stream the reply character-by-character into the card instead of replacing it all at once when finished. Requires Instant acknowledgment; if streaming is not available it safely falls back to a single replace.',
     },
+    {
+      key: 'proxyProfileId', type: 'proxyProfile', section: 'more', optional: true,
+      labelKey: 'ui.im.proxyProfile', fallback: 'Select model',
+      helpKey: 'ui.im.proxyProfileHelp', helpFallback: 'Choose which model this IM uses (via a proxy profile that sets the upstream URL, model, and API key). Leave empty to follow the global default. Changing it takes effect after you restart this IM.',
+    },
   ],
   notes: [
     { kind: 'hint', key: 'ui.feishu.provisioningHelp', fallback: 'In the Feishu/Lark console: create a custom app, set Event Subscription to long-connection, subscribe im.message.receive_v1, grant the im:message scope (and cardkit:card:write for AI-card streaming), publish the app, then add the bot to a chat.' },
@@ -131,6 +141,11 @@ export const wecomDescriptor = {
       labelKey: 'ui.im.aiCard', fallback: 'AI card streaming reply',
       helpKey: 'ui.im.aiCardHelp', helpFallback: 'Stream the reply character-by-character into the card instead of replacing it all at once when finished. Requires Instant acknowledgment; if streaming is not available it safely falls back to a single replace.',
     },
+    {
+      key: 'proxyProfileId', type: 'proxyProfile', section: 'more', optional: true,
+      labelKey: 'ui.im.proxyProfile', fallback: 'Select model',
+      helpKey: 'ui.im.proxyProfileHelp', helpFallback: 'Choose which model this IM uses (via a proxy profile that sets the upstream URL, model, and API key). Leave empty to follow the global default. Changing it takes effect after you restart this IM.',
+    },
   ],
   notes: [
     { kind: 'hint', key: 'ui.wecom.provisioningHelp', fallback: 'In the WeCom console: create a Smart Robot, set its API receive mode to long-connection, copy the Bot ID + Secret, then add the bot to a chat.' },
@@ -162,6 +177,11 @@ export const discordDescriptor = {
       key: 'ackCard', type: 'switch', section: 'more',
       labelKey: 'ui.im.ackCard', fallback: 'Instant acknowledgment',
       helpKey: 'ui.im.ackCardHelp', helpFallback: 'Send immediate status feedback when a message is received; update in-place when the reply is ready.',
+    },
+    {
+      key: 'proxyProfileId', type: 'proxyProfile', section: 'more', optional: true,
+      labelKey: 'ui.im.proxyProfile', fallback: 'Select model',
+      helpKey: 'ui.im.proxyProfileHelp', helpFallback: 'Choose which model this IM uses (via a proxy profile that sets the upstream URL, model, and API key). Leave empty to follow the global default. Changing it takes effect after you restart this IM.',
     },
   ],
   notes: [

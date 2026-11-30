@@ -5,6 +5,8 @@ import { apiUrl } from '../../utils/apiUrl';
 import { imTr as _tr } from '../../utils/imTr';
 import { imBadgeModel } from '../../utils/imConnState';
 import { skillImportErrorKey } from '../../utils/skillImportErrors';
+import { reportSwallowed } from '../../utils/errorReport';
+import { getLang } from '../../i18n';
 import ImAppendSystemModal from './ImAppendSystemModal';
 import ImSkillsModal from './ImSkillsModal';
 import styles from './ImPlatformSettings.module.css';
@@ -13,6 +15,7 @@ function defaultValue(field) {
   if (field.type === 'tags') return [];
   if (field.type === 'switch') return false;
   if (field.type === 'select') return field.default ?? (field.options?.[0]?.value ?? '');
+  if (field.type === 'proxyProfile') return ''; // '' = follow the global default
   return '';
 }
 
@@ -56,6 +59,12 @@ export default function ImPlatformSettings({ descriptor }) {
   // message toast: the static message.error called from a native file-dialog callback does
   // not reliably render while the dialog is closing, so users saw no feedback at all.
   const [skillImportError, setSkillImportError] = useState(null);
+  // Proxy hot-switch profile options for the 'proxyProfile' field type: fetched once on mount
+  // from /api/proxy-profiles. proxyProfiles=null while loading; on failure the select still
+  // renders (follow-global + the stored pin) and is flagged with a warning status.
+  const [proxyProfiles, setProxyProfiles] = useState(null);
+  const [proxyGlobalId, setProxyGlobalId] = useState('max');
+  const [proxyLoadFailed, setProxyLoadFailed] = useState(false);
 
   const label = (() => { try { return _tr(descriptor.labelKey, null, descriptor.fallback); } catch { return descriptor.fallback; } })();
 
@@ -216,6 +225,29 @@ export default function ImPlatformSettings({ descriptor }) {
     return () => { mountedRef.current = false; clearInterval(id); };
   }, [fetchStatus]);
 
+  // Fetch the global proxy-profile list once for the 'proxyProfile' selector. Uses globalActive
+  // (the global default) for the follow-global label — NOT `active`, which is the main UI's
+  // workspace pin. Failure is non-fatal: the select still renders with the follow-global option
+  // plus the currently-stored pin, flagged with a warning status.
+  useEffect(() => {
+    let cancelled = false;
+    fetch(apiUrl('/api/proxy-profiles'))
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((d) => {
+        if (cancelled) return;
+        setProxyProfiles(Array.isArray(d?.profiles) ? d.profiles : []);
+        setProxyGlobalId(typeof d?.globalActive === 'string' && d.globalActive ? d.globalActive : 'max');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        // Keep proxyProfiles null on failure: a null list means "not loaded", NOT "empty", so a
+        // stored pin is not mislabeled as deleted while the fetch is down (see proxyProfileOptions).
+        setProxyLoadFailed(true);
+        reportSwallowed('im-settings.proxy-profiles', err);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
   // 自动保存（失焦/变更触发）：仅当业务字段较上次持久化有变化才发；applyProcess:false 不驱动进程。
   const commit = useCallback(async () => {
     const sig = fieldSig(valuesRef.current, enabledRef.current);
@@ -339,6 +371,33 @@ export default function ImPlatformSettings({ descriptor }) {
     );
   };
 
+  // Options for the 'proxyProfile' selector: '' (follow global, labelled with the global default's
+  // name) + every profile in profile.json (incl. the built-in max/Default) + the currently-stored
+  // pin if it is known to be deleted (so the user can see and re-pick it). Never surfaces profile.apiKey.
+  const proxyProfileOptions = useMemo(() => {
+    // null = the list is still loading or failed to load — NOT empty. In that state a stored pin
+    // must not be mislabeled "Deleted"; show it under its raw id so it stays selectable/preserved.
+    const loaded = Array.isArray(proxyProfiles) ? proxyProfiles : null;
+    const list = (loaded || []).filter((p) => p && typeof p.id === 'string');
+    const globalName = (list.find((p) => p.id === proxyGlobalId)?.name) || (proxyGlobalId === 'max' ? 'Default' : proxyGlobalId);
+    const opts = [{
+      value: '',
+      label: _tr('ui.im.proxyProfileFollowGlobal', { name: globalName }, `Follow global default (${globalName})`),
+    }];
+    for (const p of list) opts.push({ value: p.id, label: p.name || p.id });
+    const pinned = values.proxyProfileId;
+    if (pinned && !list.some((p) => p.id === pinned)) {
+      opts.push({
+        value: pinned,
+        label: loaded
+          ? _tr('ui.im.proxyProfileDeleted', { id: pinned }, `Deleted: ${pinned}`)
+          : pinned,
+      });
+    }
+    return opts;
+    // getLang() in deps: _tr output is memoized, so re-render the labels on a live language switch.
+  }, [proxyProfiles, proxyGlobalId, values.proxyProfileId, getLang()]);
+
   const renderField = (f) => {
     if (f.type === 'switch') {
       // 标签精简 + 解释收进 (?) hover 提示（不再整段铺在面板里，由用户按需查看）。
@@ -389,6 +448,31 @@ export default function ImPlatformSettings({ descriptor }) {
             style={{ width: '100%' }}
             options={f.options.map((o) => ({ value: o.value, label: _tr(o.labelKey, null, o.fallback) }))}
           />
+        )}
+        {f.type === 'proxyProfile' && (
+          <div>
+            <Select
+              value={values[f.key] || ''}
+              onChange={(v) => {
+                const changed = v !== values[f.key];
+                setFieldAndCommit(f.key, v);
+                // Persist-only autosave never restarts the worker; surface the restart requirement
+                // only when the worker is currently enabled/running so the change isn't a silent no-op.
+                // Worded as "takes effect after restart" (not "saved") so it never contradicts a
+                // save-failure toast if the POST rejects.
+                if (changed && enabledRef.current) {
+                  message.warning(_tr('ui.im.proxyProfileRestartHint', null, 'Proxy profile change takes effect after you restart this IM'), 6);
+                }
+              }}
+              style={{ width: '100%' }}
+              options={proxyProfileOptions}
+              status={proxyLoadFailed ? 'warning' : undefined}
+              placeholder={_tr('ui.im.proxyProfile', null, 'Proxy profile')}
+            />
+            {proxyLoadFailed && (
+              <div className={styles.hint}>{_tr('ui.im.proxyProfileLoadFailed', null, 'Failed to load proxy profiles')}</div>
+            )}
+          </div>
         )}
         {f.type === 'tags' && (
           <Select

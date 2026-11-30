@@ -39,8 +39,15 @@ describe('isTeammateAvatarItem', () => {
     assert.equal(isTeammateAvatarItem({ role: 'teammate-message' }), true);
   });
 
+  it('matches an --sdk subagent row whose task id resolved (it renders a portrait)', () => {
+    assert.equal(isTeammateAvatarItem({ role: 'sub-agent-chat', isTeammate: false, sdkMode: true, subAgentTaskId: 't1' }), true);
+    assert.equal(isTeammateAvatarItem({ role: 'sub-agent', sdkMode: true, subAgentTaskId: 't1' }), true);
+  });
+
   it('rejects non-teammate rows', () => {
     assert.equal(isTeammateAvatarItem({ role: 'sub-agent-chat', isTeammate: false }), false);
+    // sdkMode without a resolved task id → glyph fallback, NOT animation-managed.
+    assert.equal(isTeammateAvatarItem({ role: 'sub-agent-chat', isTeammate: false, sdkMode: true }), false);
     assert.equal(isTeammateAvatarItem({ role: 'sub-agent' }), false);
     assert.equal(isTeammateAvatarItem({ role: 'assistant' }), false);
     assert.equal(isTeammateAvatarItem(undefined), false);

@@ -9,12 +9,16 @@
  *   3. drop the collapse toggle (or the rows gate)
  *   4. re-introduce the click-to-filter props (onSelect/onShowAll/selectedKey)
  *      or the (ALL) chip — both were deliberately removed in the card refactor
- *   5. drop a row column (status dot / name / doing pill / elapsed)
+ *   5. drop a row column (identity avatar / name / doing pill / elapsed), or
+ *      break the avatar rule (every row → getTeammateAvatar; the kind check +
+ *      non-sdk getSvgAvatar glyph fallback are defensive, unreachable today)
  *   6. drop the 1s clock tick (or leave it running while collapsed/hidden)
  *   7. change the absolute top-right / frosted-glass positioning
  *   8. add a !important anywhere (repo-wide prohibition)
  *   9. move the `return null` above the hooks (React hooks-order crash)
  *  10. drop the mobile enlargement / pad-mode revert / reduced-motion guard
+ *  11. re-add the pulse to the running row avatar (or take it off the header
+ *      liveDot) — row avatars never pulse by design
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -94,15 +98,37 @@ describe('ActiveAgentsBar source contract', () => {
       'inset focus ring on the scrollable rows (not clipped by .bar overflow)');
   });
 
-  it('each row: status dot + name + current-tool pill + elapsed duration', () => {
-    assert.ok(jsx.includes('stateGlyph(state)'), 'status glyph');
-    assert.ok(jsx.includes("row.status === 'pending'"), 'pending → queued mapping');
-    assert.ok(jsx.includes('row.lastToolName'), 'current-tool pill source');
-    assert.ok(jsx.includes('styles.doing'), 'doing pill class');
-    assert.ok(jsx.includes('fmtDuration(Math.max(0, now - row.createdAt))'), 'elapsed from task createdAt');
-    assert.ok(jsx.includes('styles.dur'), 'duration column class');
-    assert.ok(jsx.includes("t('ui.workflow.status.running')"), 'running status a11y label');
-    assert.ok(jsx.includes("t('ui.tasks.status.pending')"), 'pending status a11y label');
+  it('each row: identity avatar + name + current-tool pill + elapsed duration', () => {
+    assert.ok(!jsx.includes('stateGlyph'), 'glyph status dot removed');
+    // Strip comments so identity assertions can't be satisfied by the JSDoc.
+    const code = jsx.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/mg, '');
+    assert.ok(code.includes('getTeammateAvatar(') && code.includes('{ animated: false }'),
+      'teammate-avatar pipeline (static SVG — the card re-renders on a 1s tick)');
+    assert.ok(/row\.kind === 'teammate' \|\| sdkMode/.test(code),
+      'teammate kind OR sdkMode → teammate avatar (card is SDK-gated → all rows portrait)');
+    assert.ok(/<Row[^>]*sdkMode=\{sdkMode\}/.test(code), '<Row> receives sdkMode (else the rule never fires)');
+    // Bind the call to its args, not just the import: a stray import would
+    // satisfy a bare `getTeammateAvatar(` and `avatarName` must be the input.
+    assert.ok(/getTeammateAvatar\(\s*avatarName\s*,\s*\{\s*animated:\s*false\s*\}\)/.test(code),
+      'getTeammateAvatar(avatarName, { animated: false }) — avatarName is the hash input');
+    assert.ok(code.includes('getSvgAvatar(row.avatarType)'), 'non-sdk subagent glyph fallback');
+    assert.ok(code.includes('dangerouslySetInnerHTML'), 'avatar SVG injection');
+    // Wire the selection ternaries (not just the helpers' presence).
+    assert.ok(code.includes("tmAvatar ? tmAvatar.svg : getSvgAvatar(row.avatarType)"),
+      'render picks the portrait svg over the glyph fallback');
+    assert.ok(code.includes("tmAvatar ? tmAvatar.color : 'var(--bg-sub-avatar)'"),
+      'render picks the portrait color over the sub-avatar bg fallback');
+    assert.ok(/const avatarName = \(row\.kind === 'teammate' \? row\.name : null\) \|\| row\.key;/.test(code),
+      'stable, language-independent avatar name: teammate name, else task key (never the mutable title or localized label)');
+    assert.ok(code.includes('styles.label'), 'name column');
+    assert.ok(code.includes('title={label}'), 'label hover reveal (truncation)');
+    assert.ok(code.includes("row.status === 'pending'"), 'pending → queued mapping');
+    assert.ok(code.includes('row.lastToolName'), 'current-tool pill source');
+    assert.ok(code.includes('styles.doing'), 'doing pill class');
+    assert.ok(code.includes('fmtDuration(Math.max(0, now - row.createdAt))'), 'elapsed from task createdAt');
+    assert.ok(code.includes('styles.dur'), 'duration column class');
+    assert.ok(code.includes("t('ui.workflow.status.running')"), 'running status a11y label');
+    assert.ok(code.includes("t('ui.tasks.status.pending')"), 'pending status a11y label');
   });
 
   it('live clock: 1s tick, gated on visible && !collapsed, cleared on cleanup', () => {
@@ -112,9 +138,9 @@ describe('ActiveAgentsBar source contract', () => {
     assert.ok(jsx.includes('[visible, collapsed]'), 'tick effect deps');
   });
 
-  it('removed features are absent: no onSelect/onShowAll/selectedKey/ALL chip/avatars/antd', () => {
+  it('removed features are absent: no onSelect/onShowAll/selectedKey/ALL chip/antd', () => {
     for (const gone of ['onSelect', 'onShowAll', 'selectedKey', 'matchable',
-      'getTeammateAvatar', 'getSvgAvatar', "from 'antd'", '<Tooltip',
+      "from 'antd'", '<Tooltip',
       'ui.activeAgents.all', 'ui.activeAgents.showAll', 'isFocusActive']) {
       assert.ok(!jsx.includes(gone), `must not reference ${gone}`);
     }
@@ -142,21 +168,33 @@ describe('ActiveAgentsBar source contract', () => {
     assert.match(rows, /overflow-y:\s*auto/, 'vertical scroll');
   });
 
-  it('row layout mirrors WorkflowLiveHud: flex row, dot 1em, doing pill, dur tabular-nums', () => {
+  it('row layout: flex row, avatar circle (centered, clipped), doing pill, dur tabular-nums', () => {
     const row = rule('.row');
     assert.ok(row && /display:\s*flex/.test(row), '.row is a flex row');
-    const dot = rule('.dot');
-    assert.ok(dot && /width:\s*1em/.test(dot), '.dot fixed 1em');
+    const rowAvatar = rule('.rowAvatar');
+    assert.ok(rowAvatar && /width:\s*1\.5em/.test(rowAvatar) && /height:\s*1\.5em/.test(rowAvatar) && /border-radius:\s*50%/.test(rowAvatar),
+      '.rowAvatar is a sized circle (em-based so it scales with the mobile/pad font)');
+    assert.ok(/align-self:\s*center/.test(rowAvatar), 'avatar centered (overrides the row baseline alignment)');
+    assert.ok(/overflow:\s*hidden/.test(rowAvatar), 'avatar clipped to the circle');
+    const rowAvatarSvg = rule('.rowAvatar svg');
+    assert.ok(rowAvatarSvg && /width:\s*78%/.test(rowAvatarSvg) && /height:\s*78%/.test(rowAvatarSvg), 'avatar SVG inset inside the circle');
     const doing = rule('.doing');
     assert.ok(doing && /background:\s*var\(--color-primary\)/.test(doing), 'doing pill uses primary bg');
     const dur = rule('.dur');
     assert.ok(dur && /text-align:\s*right/.test(dur) && /font-variant-numeric:\s*tabular-nums/.test(dur), 'dur right-aligned tabular-nums');
   });
 
-  it('status pulse + reduced-motion guard', () => {
-    assert.ok(css.includes('@keyframes ccvHudPulse'), 'pulse keyframes');
+  it('row avatars never pulse; queued rows dim (header liveDot keeps the pulse + reduced-motion guard)', () => {
+    assert.ok(css.includes('@keyframes ccvHudPulse'), 'pulse keyframes (header liveDot)');
     const reduced = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([^}]*)\}/);
     assert.ok(reduced && /animation:\s*none/.test(reduced[1]), 'reduced-motion disables the pulse');
+    // Anchored to the row's full className construction (closing backtick
+    // included) so a trailing ` ${styles.statePulse}` can't sneak back in.
+    assert.ok(/className=\{`\$\{styles\.rowAvatar\}\$\{queued \? ` \$\{styles\.rowAvatarQueued\}` : ''\}`\}/.test(jsx),
+      'row avatar: queued → rowAvatarQueued, running → no extra class (no pulse)');
+    assert.ok(!/rowAvatar[^`]*statePulse/.test(jsx), 'row avatar never carries statePulse');
+    assert.ok(/\$\{styles\.liveDot\} \$\{styles\.statePulse\}/.test(jsx), 'header liveDot keeps the pulse');
+    assert.ok(/\.rowAvatarQueued\s*\{[^}]*opacity/.test(css), 'queued avatar dimmed');
   });
 
   it('mobile enlargement keeps the card legible under the 0.6 zoom', () => {
@@ -171,8 +209,9 @@ describe('ActiveAgentsBar source contract', () => {
     assert.ok(m && /font-size:\s*12px/.test(m[1]), 'pad-mode restores the desktop font size');
   });
 
-  it('no leftover strip classes (avatar/ALL/focused all removed)', () => {
-    for (const gone of ['.avatarBtn', '.allAvatar', '.barFocused', '.avatar']) {
+  it('no leftover strip classes (avatarBtn/ALL/focused/status-dot all removed)', () => {
+    for (const gone of ['.avatarBtn', '.allAvatar', '.barFocused', '.avatar',
+      '.dot', '.stateRunning', '.stateQueued']) {
       assert.ok(!css.includes(gone), `CSS must not define ${gone}`);
     }
   });

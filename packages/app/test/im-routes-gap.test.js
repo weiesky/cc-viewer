@@ -48,10 +48,12 @@ function call(route, { pathname, body, isLocal = true, deps }) {
 describe('server/routes/im.js gap branches', { concurrency: false }, () => {
   let imRoutes;
   let imConfig;
+  let dingtalkRoutes;
 
   before(async () => {
     ({ imRoutes } = await import('../server/routes/im.js'));
     imConfig = await import('../server/lib/im/im-config.js');
+    ({ dingtalkRoutes } = await import('../server/routes/dingtalk.js'));
   });
 
   after(() => { rmSync(tmpDir, { recursive: true, force: true }); });
@@ -207,5 +209,50 @@ describe('server/routes/im.js gap branches', { concurrency: false }, () => {
     const r = await call(route, { pathname: '/api/im/dingtalk/append-system', body: { content: '# persona' }, deps: { MAX_POST_BODY: 1e6 } });
     assert.equal(r.status, 500);
     assert.ok(r.json().error, 'rename failure surfaced as 500');
+  });
+
+  // ── proxyProfileId persistence: the config route stores it + an enabled-only partial update keeps it ──
+  it('config POST persists proxyProfileId; an enabled-only partial update preserves it without restart', async () => {
+    const route = imRoutes.find((r) => r.predicate('/api/im/feishu/config', 'POST'));
+    const restarts = [];
+    const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, restartProcess: async (id) => restarts.push(id), stopProcess: async () => {} } };
+    // Full save with a pinned proxy profile (applyProcess:false → persist only, no restart).
+    let r = await call(route, { pathname: '/api/im/feishu/config', body: { enabled: true, appId: 'a', appSecret: 'b', allowUserIds: ['ou_ok'], proxyProfileId: 'foxcode', applyProcess: false }, deps });
+    assert.equal(r.status, 200);
+    assert.equal(imConfig.loadConfig('feishu').proxyProfileId, 'foxcode', 'proxyProfileId persisted');
+    // Partial update carrying only enabled — must merge stored config (routes/im.js:187-193) and
+    // keep proxyProfileId, and applyProcess:false must not drive the worker.
+    r = await call(route, { pathname: '/api/im/feishu/config', body: { enabled: false, applyProcess: false }, deps });
+    assert.equal(r.status, 200);
+    assert.equal(imConfig.loadConfig('feishu').proxyProfileId, 'foxcode', 'partial update preserves proxyProfileId');
+    assert.deepEqual(restarts, [], 'applyProcess:false never drives the process');
+  });
+
+  // ── regression: a full save that OMITS proxyProfileId (stale bundle / older client) must NOT clear the pin ──
+  it('config POST with a full body lacking proxyProfileId preserves the stored pin (version skew)', async () => {
+    const route = imRoutes.find((r) => r.predicate('/api/im/feishu/config', 'POST'));
+    const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, restartProcess: async () => {}, stopProcess: async () => {} } };
+    // Establish a pin via a current-shape full save.
+    let r = await call(route, { pathname: '/api/im/feishu/config', body: { enabled: true, appId: 'a', appSecret: 'b', allowUserIds: ['ou_ok'], proxyProfileId: 'foxcode', applyProcess: false }, deps });
+    assert.equal(r.status, 200);
+    assert.equal(imConfig.loadConfig('feishu').proxyProfileId, 'foxcode');
+    // A pre-feature client sends a full config body WITHOUT proxyProfileId (touches another field →
+    // full-replace path). The pin must survive — normalize would otherwise default it to ''.
+    r = await call(route, { pathname: '/api/im/feishu/config', body: { enabled: true, appId: 'a', appSecret: 'b', allowUserIds: ['ou_ok'], ackCard: false, applyProcess: false }, deps });
+    assert.equal(r.status, 200);
+    assert.equal(imConfig.loadConfig('feishu').proxyProfileId, 'foxcode', 'full save without the field preserves the stored pin');
+    assert.equal(imConfig.loadConfig('feishu').ackCard, false, 'the rest of the full save still applies');
+  });
+
+  // ── regression: the legacy /api/dingtalk/config route must not wipe the pin for older clients ──
+  it('legacy dingtalk config POST without proxyProfileId preserves the stored pin', async () => {
+    const route = dingtalkRoutes.find((r) => r.method === 'POST' && r.path === '/api/dingtalk/config');
+    const deps = { MAX_POST_BODY: 1e6, dingtalk: { restartProcess: async () => {}, stopProcess: async () => {} } };
+    // Pin via the config lib first.
+    imConfig.saveConfig('dingtalk', { enabled: true, appKey: 'k', appSecret: 's', allowStaffIds: ['u1'], proxyProfileId: 'foxcode' });
+    // Legacy route, pre-feature body (no proxyProfileId).
+    const r = await call(route, { pathname: '/api/dingtalk/config', body: { enabled: true, appKey: 'k', appSecret: 's', allowStaffIds: ['u1'] }, deps });
+    assert.equal(r.status, 200);
+    assert.equal(imConfig.loadConfig('dingtalk').proxyProfileId, 'foxcode', 'legacy full save preserves the pin');
   });
 });
