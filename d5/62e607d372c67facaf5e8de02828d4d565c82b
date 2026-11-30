@@ -1,0 +1,21 @@
+packages/app/CHANGELOG.md
+  s_06e7ae47b65f24::t_147ba118895f21 3-25
+packages/app/package.json
+  s_06e7ae47b65f24::t_147ba118895f21 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d562e607d372c67facaf5e8de02828d4d565c82b",
+  "prompts": {},
+  "sessions": {
+    "s_06e7ae47b65f24": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89fea240-3417-41f3-8b46-cf59eec89e33",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
