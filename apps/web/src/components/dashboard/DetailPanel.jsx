@@ -385,9 +385,12 @@ class DetailPanel extends React.Component {
     const time = new Date(request.timestamp).toLocaleString('zh-CN');
     const statusOk = request.response?.status != null && request.response.status < 400;
 
-    // 一次 render 只解析一次上一条 MainAgent 请求——Body Diff 与 ContextTab 的 tools diff 复用同一结果，
-    // 避免 getPrevMainAgentRequest()（内部可能跑 restoreSlimmedEntry 重建）被重复调用两次。
-    const prevMainAgent = isMainAgent(request) ? this.getPrevMainAgentRequest() : null;
+    // Whether the selected entry is the main agent. Shared by Body Diff / ContextTab
+    // tools diff and the SDK session-level tabs (context usage / MCP status), so the
+    // entry is classified once per render and getPrevMainAgentRequest() (which may run
+    // restoreSlimmedEntry) is not invoked twice.
+    const isMain = isMainAgent(request);
+    const prevMainAgent = isMain ? this.getPrevMainAgentRequest() : null;
 
     // Diff logic for mainAgent requests
     let diffBlock = null;
@@ -730,9 +733,11 @@ class DetailPanel extends React.Component {
           </div>
         ),
       },
-      // SDK-mode only: session-level context usage (vs ContextTab's per-request view).
-      // Mounted lazily by antd Tabs on first open; stays subscribed when switched away.
-      ...(this.props.sdkMode ? [{
+      // SDK mode + mainAgent selection only: session-level context usage (vs ContextTab's
+      // per-request view). Belongs to the whole SDK session, so it is hidden for
+      // non-mainAgent selections. Mounted lazily by antd Tabs on first open; stays
+      // subscribed when switched away.
+      ...(this.props.sdkMode && isMain ? [{
         key: 'context-usage',
         label: t('ui.contextUsage.tab'),
         children: (
@@ -741,9 +746,10 @@ class DetailPanel extends React.Component {
           </div>
         ),
       }] : []),
-      // SDK-mode only: session-level MCP server connection status (on-demand pull + WS
-      // reconnect replay; no turn-driven push since MCP state is not turn-correlated).
-      ...(this.props.sdkMode ? [{
+      // SDK mode + mainAgent selection only: session-level MCP server connection status
+      // (on-demand pull + WS reconnect replay; no turn-driven push since MCP state is not
+      // turn-correlated). Session-level content, hidden for non-mainAgent selections.
+      ...(this.props.sdkMode && isMain ? [{
         key: 'mcp-status',
         label: t('ui.mcpStatus.tab'),
         children: (
