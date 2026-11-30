@@ -1,0 +1,112 @@
+apps/web/test/chat-subagent-avatar.test.js
+  s_068edb5964f105::t_6138e6764e1b8a 26,30-32
+  s_068edb5964f105::t_5d1b69fb7fb562 1-25,27-29,33-38,40-54
+  s_068edb5964f105::t_3a7efe1df69628 39
+history.md
+  s_068edb5964f105::t_fb372e763b9cc8 6
+  s_068edb5964f105::t_8322473cb15b2c 5
+  s_068edb5964f105::t_608a492690b741 7
+  s_068edb5964f105::t_642146373cff24 8
+.changeset/active-agent-avatars.md
+  s_068edb5964f105::t_da441f21e0a27e 1-6
+  s_068edb5964f105::t_dae4e057fc8b46 7
+apps/web/test/active-agents-bar.test.js
+  s_068edb5964f105::t_a27b210a379a14 121-122
+  s_068edb5964f105::t_810f34c0814da2 171,177-178,180
+  s_068edb5964f105::t_fda3c68c9a7a20 12
+  s_068edb5964f105::t_a04d85005d148c 101-102,106
+  s_068edb5964f105::t_d0d0b109d49a9b 141,143
+  s_068edb5964f105::t_5ad4c52a2c05a4 174-176,179,197
+  s_068edb5964f105::t_80e648e45d17c3 191-193
+  s_068edb5964f105::t_2774c62325a61f 13-14,20-21
+  s_068edb5964f105::t_2036cf26e09acf 212-214
+  s_068edb5964f105::t_293b5ff9f12e45 103-105,107,114-115,123-131
+  s_068edb5964f105::t_4e374bddd5ad84 109
+  s_068edb5964f105::t_5bc520133d6404 108,110-113,116-120
+  s_068edb5964f105::t_8e2479152c61b5 194-196
+apps/web/src/utils/toolRunMerge.js
+  s_068edb5964f105::t_68b392985408df 93-100
+apps/web/src/utils/avatarAnimationPostPass.js
+  s_068edb5964f105::t_08705f37f7bb13 39,43-46,49-53
+apps/web/src/components/chat/ActiveAgentsBar.module.css
+  s_068edb5964f105::t_6c50edd9a45749 103-105,114-115,119,121-134,137-138
+  s_068edb5964f105::t_a6c254ae0491d9 116-118
+  s_068edb5964f105::t_d8972b7669604e 185-187
+  s_068edb5964f105::t_330b8acb9f9582 3-7
+  s_068edb5964f105::t_4516f86f43bb2b 135-136
+apps/web/src/components/chat/ChatView.jsx
+  s_068edb5964f105::t_d7414a0d855366 2690-2693
+  s_068edb5964f105::t_6dc0a1c0d8005e 2595
+  s_068edb5964f105::t_ad5a72b27218c8 2920-2923
+  s_068edb5964f105::t_bf875e394284f3 6027
+  s_068edb5964f105::t_eb43b3b32ee84d 2694
+  s_068edb5964f105::t_a3839ca2e75261 2945-2947
+  s_068edb5964f105::t_9dc423339ec087 2925
+  s_068edb5964f105::t_5bc51d47a4ce87 2949
+  s_068edb5964f105::t_92bb4f29562b8d 6021-6022
+  s_068edb5964f105::t_38e37c837c4c4c 17
+apps/web/test/avatar-animation-post-pass.test.js
+  s_068edb5964f105::t_e46c31ee34e077 42-46,49-50
+apps/web/test/tool-run-merge.test.js
+  s_068edb5964f105::t_6df8c340649a38 51-57
+apps/web/src/components/chat/ChatMessage.jsx
+  s_068edb5964f105::t_16a809c877770d 17
+  s_068edb5964f105::t_f8b0222b20175b 212
+  s_068edb5964f105::t_2b75c8e2c26273 1625,1629-1632,1634-1637
+  s_068edb5964f105::t_bb211415da718c 1626-1628,1633
+  s_068edb5964f105::t_c7f69cd40dc365 1670,1681
+apps/web/src/img/teammates/DESIGN.md
+  s_068edb5964f105::t_08440dc5e24bda 12,15-17
+apps/web/src/components/chat/ActiveAgentsBar.jsx
+  s_068edb5964f105::t_b71fbe1ae7eb8a 47
+  s_068edb5964f105::t_22536e947a260a 120-124
+  s_068edb5964f105::t_7be2dda5313004 24-26
+  s_068edb5964f105::t_3c9665cf63ff35 107
+  s_068edb5964f105::t_0932fb6d155c56 139
+  s_068edb5964f105::t_c852f933e52351 27-28
+  s_068edb5964f105::t_1612c9ddf3b2a9 114,117,128-130,140,143-144
+  s_068edb5964f105::t_6d13af025affef 19-23
+  s_068edb5964f105::t_3b8a089c20efc6 9-11,17-18
+  s_068edb5964f105::t_6ca9c6d869cd4a 125-127
+apps/web/test/activeAgents.test.js
+  s_068edb5964f105::t_7c94cbbd5401de 19-20
+  s_068edb5964f105::t_599a61c7a141b1 234-244,249-250,254,270-274
+  s_068edb5964f105::t_b08c9051912fc9 245,248,253,255-256,259-262,265-267,275-280
+  s_068edb5964f105::t_9e1bba461e9420 171-173,177-180
+  s_068edb5964f105::t_175ec7d25271a5 181,233,246-247,251-252,257-258,263-264,268-269,281-282
+  s_068edb5964f105::t_4e69673b6fb2ab 182
+.changeset/sdk-subagent-avatars.md
+  s_068edb5964f105::t_03be4d0edad2b2 1-6
+  s_068edb5964f105::t_afdc3bce139e5a 7
+apps/web/src/utils/activeAgents.js
+  s_068edb5964f105::t_ca7c840b98605b 140,143,145,147-149
+  s_068edb5964f105::t_fcaeed252299dd 103-104,112-113,119
+  s_068edb5964f105::t_68887343daf7e9 120-123,125-129,135
+  s_068edb5964f105::t_f48578f8d39c7f 11-15
+  s_068edb5964f105::t_2e35b18999f940 255-257,259
+  s_068edb5964f105::t_91b4918fd95717 114,117-118,124,130-132,134,136-139,141-142,144,146,150-153
+  s_068edb5964f105::t_53c6838b1362f3 105-111,115-116,133
+apps/web/test/chat-active-agents-wiring.test.js
+  s_068edb5964f105::t_01ab175273a722 107-111
+  s_068edb5964f105::t_dba70ba6a56549 50-59
+  s_068edb5964f105::t_fcb9b735ad1bea 40-42,45-46
+  s_068edb5964f105::t_a14548fc29e685 32,34-39,43-44,47-49
+  s_068edb5964f105::t_c8f1023c222197 16-18
+  s_068edb5964f105::t_5958fe3bcbd95e 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9cdb597e099a61837d8d1c6a258dc77ccda3ac01",
+  "prompts": {},
+  "sessions": {
+    "s_068edb5964f105": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06483582-0564-4e03-8b52-d4aba1f2e9c7",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
