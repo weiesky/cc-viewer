@@ -1,0 +1,122 @@
+apps/web/src/components/settings/ImPlatformSettings.jsx
+  s_d68a8f7e4b1347::t_46a78edf97b5da 8
+  s_d68a8f7e4b1347::t_002d4ba2eba7a4 228-242,245-250
+  s_d68a8f7e4b1347::t_5f784e046037be 374-375,377,383-389,396-397,400
+  s_d68a8f7e4b1347::t_f9368d3ed22472 452,476
+  s_d68a8f7e4b1347::t_c2331710e56dc1 453-475
+  s_d68a8f7e4b1347::t_13784a49ee8eb8 62-67
+  s_d68a8f7e4b1347::t_e87c33384785c4 376,378-382,390-395,398-399
+  s_d68a8f7e4b1347::t_c59fefa4288c2e 9
+  s_d68a8f7e4b1347::t_af6ba61c60f90d 18
+  s_d68a8f7e4b1347::t_2b91de29604488 243-244
+packages/app/cli.js
+  s_d68a8f7e4b1347::t_01576d680847fb 761-767
+  s_d68a8f7e4b1347::t_3581637d2c920f 799-802
+  s_d68a8f7e4b1347::t_d4e62a5541fd32 711-712
+  s_d68a8f7e4b1347::t_9c646256cf22cd 776-777
+  s_d68a8f7e4b1347::t_ba5e77327afd38 852-857
+packages/app/test/wecom-config.test.js
+  s_d68a8f7e4b1347::t_27b89cab720a16 37
+  s_d68a8f7e4b1347::t_91fabd16a4fcbc 87,92-93
+  s_d68a8f7e4b1347::t_9d28a0ebdf6cc8 28
+  s_d68a8f7e4b1347::t_3dcafcfa3c0983 49-50,54
+packages/app/test/discord-config.test.js
+  s_d68a8f7e4b1347::t_5be954a45967af 37
+  s_d68a8f7e4b1347::t_6aa6d936ac7d24 86,90-91
+  s_d68a8f7e4b1347::t_72a5fde1cedc8b 49-50,53
+  s_d68a8f7e4b1347::t_6d62af4a7a78b9 28
+packages/app/test/dingtalk-config.test.js
+  s_d68a8f7e4b1347::t_9a3736a1a0c0df 74-75,78
+  s_d68a8f7e4b1347::t_b9b3e76766eb0f 53
+  s_d68a8f7e4b1347::t_563ef6faf10e60 155,161-162
+packages/app/test/im-proxy-profile.test.js
+  s_d68a8f7e4b1347::t_c5948a4a32e703 187-189,192-194,197,200,207-214
+  s_d68a8f7e4b1347::t_1ce371d64ebfa2 1
+  s_d68a8f7e4b1347::t_367832123e60b5 49
+  s_d68a8f7e4b1347::t_0248b5f087c078 28,32-33,35
+  s_d68a8f7e4b1347::t_c24560ec677896 164-165
+  s_d68a8f7e4b1347::t_92233972beeeb9 140-162,166-168,172-184
+  s_d68a8f7e4b1347::t_40d45d6d71a437 20
+  s_d68a8f7e4b1347::t_8cfc9deb313108 84,89-93,96-99
+  s_d68a8f7e4b1347::t_6648355c70f2a6 2-7,12-18,21-25,37,39-48,50-69,73,76,100-139,185-186,201-202,204,215,218
+  s_d68a8f7e4b1347::t_f5863a76b30c82 163,169-171
+  s_d68a8f7e4b1347::t_89caafbd5f43ea 71-72,85-86
+  s_d68a8f7e4b1347::t_74dc0882339db5 70,74-75,77-83,87-88,94-95
+  s_d68a8f7e4b1347::t_375e583044d09c 19,26-27,29-31,34,36,38
+  s_d68a8f7e4b1347::t_2bd3d3442b9bc8 190-191,195-196,198-199,203
+  s_d68a8f7e4b1347::t_cb0f5c7bf01b22 8-11
+  s_d68a8f7e4b1347::t_04cb0edd1fa9d5 205-206,216-217
+.changeset/im-proxy-profile-selection.md
+  s_d68a8f7e4b1347::t_b9160d4f8711d5 1-4,6
+  s_d68a8f7e4b1347::t_17d9dbde995541 5,7
+apps/web/src/components/settings/imPlatforms.js
+  s_d68a8f7e4b1347::t_26f95bc4506bca 101-102,105
+  s_d68a8f7e4b1347::t_13c79e6a7f35a9 52-53,56
+  s_d68a8f7e4b1347::t_cc149eca79a2ac 144-145,148
+  s_d68a8f7e4b1347::t_66c1f1daf0875c 181-182,185
+  s_d68a8f7e4b1347::t_26bfffbb114ce6 54-55,103-104,146-147,183-184
+apps/web/test/new-ui-i18n.test.js
+  s_d68a8f7e4b1347::t_4a1098d70cb80a 226-228
+  s_d68a8f7e4b1347::t_ac944b66ef06b2 178-184
+packages/app/server/lib/im/im-proxy-profile.js
+  s_d68a8f7e4b1347::t_a6e7d07ef1f775 8-14,24,26,35-37,40-41,50-52,57-61,63,66,83-84,91
+  s_d68a8f7e4b1347::t_b999344daceda7 1-7,21,23,25,27-29,32-34,38-39,47-49,53-56,62,64-65,68,88-90,92-96,99
+  s_d68a8f7e4b1347::t_cde38766390783 15-20,22,30-31,42-46,67,69-82,85-87,97-98
+packages/app/server/routes/im.js
+  s_d68a8f7e4b1347::t_71698f0d825669 189-192
+scripts/tarball-baseline.json
+  s_d68a8f7e4b1347::t_dc7e374d6f9d05 1459
+history.md
+  s_d68a8f7e4b1347::t_f380d3f250338c 5
+  s_d68a8f7e4b1347::t_71e133ad7b7d7a 6
+packages/app/server/lib/im/im-config.js
+  s_d68a8f7e4b1347::t_a4dcde4f2f6306 40,58
+  s_d68a8f7e4b1347::t_6e79a8cb435d33 56-57,80-81,102-103
+  s_d68a8f7e4b1347::t_b07c156c609ca8 90,104
+  s_d68a8f7e4b1347::t_7e7c2765e1fa33 66,82
+  s_d68a8f7e4b1347::t_e3ecebc93a8a55 113,122-124
+apps/web/src/i18n.js
+  s_d68a8f7e4b1347::t_b0a5d030ddf22f 1269-1285
+  s_d68a8f7e4b1347::t_549d8ad2e00560 1267,1286-1287,1306-1347,1366-1386
+  s_d68a8f7e4b1347::t_4282041f3e71b0 1348-1365
+  s_d68a8f7e4b1347::t_9f2519c1946a05 1288-1305
+  s_d68a8f7e4b1347::t_7721ff7ad77dbc 1268
+packages/app/server/routes/dingtalk.js
+  s_d68a8f7e4b1347::t_ef0cdc0327d219 108-111
+packages/app/test/feishu-config.test.js
+  s_d68a8f7e4b1347::t_f54fb5051ffbe2 94,100-102
+  s_d68a8f7e4b1347::t_8a4dbad19536ef 37
+  s_d68a8f7e4b1347::t_c23dca6be8f1e9 55-56,61
+  s_d68a8f7e4b1347::t_06b83695e0eca0 28
+apps/web/test/im-proxy-profile-select.test.js
+  s_d68a8f7e4b1347::t_426ad7fa8d2de4 3
+  s_d68a8f7e4b1347::t_7f55109742f081 1-2,4-25,28-46,59-63,70-71,84,93-94
+  s_d68a8f7e4b1347::t_6b6a20a4cde1ef 26-27
+  s_d68a8f7e4b1347::t_d600cf7db318cb 64-69
+  s_d68a8f7e4b1347::t_e45502e98975a3 85-92
+  s_d68a8f7e4b1347::t_4b2f494ac65e21 55-56
+  s_d68a8f7e4b1347::t_867809aebcb548 47-54,57-58
+  s_d68a8f7e4b1347::t_5ea9a2314be36c 72-83
+packages/app/test/im-routes-gap.test.js
+  s_d68a8f7e4b1347::t_2cb72720bb17dd 249,251
+  s_d68a8f7e4b1347::t_75767773a29062 213,215-229
+  s_d68a8f7e4b1347::t_d9111dd4206a0f 214
+  s_d68a8f7e4b1347::t_cc9b97383243aa 51,56
+  s_d68a8f7e4b1347::t_0c9bb3a0d3d1d7 230-248,250,252-257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f597da5bd56f79ec9aa2b67de67dc9e4a0cc82bf",
+  "prompts": {},
+  "sessions": {
+    "s_d68a8f7e4b1347": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a6c43c2e-5941-4695-a1bb-7c3b2413e758",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
