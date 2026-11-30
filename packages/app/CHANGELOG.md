@@ -1,5 +1,28 @@
 # cc-viewer
 
+## 1.9.40
+
+### Patch Changes
+
+- 2ee98b5: feat(web): active agent card rows show identity avatars instead of a status dot
+  
+  Each row of the SDK active SubAgent/Teammate card now shows a circular identity avatar in place of the blinking status dot. The card is SDK-gated, so every row — subagent or teammate — uses the teammate portrait pipeline (name-hash background + role SVG); the sub-agent glyph fallback is kept only as defensive dead code (unreachable today). Row avatars never pulse (the header liveDot carries the liveness affordance), pending avatars are dimmed, and the avatar hash input is the teammate's name or the stable task key — never the mutable display title or the localized label — so colors neither flip mid-task nor depend on the UI language.
+- 2ee98b5: fix(web): hide session-level "Context Usage" and "MCP Status" tabs when the selected entry is not the main agent
+  
+  In the network/报文 (raw) detail view, the "上下文用量" and "MCP 状态" tabs are session-level content (the whole SDK session), not per-request content. They are now gated on `sdkMode && isMainAgent(request)`, so a SubAgent/Teammate selection no longer shows tabs that do not belong to it; main-agent selections are unchanged. The tab strip's active-key fallback already lands on "Context" when the active tab is hidden.
+- 2ee98b5: feat(web+server): per-platform "Select model" (proxy hot-switch) for messaging integrations
+  
+  Each IM platform (DingTalk / Feishu / WeCom / Discord) gains a "Select model" selector in its advanced settings that pins the platform to the large model behind a chosen proxy hot-switch profile (upstream URL / model / API key). Leaving it empty follows the global default; options come from the shared `/api/proxy-profiles` list. The choice is persisted to that platform's `preferences.json.<platform>.proxyProfileId`; on worker boot — before importing proxy/interceptor — the pin is written to `IM_<id>/active-profile.json`, taking effect on the next worker restart. Both the SDK and the legacy PTY workers apply the pin. Changing it while the worker runs shows a "restart to apply" hint; a deleted pinned profile falls back to Default at runtime and is flagged "Deleted" in the UI. Upgrade-safe: when the config pin is empty but the workspace already has a runtime-set pin (e.g. set via the worker's own proxy UI), the first boot adopts it into the config rather than discarding it, after which the config is authoritative; full config saves from older clients that omit the field keep the stored pin. A `process.chdir(IM_<id>)` at worker startup keeps the workspace binding correct when the worker is hand-started from another directory.
+- 2ee98b5: feat(web): SDK-mode chat bubbles give subagents the teammate portrait, matching the active-agents card
+  
+  In `--sdk` mode a sub-agent chat row now renders the same teammate portrait (role SVG + hash color) as the floating active-agents card instead of the classic sub glyph. Both sides hash the very same identity — the spawn block's `sa:<toolUseId>` (the immutable Agent/Task `tool_use` id), not the volatile task id — so the bubble and the card stay identical and the bubble never depends on the task store: the portrait is derived purely from the transcript and persists after the task completes or the store batch-resets. Teammate rows are unchanged, and SDK sub-agent rows join the avatar animation post-pass (only the newest animates, the rest stay static). Merged tool-runs no longer cross sub-agent task boundaries, so a merged bubble never shows one agent's portrait over another's content. Non-sdk rows keep the glyph fallback. Known limitation: when one turn spawns several subagents in parallel (multiple Agent blocks in one response), they resolve to that turn's first spawn block and share one portrait.
+- 2ee98b5: fix(web): align SDK sub-agent chat avatar with the card and add task-description labels
+  
+  The SDK sub-agent chat bubble resolved its avatar key by a positional backward-scan of the transcript, which fails on real transcripts (interleaved tool_use rows) and left bubbles showing the generic glyph while the floating card showed the correct portrait. The bubble now resolves its spawn identity via the row's conv channel (`sub-<suffix>`, byte-exact vs the spawn block id) or its own prompt prefix — the same robust join the card uses — so bubble and card hash the identical `sa:<toolUseId>` portrait across every turn, parallel siblings, and background spawns. Sub-agent bubble labels now show the task description (`SubAgent: <description>`, all modes) instead of the bare subtype when a description is resolvable, matching the card's title.
+- 2ee98b5: fix(web): compaction watermark line shows only in the last 10% of the window before the threshold
+  
+  The dashed line on the context usage bar used a fixed 100K-token proximity window, so on a 1M-token window (Opus 4.5) it already appeared at 22% usage. The proximity is now 10% of the window cap: the line stays hidden until usage enters the final stretch below the compaction threshold (e.g. 65% for a 75% rule on any window size). When the window cap is unavailable, the threshold itself is the proximity base.
+
 ## 1.9.39
 
 ### Patch Changes
