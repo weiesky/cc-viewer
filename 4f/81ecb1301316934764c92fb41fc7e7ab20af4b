@@ -1,0 +1,40 @@
+apps/web/src/components/chat/ChatView.jsx
+  s_4c6c9de3647161::t_b85d33bd24bf26 484,911,916,1038,4312,4341,4356,4371,4379-4380,4527,4627
+packages/app/server/server.js
+  s_4c6c9de3647161::t_b85d33bd24bf26 3223,3238,3283,3329,4419
+apps/web/src/utils/contextCompaction.js
+  s_4c6c9de3647161::t_b85d33bd24bf26 56,100,130,169,262,288
+  s_4c6c9de3647161::t_bc2137cfdab5dc 68,73-74
+apps/web/src/components/common/CompactionSettingsModal.jsx
+  s_4c6c9de3647161::t_b85d33bd24bf26 75
+packages/app/test/compact-inject-wiring.test.js
+  s_4c6c9de3647161::t_b85d33bd24bf26 63
+apps/web/test/context-compaction.test.js
+  s_4c6c9de3647161::t_c98c7cd7e4188e 307-308
+  s_4c6c9de3647161::t_124579572d78e4 94,314,317,341-342
+  s_4c6c9de3647161::t_4c600b8aafcfef 56
+.changeset/compaction-watermarks.md
+  s_4c6c9de3647161::t_d2d7f193ffd023 1-10
+apps/web/test/context-compaction-wiring.test.js
+  s_4c6c9de3647161::t_b85d33bd24bf26 109,115-116,131
+packages/app/server/lib/sdk-manager.js
+  s_4c6c9de3647161::t_b85d33bd24bf26 2861,3508
+history.md
+  s_4c6c9de3647161::t_b1a51aaa9038ae 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f81ecb1301316934764c92fb41fc7e7ab20af4b",
+  "prompts": {},
+  "sessions": {
+    "s_4c6c9de3647161": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41a03007-2de2-4408-a4b9-bed2bfddc685",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
