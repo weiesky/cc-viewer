@@ -19,8 +19,9 @@
  */
 
 import { existsSync, statSync, openSync, readSync, closeSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { getClaudeConfigDir } from '../../findcc.js';
+import { reportSwallowed } from './error-report.js';
 
 function projectsDir() {
   return process.env.CCV_PROJECTS_DIR || join(getClaudeConfigDir(), 'projects');
@@ -291,6 +292,131 @@ export function lookupToolUseResult(sessionId, toolUseId, projectHint) {
   const { result } = scanTranscriptFile(filePath, toolUseId, scanLineForToolUseResult);
   if (result) lruSet(toolUseResultCache, cacheKey, result, INPUT_CACHE_MAX);
   return result;
+}
+
+// ── Whole-session tool timing scan (Agent-Loop timeline precise timing) ──────
+
+const SUBAGENT_SCAN_MAX_FILES = 64;
+
+/**
+ * Scan a whole transcript file (no early break) and collect every tool_use /
+ * tool_result line timestamp, paired by tool_use.id.
+ *
+ * The per-line `timestamp` on a tool_result (user) line is the tool's true end;
+ * the `timestamp` on the assistant line carrying the tool_use block is its true
+ * start. First-seen wins for each id (later duplicates are replays).
+ *
+ * @param {string} filePath
+ * @param {Map<string, {startMs:number|null,endMs:number|null}>} into - merged in place
+ * @returns {{truncated:boolean}} truncated=true when the file was skipped (size cap).
+ */
+function collectTimingsFromFile(filePath, into) {
+  try {
+    const fileSize = statSync(filePath).size;
+    if (fileSize === 0) return { truncated: false };
+    if (fileSize > MAX_TRANSCRIPT_BYTES) return { truncated: true };
+    const fd = openSync(filePath, 'r');
+    const buf = Buffer.alloc(Math.min(READ_CHUNK_SIZE, fileSize));
+    let offset = 0;
+    let pending = '';
+    const handleLine = (line) => {
+      if (!line) return;
+      // Cheap prefilter to avoid parsing every line.
+      const hasUse = line.indexOf('"tool_use"') !== -1;
+      const hasResult = line.indexOf('"tool_result"') !== -1;
+      if (!hasUse && !hasResult) return;
+      let entry;
+      try { entry = JSON.parse(line); } catch { return; }
+      const tsMs = entry && entry.timestamp ? Date.parse(entry.timestamp) : NaN;
+      if (!Number.isFinite(tsMs)) return;
+      const content = entry && entry.message && Array.isArray(entry.message.content)
+        ? entry.message.content
+        : [];
+      for (const blk of content) {
+        if (!blk || typeof blk !== 'object') continue;
+        if (hasUse && blk.type === 'tool_use' && blk.id != null) {
+          const id = String(blk.id);
+          const cur = into.get(id);
+          if (!cur) into.set(id, { startMs: tsMs, endMs: null });
+          else if (cur.startMs == null) cur.startMs = tsMs;
+        } else if (hasResult && blk.type === 'tool_result' && blk.tool_use_id != null) {
+          const id = String(blk.tool_use_id);
+          const cur = into.get(id);
+          if (!cur) into.set(id, { startMs: null, endMs: tsMs });
+          else if (cur.endMs == null) cur.endMs = tsMs;
+        }
+      }
+    };
+    try {
+      while (offset < fileSize) {
+        const toRead = Math.min(buf.length, fileSize - offset);
+        const bytesRead = readSync(fd, buf, 0, toRead, offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+        const text = pending + buf.toString('utf-8', 0, bytesRead);
+        const lines = text.split('\n');
+        pending = lines.pop() ?? '';
+        for (const line of lines) handleLine(line);
+      }
+      if (pending) handleLine(pending);
+    } finally {
+      closeSync(fd);
+    }
+    return { truncated: false };
+  } catch (err) {
+    // A broken/unreadable transcript silently yields zero timings, indistinguishable
+    // from "not found" — report it (entry ingest class), then degrade to estimated.
+    reportSwallowed('agentLoop.timings.scan', err);
+    return { truncated: false };
+  }
+}
+
+/**
+ * Collect precise tool start/end times for a session from its Claude Code
+ * transcript (main + subagents/agent-*.jsonl). Main transcript is authoritative;
+ * subagent files only fill ids/fields the main file didn't provide.
+ *
+ * @param {string} sessionId - Claude session UUID.
+ * @param {string} [projectHint] - interceptor's sanitized cwd basename.
+ * @param {object} [opts]
+ * @param {string} [opts.sessionDir] - pre-resolved transcript FILE path (skips lookup).
+ *     Despite the name this is the full .jsonl file path, not a directory.
+ * @returns {{available:boolean, timings:Object, truncated:boolean}}
+ */
+export function lookupSessionToolTimings(sessionId, projectHint, opts = {}) {
+  const empty = { available: false, timings: {}, truncated: false };
+  if (!sessionId) return empty;
+  const mainPath = opts.sessionDir || findTranscriptPath(sessionId, projectHint);
+  if (!mainPath || !existsSync(mainPath)) return empty;
+
+  const into = new Map();
+  let truncated = false;
+  const mainRes = collectTimingsFromFile(mainPath, into);
+  truncated = truncated || mainRes.truncated;
+
+  // Subagent transcripts: <sessionDir>/subagents/agent-*.jsonl (fill missing only).
+  try {
+    const sessionDir = join(dirname(mainPath), sessionId);
+    const subDir = join(sessionDir, 'subagents');
+    if (existsSync(subDir)) {
+      const files = readdirSync(subDir)
+        .filter(f => /^agent-.+\.jsonl$/.test(f))
+        .slice(0, SUBAGENT_SCAN_MAX_FILES);
+      for (const f of files) {
+        const res = collectTimingsFromFile(join(subDir, f), into);
+        truncated = truncated || res.truncated;
+      }
+    }
+  } catch (err) { /* subagent discovery is best-effort; main timings already collected */
+    reportSwallowed('agentLoop.timings.subagents', err);
+  }
+
+  // Use a null-prototype object so tool ids like "__proto__"/"constructor" are
+  // stored as own properties (a plain {} would silently drop them or read an
+  // inherited value on the client).
+  const timings = Object.create(null);
+  for (const [id, v] of into) timings[id] = v;
+  return { available: true, timings, truncated };
 }
 
 /** 测试用：清掉三个 LRU。 */

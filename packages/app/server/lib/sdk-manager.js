@@ -2858,7 +2858,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
   }
 
   /**
-   * 960K forced compaction only: skips the idle gate and directly "enqueues one + send-now immediately",
+   * 900K forced compaction only: skips the idle gate and directly "enqueues one + send-now immediately",
    * equivalent to the user manually sending now — after interrupting the current turn (q.interrupt), drain pushes this item out as the next turn.
    * Reuses _sendQueuedNow's full lifecycle (occupies the dispatch slot / _interruptTurn / _suppressDrain reset),
    * avoiding the naive "interrupt + sendUserMessage" combination getting the message stuck in the queue (_interruptTurn sets
@@ -3505,7 +3505,7 @@ export function sendQueuedNow(id, anchor) {
   return sess ? sess.sendQueuedNow(id) : [];
 }
 
-/** 960K forced compaction: interrupt the current turn and inject one message immediately (routed to the anchor's session). */
+/** 900K forced compaction: interrupt the current turn and inject one message immediately (routed to the anchor's session). */
 export function forceSendUserMessage(text, anchor) {
   if (!_query) throw new Error('Agent SDK not available');
   const sess = anchor ? _sessionForAnchor(anchor, { allowPrimaryFallback: true }) : _active();

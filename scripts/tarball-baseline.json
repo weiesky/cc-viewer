@@ -1569,6 +1569,7 @@
   "server/proxy.js",
   "server/pty-manager.js",
   "server/routes/_dispatch.js",
+  "server/routes/agent-loop-timings.js",
   "server/routes/ask-perm.js",
   "server/routes/auth.js",
   "server/routes/dingtalk.js",

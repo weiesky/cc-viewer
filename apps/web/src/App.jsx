@@ -35,6 +35,10 @@ import { isProxyMode } from './utils/isProxyMode';
 // 代理重试面板（配置+统计融合）：懒加载
 const ProxyStatsModal = lazy(() => import('./components/proxy-stats/ProxyStatsModal'));
 
+// Agent-Loop analysis timeline: lazy-loaded (only mounted when the user opens it).
+const AgentLoopModal = lazy(() => import('./components/agentloop/AgentLoopModal'));
+import { AgentLoopButton } from './components/agentloop/AgentLoopButton';
+
 // Lightweight error boundary for the unified proxy page modal.
 class ProxyPageErrorBoundary extends React.Component {
   constructor(props) {
@@ -68,6 +72,8 @@ class App extends AppBase {
       // refresh must restore the open/closed state instead of always starting closed.
       scratchOpen: (() => { try { return localStorage.getItem('ccv_scratchOpen') === 'true'; } catch { return false; } })(),
       proxyStatsVisible: false,
+      // Agent-Loop analysis modal open state — the modal is lazy-rendered only when open.
+      agentLoopOpen: false,
       currentTab: 'context',
       pendingCacheHighlight: null,
       contextBarSlot: null, // DOM slot registered by TerminalPanel toolbar / ChatInputBar bottom button area; AppHeader renders the usage pill bar there via createPortal
@@ -358,6 +364,14 @@ class App extends AppBase {
     this.setState(prev => ({
       proxyStatsVisible: !prev.proxyStatsVisible,
     }));
+  }
+
+  // Open/close the Agent-Loop analysis modal and toggle the full-history (limit=0)
+  // cold load while it's open. Single handler used by both the network-mode
+  // request-list entry and the local-log nav entry.
+  handleAgentLoopOpenChange = (open) => {
+    this.setState({ agentLoopOpen: !!open });
+    if (this._setAgentLoopFullLoad) this._setAgentLoopFullLoad(!!open);
   }
 
   handleToggleViewMode = () => {
@@ -751,7 +765,11 @@ class App extends AppBase {
               >
                 <div className={styles.leftPanel} style={{ width: leftPanelWidth }}>
                   <div className={styles.leftPanelHeader}>
-                    <span>{t('ui.requestList')}</span>
+                    <span className={styles.leftPanelTitle}>
+                      {t('ui.requestList')}
+                      {/* Network-mode entry, immediately adjacent to the title. */}
+                      <AgentLoopButton requests={deepRequests} onOpen={() => this.handleAgentLoopOpenChange(true)} navBtnClass={styles.agentLoopTitleBtn} />
+                    </span>
                     <span className={styles.leftPanelCount}>{t('ui.totalRequests', { count: filteredRequests.length })}</span>
                   </div>
                   <div className={styles.leftPanelBody}>
@@ -792,7 +810,7 @@ class App extends AppBase {
               )
             )}
             <div className={styles.chatViewWrapper} style={{ display: viewMode === 'chat' ? 'flex' : 'none' }}>
-              <ChatView loadingProgress={fileLoading ? this._loadingProgressText() : null} {...this._settingsProps()} getTokenStatsContent={this._getTokenStatsContent} requests={deepRequests} thinkingRequests={this.state.thinkingRequests || deepRequests} mainAgentSessions={displaySessions} sessionUpperBoundTs={sessionUpperBoundTs} streamingLatest={this.state.streamingLatest} userProfile={this.state.userProfile} collapseToolResults={prefs.collapseToolResults} expandThinking={prefs.expandThinking} showFullToolContent={prefs.showFullToolContent} minimalChat={prefs.minimalChat} onlyCurrentSession={!this._isLocalLog} isLocalLog={!!this._isLocalLog} shards={shards} shardLoading={shardLoading} shardPrependCount={shardPrependCount} onLoadEarlierShard={this._loadEarlierShard} showThinkingSummaries={prefs.showThinkingSummaries} onViewRequest={this.handleViewRequest} scrollToTimestamp={this.state.chatScrollToTs} onScrollTsDone={this.handleScrollTsDone} cliMode={this._isLocalLog ? false : this.state.cliMode} sdkMode={this._isLocalLog ? false : this.state.sdkMode} onSdkModel={this.handleSdkModel} onSdkSessionState={this.handleSdkSessionState} terminalVisible={this._isLocalLog ? false : (this.state.sdkMode ? this.state.scratchOpen : this.state.terminalVisible)} onToggleTerminal={() => (this.state.sdkMode ? this._setScratchOpen(!this.state.scratchOpen) : this.setState(prev => ({ terminalVisible: !prev.terminalVisible })))} pendingUploadPaths={this.state.pendingUploadPaths} onUploadPathsConsumed={this.handleUploadPathsConsumed} uploadingDrop={this.state.uploadingDrop} fileLoading={this.state.fileLoading} isStreaming={this.state.isStreaming} turnActive={this.state.turnActive} lang={this.state.lang} autoApproveSeconds={this.state.autoApproveSeconds} onAutoApproveChange={this.handleAutoApproveChange} planAutoApproveSeconds={this.state.approvalPrefs?.planAutoApproveSeconds} onPlanAutoApproveChange={this.handlePlanAutoApproveChange} askAutoAnswerMinutes={this.state.approvalPrefs?.askAutoAnswerMinutes} onAskAutoAnswerChange={this.handleAskAutoAnswerChange} onClearContextOptimistic={this.handleClearContextOptimistic} onUserMessageSent={this.handleUserMessageSent} onPendingAsk={this.handleApprovalAsk} onPendingPtyPlan={this.handleApprovalPtyPlan} ownTabId={this.state.ownTabId} projectName={this.state.projectName} viewProject={this.state.viewedProject || this.state.projectName || null} setContextBarSlot={this.setContextBarSlot} attachedSid={this.state.attachedSid || null} viewInstance={viewInstanceForChat} onResumeSession={this.handleResumeSession} onLaunchWorkspace={this.handleWorkspaceLaunch} sdkModel={this.state.sdkModel} proxyProfiles={this.state.proxyProfiles} activeProxyId={this.state.activeProxyId} defaultConfig={this.state.defaultConfig} proxyRoles={this.state.proxyRoles} proxyOfficialDefault={this.state.proxyOfficialDefault} onProxyProfileChange={this.handleProxyProfileChange} contextWindow={this.state.contextWindow} contextBarLocked={this.state.contextBarLocked} />
+              <ChatView loadingProgress={fileLoading ? this._loadingProgressText() : null} {...this._settingsProps()} getTokenStatsContent={this._getTokenStatsContent} requests={deepRequests} thinkingRequests={this.state.thinkingRequests || deepRequests} mainAgentSessions={displaySessions} sessionUpperBoundTs={sessionUpperBoundTs} streamingLatest={this.state.streamingLatest} userProfile={this.state.userProfile} collapseToolResults={prefs.collapseToolResults} expandThinking={prefs.expandThinking} showFullToolContent={prefs.showFullToolContent} minimalChat={prefs.minimalChat} onlyCurrentSession={!this._isLocalLog} isLocalLog={!!this._isLocalLog} shards={shards} shardLoading={shardLoading} shardPrependCount={shardPrependCount} onLoadEarlierShard={this._loadEarlierShard} onAgentLoopOpenChange={this.handleAgentLoopOpenChange} showThinkingSummaries={prefs.showThinkingSummaries} onViewRequest={this.handleViewRequest} scrollToTimestamp={this.state.chatScrollToTs} onScrollTsDone={this.handleScrollTsDone} cliMode={this._isLocalLog ? false : this.state.cliMode} sdkMode={this._isLocalLog ? false : this.state.sdkMode} onSdkModel={this.handleSdkModel} onSdkSessionState={this.handleSdkSessionState} terminalVisible={this._isLocalLog ? false : (this.state.sdkMode ? this.state.scratchOpen : this.state.terminalVisible)} onToggleTerminal={() => (this.state.sdkMode ? this._setScratchOpen(!this.state.scratchOpen) : this.setState(prev => ({ terminalVisible: !prev.terminalVisible })))} pendingUploadPaths={this.state.pendingUploadPaths} onUploadPathsConsumed={this.handleUploadPathsConsumed} uploadingDrop={this.state.uploadingDrop} fileLoading={this.state.fileLoading} isStreaming={this.state.isStreaming} turnActive={this.state.turnActive} lang={this.state.lang} autoApproveSeconds={this.state.autoApproveSeconds} onAutoApproveChange={this.handleAutoApproveChange} planAutoApproveSeconds={this.state.approvalPrefs?.planAutoApproveSeconds} onPlanAutoApproveChange={this.handlePlanAutoApproveChange} askAutoAnswerMinutes={this.state.approvalPrefs?.askAutoAnswerMinutes} onAskAutoAnswerChange={this.handleAskAutoAnswerChange} onClearContextOptimistic={this.handleClearContextOptimistic} onUserMessageSent={this.handleUserMessageSent} onPendingAsk={this.handleApprovalAsk} onPendingPtyPlan={this.handleApprovalPtyPlan} ownTabId={this.state.ownTabId} projectName={this.state.projectName} viewProject={this.state.viewedProject || this.state.projectName || null} setContextBarSlot={this.setContextBarSlot} attachedSid={this.state.attachedSid || null} viewInstance={viewInstanceForChat} onResumeSession={this.handleResumeSession} onLaunchWorkspace={this.handleWorkspaceLaunch} sdkModel={this.state.sdkModel} proxyProfiles={this.state.proxyProfiles} activeProxyId={this.state.activeProxyId} defaultConfig={this.state.defaultConfig} proxyRoles={this.state.proxyRoles} proxyOfficialDefault={this.state.proxyOfficialDefault} onProxyProfileChange={this.handleProxyProfileChange} contextWindow={this.state.contextWindow} contextBarLocked={this.state.contextBarLocked} />
             </div>
             {/* View-switch overlay removed (2026-10-08): the tab strip already shows a
                 spinning ring (projectTabRingSpin) for the in-flight switch, and the cold
@@ -833,6 +851,19 @@ class App extends AppBase {
           </div>
         </Layout>
 
+        {/* Agent-Loop analysis timeline: rendered only while open (lazy), works in
+            all modes (network request-list entry + local-log nav entry both set
+            agentLoopOpen). */}
+        {this.state.agentLoopOpen && (
+          <Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}><Loading size="large" /></div>}>
+            <AgentLoopModal
+              open={this.state.agentLoopOpen}
+              requests={deepRequests}
+              mainAgentSessions={displaySessions}
+              onClose={() => this.handleAgentLoopOpenChange(false)}
+            />
+          </Suspense>
+        )}
         <UpdateModal
           open={this.state.updateModalVisible}
           onCancel={() => { if (!this.state.restarting) this.setState({ updateModalVisible: false }); }}

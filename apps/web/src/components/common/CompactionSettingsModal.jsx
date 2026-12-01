@@ -72,7 +72,7 @@ export default function CompactionSettingsModal({ open, onClose, items, onItemsC
   }, []);
 
   // Built-in rules (builtinId, e.g. the default compaction rule): NOT read-only — fully editable
-  // (title/script/threshold/enabled/timing) but NOT deletable, so the 960K forced compaction always
+  // (title/script/threshold/enabled/timing) but NOT deletable, so the 900K forced compaction always
   // has a default rule to run. Only the delete path is locked.
   const isBuiltin = (item) => item && item.builtinId != null;
 

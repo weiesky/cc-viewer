@@ -106,14 +106,14 @@ describe('ChatView trigger + confirm + inject wiring', () => {
     assert.match(chatView, /const a = anchor \|\| this\._terminalAnchor\(\)/, 'dispatch falls back to live anchor');
   });
 
-  it('960K force path: streaming watch + force frame, bypasses the streaming gate only for force', () => {
+  it('900K force path: streaming watch + force frame, bypasses the streaming gate only for force', () => {
     // The streaming evaluator starts on the turnActive rising edge, stops on the falling edge, and is cleaned up on unmount
     assert.match(chatView, /_startForceCompactWatch\(\)/, 'force watch started on rising edge');
     assert.match(chatView, /_stopForceCompactWatch\(\)/, 'force watch stopped on falling edge/unmount');
     // The reading comes from forceCompactTokens (only context_window/request fallback, not the stale SDK snapshot)
     assert.match(chatView, /forceCompactTokens\(\{ contextWindow, mainAgentUsage: /, 'force uses streaming-fresh reading');
-    // Threshold check uses the hard-coded 960K
-    assert.match(chatView, /reading\.tokens < FORCE_COMPACT_THRESHOLD_TOKENS/, 'force gated on 960K threshold');
+    // Threshold check uses the hard-coded 900K
+    assert.match(chatView, /reading\.tokens < FORCE_COMPACT_THRESHOLD_TOKENS/, 'force gated on 900K threshold');
     // The shared mainAgent-usage helper backs both turn-end and force readings (no duplicated reverse scan)
     assert.match(chatView, /_latestMainAgentUsage = \(\) =>/, 'shared mainAgent usage helper');
     // Post-compaction latch gates the trigger (prevents stale-reading re-interrupt)
@@ -128,7 +128,7 @@ describe('ChatView trigger + confirm + inject wiring', () => {
     assert.match(chatView, /isForce \? \{ force: true \} : \{\}/, 'compact-inject frame carries force flag');
     // Latch lifecycle (review P0-1): a sub-threshold reading clears the latch BEFORE the threshold
     // early-return, and every failure ack path (busy / not-delivered / error / ack-timeout) clears
-    // latch+cooldown so one failed attempt never disables the 960K safety net permanently.
+    // latch+cooldown so one failed attempt never disables the 900K safety net permanently.
     assert.match(chatView, /reading\.tokens < FORCE_COMPACT_THRESHOLD_TOKENS\) \{ this\._forceCompactLatch = null; return; \}/, 'sub-threshold reading clears latch before early-return');
     const latchClears = chatView.match(/this\._forceCompactLatch = null;/g) || [];
     assert.ok(latchClears.length >= 4, 'latch cleared on sub-threshold + all failure ack paths + view switch');
