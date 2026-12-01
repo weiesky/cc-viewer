@@ -3220,7 +3220,7 @@ async function setupTerminalWebSocket(httpServer) {
             const project = (typeof msg.project === 'string' && msg.project) ? msg.project : null;
             const instanceKey = (typeof msg.instanceKey === 'string' && msg.instanceKey) ? msg.instanceKey : null;
             const anchor = (project || instanceKey) ? { project: project || undefined, instanceKey: instanceKey || undefined } : null;
-            // 960K forced compaction: the only path allowed to inject mid-stream (interrupts the current session). Other sources never inject mid-stream.
+            // 900K forced compaction: the only path allowed to inject mid-stream (interrupts the current session). Other sources never inject mid-stream.
             const isForce = msg.force === true;
             if (!reqId || !/^\/compact(\s|$)/.test(text) || text.length > 20000) { reply({ reqId, ok: false, reason: 'bad-text' }); return; }
             if (!anchor) { reply({ reqId, ok: false, reason: 'no-anchor' }); return; }
@@ -3235,7 +3235,7 @@ async function setupTerminalWebSocket(httpServer) {
               if (!gate) { reply({ reqId, ok: false, reason: 'session-inactive' }); return; }
               resolvedInstance = gate.instanceKey || instanceKey;
               // Atomic gate: idle + no turn in flight + no pending approval + empty queue; otherwise reply busy so the frontend retries next turn.
-              // 960K forced compaction skips the idle gate (it exists precisely to interrupt a busy current turn).
+              // 900K forced compaction skips the idle gate (it exists precisely to interrupt a busy current turn).
               if (!isForce && !gate.idle) { reply({ reqId, ok: false, reason: 'busy' }); return; }
             } else {
               // PTY mode: target liveness precheck (a dead target is rejected immediately, no polling). Use the module-level
@@ -3280,7 +3280,7 @@ async function setupTerminalWebSocket(httpServer) {
             };
 
             if (isSdkMode) {
-              // 960K forced compaction: enqueue + immediate send-now (once the current turn is interrupted, drain pushes out /compact).
+              // 900K forced compaction: enqueue + immediate send-now (once the current turn is interrupted, drain pushes out /compact).
               if (isForce) {
                 if (!_sdkForceSendUserMessage) { finishFail('no-deps'); return; }
                 try {
@@ -3326,7 +3326,7 @@ async function setupTerminalWebSocket(httpServer) {
               }
               finishOk();
             } else {
-              // 960K forced compaction (PTY): enqueue + sendNow — write focus-in+ESC to interrupt the current generation,
+              // 900K forced compaction (PTY): enqueue + sendNow — write focus-in+ESC to interrupt the current generation,
               // poll for idle, then bracketed-paste /compact. Never a blind write (on failure requeue; frontend ack failure is retryable).
               if (isForce) {
                 try {
@@ -4416,7 +4416,7 @@ export function setSdkCancelApproval(fn) { _sdkCancelApproval = fn; }
 let _sdkSendUserMessage = null;
 export function setSdkSendUserMessage(fn) { _sdkSendUserMessage = fn; }
 
-/** Reference to sdk-manager's forceSendUserMessage (set by cli.js after import) — 960K forced compaction. */
+/** Reference to sdk-manager's forceSendUserMessage (set by cli.js after import) — 900K forced compaction. */
 let _sdkForceSendUserMessage = null;
 export function setSdkForceSendUserMessage(fn) { _sdkForceSendUserMessage = fn; }
 

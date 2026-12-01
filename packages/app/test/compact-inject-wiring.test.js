@@ -60,7 +60,7 @@ describe('server.js compact-inject WS branch', () => {
     assert.match(SERVER_SRC, /chatQueue\.injectCommand\(text,/, 'injectCommand used for PTY');
   });
 
-  it('960K force path: SDK skips idle gate via forceSendUserMessage; PTY uses enqueue+sendNow', () => {
+  it('900K force path: SDK skips idle gate via forceSendUserMessage; PTY uses enqueue+sendNow', () => {
     // Frontend force frame parsing
     assert.match(SERVER_SRC, /isForce = msg\.force === true/, 'force flag parsed');
     // SDK: force skips the idle gate (busy rejection applies only to non-force)

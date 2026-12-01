@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(web+server): **下调上下文压缩水位** — 内置默认压缩规则的提醒水位从 75% 提前到 70%（按 `executionTiming` 弹气泡提醒）；流式强制压缩水位从 960K 提前到 900K tokens（硬编码、不可配置），达到即打断当前会话并注入默认压缩脚本。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `compact-inject-wiring.test.js`。
+
 - feat(web): **新增 Agent-Loop 分析时间轴** — 左侧栏新增入口，点击弹出全屏分析窗：主 Agent 在上分「思考」与「工具调用」两条泳道，子 Agent/Teammate 各占一行标出进场/退场；顶部缩略图可拖动/缩放主时间轴，点击分段在右侧查看工具入参/结果详情；轮次面包屑点击缩放至该轮，双击分段放大；「压缩空闲」默认开启把空闲间隔折叠为固定宽条带；「跟随最新」实时会话固定到最新。打开弹窗自动加载全部历史（limit=0），关闭重连回窗口化。时长由请求边界估算。Coverage: `agent-loop-model.test.js`, `agent-loop-i18n.test.js`。
 
 - feat(web): **子 Agent 泳道每条自带「思考/工具」双轨并按 spawn 归组** — 会话内每个 SubAgent/Teammate（含 spawn 不在窗口内的游离行，teammate 按 session+name、SubAgent 按 session+conv 归组）各占一条独立泳道，行内上下堆叠「思考/工具」两条子轨，不同 Agent 以颜色边带+行间距区分；按 spawn toolUseId 归并（teammate 经 prompt 前缀并入其 spawn lane，`sub-fp-*` 内部 helper 不成 lane）；选中区间内无工作的泳道自动隐藏。Coverage: `agent-loop-model.test.js`。

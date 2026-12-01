@@ -481,7 +481,7 @@ class ChatView extends React.Component {
     this._compactionCheckpointTimer = null; // settle/reading-wait timer after turn end
     this._compactionBarTimer = null;   // confirm bar 90s timeout
     this._compactionAckTimer = null;   // injection 10s ack timeout
-    // 960K streaming forced compaction: periodically evaluate the context_window reading during streaming; above the threshold, interrupt immediately + inject the default script.
+    // 900K streaming forced compaction: periodically evaluate the context_window reading during streaming; above the threshold, interrupt immediately + inject the default script.
     this._forceCompactTimer = null;    // streaming evaluation timer
     this._forceCompactLastFiredAt = 0; // last forced trigger timestamp (no second forced trigger within the cooldown window)
     this._forceCompactLatch = null;    // post-compaction latch {tokens,key}: do not re-trigger until the reading genuinely drops
@@ -908,12 +908,12 @@ class ChatView extends React.Component {
       // clickable only after this turn ends and the session is idle. The injecting state is finalized by ack/sdk-compact.
       markTurnStart(this._compaction);
       this._clearCompactionCheckpoint();
-      this._startForceCompactWatch(); // 960K streaming force: evaluate context_window while the turn is running
+      this._startForceCompactWatch(); // 900K streaming force: evaluate context_window while the turn is running
     }
     // Compaction trigger: turn end (falling edge). Evaluate only on a real end — fake falling edges from view switches/attach are
     // caught by _compactionArmed() (attachedSid/isLocalLog/cliMode gates) and the viewKey check.
     if (prevProps.turnActive && !this.props.turnActive) {
-      this._stopForceCompactWatch(); // 960K force: stop as soon as the turn ends (turn-end decisions go through the normal checkpoint)
+      this._stopForceCompactWatch(); // 900K force: stop as soon as the turn ends (turn-end decisions go through the normal checkpoint)
       this._onCompactionTurnEnd();
     }
     // Sharding (2026-11): a "load earlier history" prepend landed — expand the
@@ -1035,7 +1035,7 @@ class ChatView extends React.Component {
       this._clearCompactionAckTimer();
       this._stopForceCompactWatch();
       this._compactionSdkUsage = null;
-      // The 960K latch/cooldown belong to the previous workspace/instance too: a latch armed on view A
+      // The 900K latch/cooldown belong to the previous workspace/instance too: a latch armed on view A
       // must not suppress view B's forced compaction (review P2-1 / correctness P3-8).
       this._forceCompactLatch = null;
       this._forceCompactLastFiredAt = 0;
@@ -4309,7 +4309,7 @@ class ChatView extends React.Component {
   _compactionViewKey = () => `${this.props.viewProject || this.props.projectName || ''}|${this.props.viewInstance || ''}|${this.props.attachedSid || ''}`;
 
   // Reverse-scan props.requests for the freshest mainAgent request carrying a usage object.
-  // Shared by _collectCompactionReading (turn-end checkpoint) and _evaluateForceCompact (960K
+  // Shared by _collectCompactionReading (turn-end checkpoint) and _evaluateForceCompact (900K
   // streaming check) so the two never drift. Returns { usage, ts } or null.
   _latestMainAgentUsage = () => {
     const reqs = this.props.requests;
@@ -4338,7 +4338,7 @@ class ChatView extends React.Component {
     return normalizeUsageReading({ sdkUsage, sdkTs, contextWindow, mainAgentUsage });
   };
 
-  // 960K streaming forced compaction: start periodic evaluation on the turnActive rising edge, stop on the falling edge.
+  // 900K streaming forced compaction: start periodic evaluation on the turnActive rising edge, stop on the falling edge.
   // Mid-stream only context_window (SSE) updates along the way, so the reading goes through forceCompactTokens (ignores the stale SDK snapshot).
   _startForceCompactWatch = () => {
     this._stopForceCompactWatch();
@@ -4353,7 +4353,7 @@ class ChatView extends React.Component {
     if (this._forceCompactTimer) { clearInterval(this._forceCompactTimer); this._forceCompactTimer = null; }
   };
 
-  // Each evaluation: take the latest context_window reading; ≥ 960K and not latched/cooling → force interrupt + inject the default script.
+  // Each evaluation: take the latest context_window reading; ≥ 900K and not latched/cooling → force interrupt + inject the default script.
   _evaluateForceCompact = () => {
     if (!this._compactionArmed()) return;
     // Single slot: an injection already in flight (forced or normal) means no re-trigger.
@@ -4368,7 +4368,7 @@ class ChatView extends React.Component {
     if (!reading) return;
     // Reading dropped below the threshold → the latch (if any) has served its purpose; clear it so a
     // later rise can trigger again. This MUST run before the threshold early-return, otherwise the
-    // latch can never be cleared (the <960K branch that clears it would be unreachable) and 960K
+    // latch can never be cleared (the <900K branch that clears it would be unreachable) and 900K
     // becomes a one-shot safety net (review P0-1 / security P1-1).
     if (reading.tokens < FORCE_COMPACT_THRESHOLD_TOKENS) { this._forceCompactLatch = null; return; }
     // Post-compaction latch: once triggered, do not interrupt again while the reading has not genuinely dropped (still the stale
@@ -4376,8 +4376,8 @@ class ChatView extends React.Component {
     // compaction after compaction" (review P0). Only a reading below the threshold or a new reading with a clear drop clears it.
     if (isForceCompactLatched(this._forceCompactLatch, reading, FORCE_COMPACT_THRESHOLD_TOKENS)) return;
     // Trigger forced compaction: use the CURRENT saved script of the built-in default rule (the
-    // user may have edited it — 960K uses whatever the default rule currently holds, never empty),
-    // Note: 960K is the last-resort safety net against context overflow, so it is NOT gated on the
+    // user may have edited it — 900K uses whatever the default rule currently holds, never empty),
+    // Note: 900K is the last-resort safety net against context overflow, so it is NOT gated on the
     // rule's `enabled` flag — disabling the rule only stops its threshold reminder, not this fallback.
     // falling back to the built-in script if somehow absent.
     const items = Array.isArray(this.state.compactionItems) ? this.state.compactionItems : [];
@@ -4524,7 +4524,7 @@ class ChatView extends React.Component {
     if (this._compaction.pendingInject) return false; // single slot: abandon this attempt if in flight (warn for user, silent for auto/countdown)
     const isUser = source === 'user';
     const isForce = force === true || source === 'force';
-    // 960K forced compaction: the only path allowed to inject mid-stream (interrupts the current session). Other sources never inject mid-stream.
+    // 900K forced compaction: the only path allowed to inject mid-stream (interrupts the current session). Other sources never inject mid-stream.
     if (!isForce && (this.props.turnActive || this.props.isStreaming)) {
       if (isUser) { try { message.warning(t('ui.contextCompaction.bar.busy')); } catch {} }
       return false; // never inject mid-stream; auto silently gives up (reevaluate next round)
@@ -4624,7 +4624,7 @@ class ChatView extends React.Component {
       markInjectBusy(this._compaction);
       this._closeCompactionBar();
       // Force injection that failed to land must NOT stay latched — otherwise one failed/busy attempt
-      // permanently disables the 960K safety net (review P0-1 / security P1-1). Clear the latch + cooldown
+      // permanently disables the 900K safety net (review P0-1 / security P1-1). Clear the latch + cooldown
       // so the next evaluation can retry.
       this._forceCompactLatch = null;
       this._forceCompactLastFiredAt = 0;

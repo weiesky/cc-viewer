@@ -53,7 +53,7 @@ describe('normalizeCompactionConfig', () => {
       assert.equal(out[0].builtinId, 'default');
       assert.equal(out[0].title, DEFAULT_COMPACTION_ITEM.title);
       assert.equal(out[0].script, DEFAULT_COMPACTION_ITEM.script);
-      assert.deepEqual(out[0].threshold, { mode: 'percent', value: 75 });
+      assert.deepEqual(out[0].threshold, { mode: 'percent', value: 70 });
       assert.equal(out[0].enabled, true);
       assert.equal(out[0].executionTiming, 'user');
     }
@@ -91,7 +91,7 @@ describe('normalizeCompactionConfig', () => {
     assert.equal(d.enabled, false);
     assert.equal(d.executionTiming, 'auto');
   });
-  it('built-in rule with a cleared script falls back to the built-in script (960K never fires empty)', () => {
+  it('built-in rule with a cleared script falls back to the built-in script (900K never fires empty)', () => {
     const out = normalizeCompactionConfig([
       { builtinId: 'default', title: 'x', script: '   ', threshold: { mode: 'percent', value: 75 } },
     ]);
@@ -304,17 +304,17 @@ describe('buildContextCompactionPayload', () => {
 
 /* ---------------- Forced compaction constants + streaming reading ---------------- */
 describe('FORCE compact constants', () => {
-  it('960K threshold hard-coded + streaming evaluation interval + cooldown', () => {
-    assert.equal(FORCE_COMPACT_THRESHOLD_TOKENS, 960000);
+  it('900K threshold hard-coded + streaming evaluation interval + cooldown', () => {
+    assert.equal(FORCE_COMPACT_THRESHOLD_TOKENS, 900000);
     assert.equal(FORCE_COMPACT_CHECK_INTERVAL_MS, 2000);
     assert.equal(FORCE_COMPACT_COOLDOWN_MS, 60000);
   });
 });
 
-describe('forceCompactTokens (streaming 960K dedicated reading)', () => {
+describe('forceCompactTokens (streaming 900K dedicated reading)', () => {
   it('context_window uses input+output sum; does not depend on maxTokens', () => {
     const r = forceCompactTokens({ contextWindow: { total_input_tokens: 900000, total_output_tokens: 70000, context_window_size: 1000000 } });
-    assert.equal(r.tokens, 970000); // ≥ 960K, will trigger
+    assert.equal(r.tokens, 970000); // ≥ 900K, will trigger
   });
   it('context_window without token fields converts via used_percentage×size', () => {
     const r = forceCompactTokens({ contextWindow: { used_percentage: 97, context_window_size: 1000000 } });
@@ -338,8 +338,8 @@ describe('forceCompactTokens (streaming 960K dedicated reading)', () => {
   });
 });
 
-/* ---------------- 960K post-compaction latch ---------------- */
-describe('isForceCompactLatched (960K latch)', () => {
+/* ---------------- 900K post-compaction latch ---------------- */
+describe('isForceCompactLatched (900K latch)', () => {
   const TH = FORCE_COMPACT_THRESHOLD_TOKENS;
   const mkReading = (tokens, key) => ({ tokens, key });
   it('no latch → not latched (false)', () => {
