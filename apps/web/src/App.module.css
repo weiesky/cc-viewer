@@ -54,6 +54,36 @@
   font-weight: 400;
 }
 
+/* Title group: keeps the request-list title and the Agent-Loop entry immediately
+   adjacent (left side of the header). */
+.leftPanelTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Agent-Loop analysis entry next to the request-list title (network mode). */
+.agentLoopTitleBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.agentLoopTitleBtn:hover {
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+  color: var(--text-primary);
+}
+
 .leftPanelBody {
   flex: 1;
   overflow: hidden;

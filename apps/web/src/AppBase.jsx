@@ -175,6 +175,10 @@ class AppBase extends React.Component {
     const cacheType = cacheExpireAt ? savedCacheType : null;
     this.state = {
       requests: [],
+      // Agent-Loop full-history load: while the analysis modal is open, the cold
+      // load uses limit=0 (all entries) instead of the windowed limit. Transient;
+      // reset to windowed limit when the modal closes.
+      agentLoopFullLoad: false,
       // Wire v3 (flagged): request-list metadata rows — the list's data source
       // when the server announces wireV3 via server_config. Row identity for
       // live upserts is (sessionId, seq); timestamp|url stays the cross-channel
@@ -2035,8 +2039,33 @@ class AppBase extends React.Component {
       project: this.state.viewedProject,
       instance: this.state.viewedInstance,
     };
-    this._activateScope(scope, opts);
+    // A full-history toggle must force a cold re-activation: the warm/warm-stale
+    // paths never re-run the cold load that applies the limit change, so the
+    // limit=0/windowed switch would be a no-op (the timeline stays windowed).
+    const fullLoadReason = opts && (opts.reason === 'agentloop-full' || opts.reason === 'agentloop-windowed');
+    this._activateScope(scope, fullLoadReason ? { ...opts, forceCold: true } : opts);
   }
+
+  /**
+   * Toggle the Agent-Loop full-history load. When on, reconnect the channel with
+   * limit=0 (all entries) so the timeline spans the whole session; when off,
+   * reconnect back to the windowed limit. NOTE: this resets + reloads the main
+   * view (heavy for large sessions) — the tradeoff the user accepted.
+   *
+   * Local-log mode (`?logfile=` / imported log) is exempt: the whole log is
+   * already loaded into `_localVm` and there is deliberately no channel to
+   * reconnect. Re-activating here would open a live `/events` stream and replace
+   * the read-only log view with the live bound session (and the modal's
+   * `requests` prop would switch sessions mid-view). The timeline already sees
+   * the full log, so no full load is needed.
+   */
+  _setAgentLoopFullLoad = (on) => {
+    if (this._isLocalLog) return;
+    if (this.state.agentLoopFullLoad === !!on) return;
+    this.setState({ agentLoopFullLoad: !!on }, () => {
+      this._activateScopeOf(null, { reason: on ? 'agentloop-full' : 'agentloop-windowed' });
+    });
+  };
 
   /** Tear down one channel's transient live state (turn flags + timers + the
    *  single-instance pipeline scratch). Defaults to the rendered channel. */
@@ -2355,7 +2384,7 @@ class AppBase extends React.Component {
   // yields the PREVIOUS view's values — the SSE cold load would then target the wrong
   // project/instance (one step behind). Callers that just changed the view pass the NEW scope
   // explicitly; `_activateScopeOf` falls back to current state for boot/reconnect only.
-  _activateScope(scope = {}, { reason = 'activate', overlay = null, overlayUuid = null } = {}) {
+  _activateScope(scope = {}, { reason = 'activate', overlay = null, overlayUuid = null, forceCold = false } = {}) {
     try {
       const norm = {
         sid: scope.sid || null,
@@ -2365,19 +2394,26 @@ class AppBase extends React.Component {
       const key = scopeKeyFor(norm);
       const existing = this._channels.get(key);
       const vm = existing ? existing.vm : null;
-      const warm = !!vm && vm.committed && !vm.journalDropped
-        && existing.es && existing.es.readyState !== 2 // 2 = CLOSED
-        && (Date.now() - (existing.lastFrameAt || 0)) < CHANNEL_HEARTBEAT_MS
-        && (vm.reconnectsSinceCommit || 0) === 0;
-      if (warm) {
-        this._channels.setRendered(key);
-        this._warmActivate(existing);
-        return;
-      }
-      if (vm && vm.committed) {
-        this._channels.setRendered(key);
-        this._warmStaleActivate(existing);
-        return;
+      // A full-history (limit=0) toggle must bypass the warm/warm-stale fast
+      // paths: warm only re-pushes the committed slice, and warm-stale resumes
+      // incrementally via ?since — neither re-runs the cold load that applies
+      // the new limit, so the timeline would stay windowed (200/400). Force the
+      // cold path so the limit change actually takes effect (reason is logged).
+      if (!forceCold) {
+        const warm = !!vm && vm.committed && !vm.journalDropped
+          && existing.es && existing.es.readyState !== 2 // 2 = CLOSED
+          && (Date.now() - (existing.lastFrameAt || 0)) < CHANNEL_HEARTBEAT_MS
+          && (vm.reconnectsSinceCommit || 0) === 0;
+        if (warm) {
+          this._channels.setRendered(key);
+          this._warmActivate(existing);
+          return;
+        }
+        if (vm && vm.committed) {
+          this._channels.setRendered(key);
+          this._warmStaleActivate(existing);
+          return;
+        }
       }
       this._coldActivate(norm, key, { reason, overlay, overlayUuid });
     } catch (err) {
@@ -2459,13 +2495,17 @@ class AppBase extends React.Component {
         hasCache = true;
       }
     }
-    // 无缓存时限制首屏加载量，剩余按需分页。
-    // 移动端 200 条；桌面端 400 条（Windows 上 1000 条的同步重建 + React 渲染
-    // 可达 10-15s，超出 Chrome tab kill 阈值导致崩溃）。view-scope 分支（?sid/?project）
-    // 已自带 limit 且不是增量缓存路径，必须排除——否则这里的 fallback 会覆盖掉
-    // 它们的 url，使 ?sid/?project= 根本发不到服务端。
+    // Agent-Loop full-history load: while the analysis modal is open, load ALL
+    // entries (limit=0 = server "all") instead of the windowed limit, so the
+    // timeline spans the whole session. Only the default no-cache, non-scoped
+    // path — a sid/project/instance-scoped view keeps its own scope semantics
+    // (those branches above already set their own URL and must not be overwritten
+    // by this fallback). The windowed default (mobile 200 / desktop 400) caps the
+    // cold-load payload: an unbounded full reload of a very large session can
+    // freeze or crash the tab on Windows Chrome, so we only stream the recent
+    // window unless the Agent-Loop modal explicitly asks for everything.
     if (!hasCache && !wantSid && !wantProject) {
-      url = `/events?limit=${isMobile ? 200 : 400}`;
+      url = this.state.agentLoopFullLoad ? '/events?limit=0' : `/events?limit=${isMobile ? 200 : 400}`;
     }
     return { url, hasCache, cacheKey: wantProject ? cacheKey : null, cached };
   }

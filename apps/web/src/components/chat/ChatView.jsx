@@ -42,6 +42,7 @@ import { terminalAnchor } from '../../utils/terminalAnchor';
 import { isSafeAttachmentPath } from '../../utils/fileDragDrop';
 import { TeamButton, TeamModal } from '../dashboard/TeamSessionPanel';
 import { WorkflowButton, WorkflowRunsModal } from '../dashboard/WorkflowRunsPanel';
+import { AgentLoopButton } from '../agentloop/AgentLoopButton';
 import ScheduleNavButton from '../dashboard/ScheduleNavButton';
 import UserPromptsModal from './UserPromptsModal';
 import SnapLineOverlay from '../common/SnapLineOverlay';
@@ -5552,6 +5553,12 @@ class ChatView extends React.Component {
         )}
         <TeamButton requests={this.props.requests} onOpenSession={(session) => this.setState({ teamModalSession: session })} navBtnClass={styles.navBtn} />
         <WorkflowButton requests={this.props.requests} onOpenRun={(run) => this.setState({ workflowModalRun: run })} navBtnClass={styles.navBtn} />
+        {/* Agent-Loop nav entry: local-log mode keeps this position; regular chat
+            hides it (network mode uses the request-list title entry instead). The
+            modal itself renders in App. */}
+        {this.props.isLocalLog && (
+          <AgentLoopButton requests={this.props.requests} onOpen={() => this.props.onAgentLoopOpenChange?.(true)} navBtnClass={styles.navBtn} />
+        )}
         {/* Sidebar avatar entry: kept only when the composer cannot host the nav entry —
             i.e. --terminal with the PTY shown (input bar yields to the terminal) and the
             read-only log viewer (no composer at all). In --sdk or --terminal-with-terminal-

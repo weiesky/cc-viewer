@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- feat(web): **新增 Agent-Loop 分析时间轴** — 左侧栏新增入口，点击弹出全屏分析窗：主 Agent 在上分「思考」与「工具调用」两条泳道，子 Agent/Teammate 各占一行标出进场/退场；顶部缩略图可拖动/缩放主时间轴，点击分段在右侧查看工具入参/结果详情；轮次面包屑点击缩放至该轮，双击分段放大；「压缩空闲」默认开启把空闲间隔折叠为固定宽条带；「跟随最新」实时会话固定到最新。打开弹窗自动加载全部历史（limit=0），关闭重连回窗口化。时长由请求边界估算。Coverage: `agent-loop-model.test.js`, `agent-loop-i18n.test.js`。
+
+- feat(web): **子 Agent 泳道每条自带「思考/工具」双轨并按 spawn 归组** — 会话内每个 SubAgent/Teammate（含 spawn 不在窗口内的游离行，teammate 按 session+name、SubAgent 按 session+conv 归组）各占一条独立泳道，行内上下堆叠「思考/工具」两条子轨，不同 Agent 以颜色边带+行间距区分；按 spawn toolUseId 归并（teammate 经 prompt 前缀并入其 spawn lane，`sub-fp-*` 内部 helper 不成 lane）；选中区间内无工作的泳道自动隐藏。Coverage: `agent-loop-model.test.js`。
+
+- feat(web+server): **工具终点精度标注 + 转录精确计时端点** — span 新增 `endSource` 标注（transcript 精确 / carrier 上界 / slice 估算 / running），无结果的工具不造假终点；新增只读端点 `GET /api/agent-loop-timings`，从 Claude Code transcript（main + `subagents/agent-*.jsonl`）按 `tool_use_id` 提取真实起止时间，弹窗打开时按 session UUID 拉取合并，找不到 transcript 回退估算。`?logfile=` 导入历史（transcript 冷载）从 `body.messages` 的 assistant 块回退推导泳道，不再渲染空时间轴。Coverage: `agent-loop-timings.test.js`。
+
+- fix(web): **时间轴缩放/平移交互修复** — 平移在数据边界内 clamp（不再抖到极窄窗口）；zoom 仅 Ctrl/Cmd+wheel（pinch）、Shift+wheel 水平平移、垂直滚轮保持原生上下滚动；手势锁分类 + delta 归一化；缩放锚定/平移比例取主泳道轨道 rect。Coverage: `agent-loop-model.test.js`。
+
+
 - fix(web): **网络报文详情非 mainAgent 选中时隐藏「上下文用量」「MCP 状态」tab** — 这两个 tab 是会话级（整个 SDK 会话）内容，与单个报文无关；门控从 `sdkMode` 收紧为 `sdkMode && isMainAgent(request)`，SubAgent/Teammate 选中不再显示不属于它们的 tab，mainAgent 选中不变。tab 条 active-key 兜底在活跃 tab 被隐藏时回落到「Context」。Coverage: `detail-panel-sdk-tab-gate.test.js`。
 
 - feat(web+server): **通讯软件集成支持按平台选择大模型** — 各 IM 平台（钉钉/飞书/企业微信/Discord）「高级设置」新增「选择大模型」下拉：可把该平台独立接到某个代理 profile 对应的大模型（上游地址/模型/密钥），留空跟随全局默认，选项复用 `/api/proxy-profiles` 列表。选择存于该平台 `preferences.json.<platform>.proxyProfileId`，worker 启动时（导入 proxy/interceptor 之前）写入 `IM_<id>/active-profile.json` 生效，SDK 与 legacy PTY worker 均接入。运行中切换弹「重启生效」提示；pinned profile 被删时运行期回退 Default、UI 标「已删除」。升级安全：config 为空且 workspace 已有 pin 时首次启动会把该 pin 采纳进 config（不丢用户既有选择），之后才以 config 为权威；旧客户端/旧 tab 的全量保存缺该字段时服务端回填保留 pin。worker 顶部 `process.chdir(IM_<id>)` 兼容手动启动。Coverage: `im-proxy-profile.test.js`, `{dingtalk,feishu,wecom,discord}-config.test.js`, `im-routes-gap.test.js`, `im-proxy-profile-select.test.js`, `new-ui-i18n.test.js`。

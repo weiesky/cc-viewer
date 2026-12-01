@@ -1,0 +1,440 @@
+/* Agent-Loop analysis timeline — layout + timeline visuals.
+   Reuses global design tokens (--bg-*, --border-*, --text-*, --color-*); no !important. */
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-base);
+  color: var(--text-primary);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.note {
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  border-bottom: 1px solid var(--border-primary);
+  background: var(--bg-container);
+}
+
+/* ── Toolbar (breadcrumbs + toggles) ──────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border-primary);
+  background: var(--bg-container);
+  flex: none;
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+}
+
+.crumb {
+  flex: none;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.crumb:hover {
+  color: var(--text-primary);
+  border-color: var(--border-hover);
+}
+
+.crumbActive {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.crumbSep {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.toolbarSpacer {
+  flex: 1;
+}
+
+.toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  font-size: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  color: var(--text-primary);
+}
+
+.toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.toggleActive {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+/* ── Minimap (top overview + zoom window) ─────────────────────────── */
+.minimap {
+  position: relative;
+  padding: 8px 14px 4px;
+  border-bottom: 1px solid var(--border-primary);
+  background: var(--bg-container);
+  user-select: none;
+}
+
+.minimapTrack {
+  position: relative;
+  height: 44px;
+  border-radius: 4px;
+  background: var(--bg-base);
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.minimapLane {
+  position: relative;
+  height: 100%;
+}
+
+.minimapBar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 1px;
+  opacity: 0.7;
+}
+
+.minimapWindow {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border: 1px solid var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  box-sizing: border-box;
+  cursor: grab;
+}
+
+.minimapHandle {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 100%;
+  cursor: ew-resize;
+  background: color-mix(in srgb, var(--color-primary) 35%, transparent);
+}
+
+.minimapHandleLeft { left: 0; border-radius: 3px 0 0 3px; }
+.minimapHandleRight { right: 0; border-radius: 0 3px 3px 0; }
+
+/* ── Time axis ────────────────────────────────────────────────────── */
+.axis {
+  position: relative;
+  height: 22px;
+  margin: 0 14px;
+  border-bottom: 1px solid var(--border-primary);
+  flex: none;
+}
+
+.axisTick {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* ── Main timeline ────────────────────────────────────────────────── */
+.timeline {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 14px 12px;
+  user-select: none;
+  overflow: hidden;
+}
+
+/* Main-agent lanes pinned to the top (always visible). */
+.mainLanes {
+  flex: none;
+}
+
+/* Sub-agent region scrolls independently (overflow-y), leaving the main
+   lanes stuck to the top. */
+.subLanesScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-primary);
+}
+
+.laneRow {
+  display: flex;
+  align-items: stretch;
+  margin-bottom: 4px;
+  min-height: 30px;
+}
+
+/* Sub-agent lanes get extra separation + a colored identity band so different
+   agents are visually distinct from each other and from the main lanes. The
+   first sub-lane in the scroll region doesn't need its own top separator (the
+   region's border-top already provides it). */
+.subagentLaneRow {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-primary);
+}
+
+.subagentLaneRow:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.subagentLaneLabel {
+  border-left: 3px solid transparent;
+  padding-left: 6px;
+  font-weight: 600;
+}
+
+.laneLabel {
+  flex: none;
+  width: 92px;
+  padding: 6px 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.laneTrack {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border-radius: 4px;
+  background: var(--bg-container);
+  overflow: hidden;
+}
+
+/* Sub-agent lane rows are taller to fit two stacked tracks. */
+.laneRowSub .laneTrack {
+  height: 46px;
+}
+
+/* A sub-agent lane stacks its thinking track on top and its tool track below.
+   The doubled `.bar` selector keeps these above the single-class `.bar` rule
+   (declared below) so the track offsets are not overridden. */
+.bar.barTrackThinking {
+  top: 3px;
+  height: 18px;
+}
+
+.bar.barTrackTool {
+  top: 26px;
+  height: 18px;
+  line-height: 16px;
+}
+
+.bar {
+  position: absolute;
+  top: 3px;
+  height: 24px;
+  border-radius: 3px;
+  cursor: pointer;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 22px;
+  padding: 0 4px;
+  color: #fff;
+}
+
+.barThin {
+  padding: 0;
+}
+
+.barSelected {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.barRunning {
+  opacity: 0.55;
+}
+
+.barError {
+  background: var(--color-error, #ff4d4f);
+}
+
+/* Sub-agent lifecycle span: faint background band showing the agent's overall
+   range beneath its own thinking/tool spans. */
+.lifecycleBar {
+  top: 2px;
+  height: calc(100% - 4px);
+  background: transparent;
+  border: 1px solid;
+  opacity: 0.35;
+}
+
+/* Divider between a sub-agent lane's thinking track and tool track. */
+.trackDivider {
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-tertiary) 35%, transparent);
+  pointer-events: none;
+}
+
+/* Collapsed idle-gap band overlay (hatched). */
+.gapBand {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 3px,
+    color-mix(in srgb, var(--text-tertiary) 22%, transparent) 3px,
+    color-mix(in srgb, var(--text-tertiary) 22%, transparent) 5px
+  );
+  pointer-events: none;
+}
+
+/* ── Details panel ────────────────────────────────────────────────── */
+.details {
+  flex: none;
+  width: clamp(240px, 24vw, 340px);
+  min-width: 240px;
+  border-left: 1px solid var(--border-primary);
+  background: var(--bg-container);
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.detailsEmpty {
+  color: var(--text-tertiary);
+  padding: 12px 4px;
+}
+
+.detailsTitle {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detailsBadge {
+  font-size: 10px;
+  font-weight: 400;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-light);
+}
+
+.detailRow {
+  margin-bottom: 6px;
+  display: flex;
+  gap: 8px;
+}
+
+.detailKey {
+  flex: none;
+  width: 72px;
+  color: var(--text-tertiary);
+}
+
+.detailVal {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.detailPre {
+  margin: 8px 0 0;
+  padding: 8px;
+  max-height: 300px;
+  overflow: auto;
+  background: var(--bg-base);
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detailSection {
+  margin-top: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
