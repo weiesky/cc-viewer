@@ -23,6 +23,16 @@ function defaultValue(field) {
 const START_POLL_TIMEOUT_MS = 15000;
 const START_POLL_INTERVAL_MS = 500;
 
+// Per-reason copy for the proxy-profile pre-flight warning. reason codes come from
+// inspectPiProxyProfile (packages/app/server/lib/im/pi-models.js). Keep in sync with
+// PROXY_PROFILE_REASONS there (no shared server↔web module; both sides pinned by tests).
+const PROXY_PROFILE_WARN = {
+  default: { key: 'ui.im.proxyProfileUnusableDefault', fallback: 'The effective profile is Default (id=max).' },
+  'not-found': { key: 'ui.im.proxyProfileUnusableNotFound', fallback: 'The pinned proxy profile “{id}” no longer exists (it may have been deleted).' },
+  'no-baseurl': { key: 'ui.im.proxyProfileUnusableNoBaseUrl', fallback: 'Proxy profile “{name}” has no baseURL, so requests cannot be routed.' },
+  'no-profile-json': { key: 'ui.im.proxyProfileUnusableNoProfileJson', fallback: 'No proxy profiles exist yet (profile.json is missing or unreadable).' },
+};
+
 /**
  * Generic, descriptor-driven IM bridge settings form (see imPlatforms.js). Self-contained:
  * fetches the platform's status on mount and polls every 5s while open so the live connection
@@ -65,6 +75,10 @@ export default function ImPlatformSettings({ descriptor }) {
   const [proxyProfiles, setProxyProfiles] = useState(null);
   const [proxyGlobalId, setProxyGlobalId] = useState('max');
   const [proxyLoadFailed, setProxyLoadFailed] = useState(false);
+  // Server-side pre-flight verdict from GET status .proxyProfile: { usable, reason, id, name } | null.
+  // Refreshed on EVERY successful poll (not only full) so the warning appears/clears within 5s of
+  // profile.json or the pin changing. A failed poll keeps the last verdict (config didn't change).
+  const [proxyProfileStatus, setProxyProfileStatus] = useState(null);
 
   const label = (() => { try { return _tr(descriptor.labelKey, null, descriptor.fallback); } catch { return descriptor.fallback; } })();
 
@@ -201,6 +215,9 @@ export default function ImPlatformSettings({ descriptor }) {
     }
     setConnection(d.connection || null);
     setProc(d.process || null);
+    // Refresh the proxy-profile verdict on every successful poll (not only full) so the warning
+    // tracks profile.json / pin changes within one poll interval. Absent (non-admin remote) → null.
+    setProxyProfileStatus(d.proxyProfile ?? null);
     setEnabled(!!d.enabled);
     enabledRef.current = !!d.enabled;
     if (full) {
@@ -492,8 +509,26 @@ export default function ImPlatformSettings({ descriptor }) {
   const mainFields = descriptor.fields.filter((f) => f.section !== 'more');
   const moreFields = descriptor.fields.filter((f) => f.section === 'more');
 
+  // Always-on pre-flight warning: the IM worker runs on Pi and cannot use the official Claude
+  // login (OAuth/Default). Driven by the server's verdict; unknown reason still shows the generic
+  // message (description omitted). Independent of enabled / worker-run state.
+  const proxyWarn = proxyProfileStatus?.usable === false
+    ? (PROXY_PROFILE_WARN[proxyProfileStatus.reason] || null)
+    : null;
+
   return (
     <div className={styles.panel}>
+      {proxyProfileStatus?.usable === false && (
+        <Alert
+          type="warning"
+          showIcon
+          className={styles.proxyWarnBanner}
+          message={_tr('ui.im.proxyProfileUnusableWarn', null, 'IM runs on Pi and cannot use the official Claude login (OAuth/Default). Select a custom proxy profile with a baseURL under "Advanced settings → Select model".')}
+          description={proxyWarn
+            ? _tr(proxyWarn.key, { id: proxyProfileStatus.id || '', name: proxyProfileStatus.name || proxyProfileStatus.id || '' }, proxyWarn.fallback)
+            : undefined}
+        />
+      )}
       <div className={styles.row}>
         <span className={styles.label}>{_tr(descriptor.enable.key, null, descriptor.enable.fallback)}</span>
         <span className={styles.control}>{renderBadge()}</span>

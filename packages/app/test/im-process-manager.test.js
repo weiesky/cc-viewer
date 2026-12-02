@@ -18,6 +18,7 @@ const { saveConfig } = await import('../server/lib/im/im-config.js');
 const { imDir, acquireImLock, updateImLockPort, readImLock, clearImLock } = await import('../server/lib/im/im-lock.js');
 const {
   buildChildEnv, spawnImProcess, stopImProcess, getImProcessStatus, reconcileImProcesses,
+  isImRunning, __resetImRuntimeForTests,
 } = await import('../server/lib/im/im-process-manager.js');
 
 let n = 0;
@@ -25,33 +26,71 @@ const freshId = () => `test_pm_${process.pid}_${n++}`;
 const wipe = (id) => { try { rmSync(imDir(id), { recursive: true, force: true }); } catch { /* noop */ } };
 const fakeSpawn = (records) => (cmd, args, options) => { records.push({ cmd, args, options }); return { pid: 4242, unref() {} }; };
 
-describe('im-process-manager: buildChildEnv (prefix-strip + whitelist refill)', () => {
-  it('strips CCV_*/CCVIEWER_*, preserves non-ccv env, sets worker env, inherits CCV_LOG_DIR', () => {
+describe('im-process-manager: buildChildEnv (whitelist — A)', () => {
+  it('inherits ONLY OS basics + locale + CCV_LOG_DIR; strips provider keys / PI_* / CCV_* / proxies', () => {
     const base = {
-      PATH: '/bin', HOME: '/h', ANTHROPIC_API_KEY: 'sk-x', LANG: 'en_US.UTF-8',
+      // OS basics that must survive
+      PATH: '/bin', HOME: '/h', USER: 'u', LOGNAME: 'u', SHELL: '/bin/zsh', TERM: 'xterm',
+      LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', LC_CTYPE: 'UTF-8', TMPDIR: '/tmp',
+      // credentials / secrets that must NOT reach the worker (A)
+      ANTHROPIC_API_KEY: 'sk-x', ANTHROPIC_AUTH_TOKEN: 'tok', OPENAI_API_KEY: 'sk-o',
+      GEMINI_API_KEY: 'g', GOOGLE_API_KEY: 'g2', DEEPSEEK_API_KEY: 'd',
+      HTTP_PROXY: 'http://proxy', HTTPS_PROXY: 'http://proxy',
+      PI_TELEMETRY: '1', PI_OFFLINE: '0', // inherited PI_* stripped; worker re-injects its own
+      // internal ccv vars that must not leak / mis-boot
       CCV_BYPASS_PERMISSIONS: '1', CCV_ELECTRON_MULTITAB: '1', CCV_PASSWORD: 'secret',
-      CCV_PROJECT_DIR: '/somewhere', CCVIEWER_PORT: '7008', CCV_LOG_DIR: '/tmp/x',
+      CCV_PROJECT_DIR: '/somewhere', CCVIEWER_PORT: '7008',
+      CCV_LOG_DIR: '/tmp/x', // explicitly re-added (shared prefs/log root)
+      CLAUDE_CONFIG_DIR: '/tmp/cc', // explicitly re-added (locates LOG_DIR in findcc — prevents divergence)
     };
     const env = buildChildEnv('dingtalk', base);
-    // preserved
+    // OS basics + locale preserved
     assert.equal(env.PATH, '/bin');
     assert.equal(env.HOME, '/h');
-    assert.equal(env.ANTHROPIC_API_KEY, 'sk-x');
+    assert.equal(env.USER, 'u');
+    assert.equal(env.SHELL, '/bin/zsh');
     assert.equal(env.LANG, 'en_US.UTF-8');
-    // stripped (these would mis-boot / leak)
+    assert.equal(env.LC_ALL, 'en_US.UTF-8');
+    assert.equal(env.LC_CTYPE, 'UTF-8');
+    assert.equal(env.TMPDIR, '/tmp');
+    // provider keys / proxies / inherited PI_* stripped
+    assert.equal(env.ANTHROPIC_API_KEY, undefined, 'provider key must not reach the worker');
+    assert.equal(env.ANTHROPIC_AUTH_TOKEN, undefined);
+    assert.equal(env.OPENAI_API_KEY, undefined);
+    assert.equal(env.GEMINI_API_KEY, undefined);
+    assert.equal(env.GOOGLE_API_KEY, undefined);
+    assert.equal(env.DEEPSEEK_API_KEY, undefined);
+    assert.equal(env.HTTP_PROXY, undefined);
+    assert.equal(env.HTTPS_PROXY, undefined);
+    assert.equal(env.PI_TELEMETRY, undefined, 'inherited PI_* stripped (worker re-injects its own)');
+    assert.equal(env.PI_OFFLINE, undefined);
+    // internal CCV_*/CCVIEWER_* stripped (CCV_LOG_DIR is the explicit exception)
     assert.equal(env.CCV_BYPASS_PERMISSIONS, undefined);
     assert.equal(env.CCV_ELECTRON_MULTITAB, undefined);
     assert.equal(env.CCV_PASSWORD, undefined);
     assert.equal(env.CCV_PROJECT_DIR, undefined);
     assert.equal(env.CCVIEWER_PORT, undefined);
-    // CCV_LOG_DIR inherited (shared prefs/log root)
+    // CCV_LOG_DIR + CLAUDE_CONFIG_DIR inherited (both locate LOG_DIR; prevents parent/worker divergence)
     assert.equal(env.CCV_LOG_DIR, '/tmp/x');
+    assert.equal(env.CLAUDE_CONFIG_DIR, '/tmp/cc');
     // worker-specific
     assert.equal(env.CCV_IM_PLATFORM, 'dingtalk');
     assert.equal(env.CCV_START_PORT, '7050');
     assert.equal(env.CCV_MAX_PORT, '7099');
     assert.equal(env.CCV_HOST, '127.0.0.1');
     assert.equal(env.CCV_IM_DENY, '1');
+  });
+
+  it('LC_* prefix branch + case-folded keys (Windows `Path`) are honored', () => {
+    // LC_ vars beyond the explicitly-listed LC_ALL/LC_CTYPE must survive via the `LC_` prefix rule;
+    // a lowercase/Windows-style `Path`/`systemroot` must survive via the toUpperCase case-fold.
+    const base = { LC_TIME: 'en_US.UTF-8', LC_MESSAGES: 'en_US.UTF-8', Path: 'C:\\bin', systemroot: 'C:\\Windows' };
+    const env = buildChildEnv('dingtalk', base);
+    assert.equal(env.LC_TIME, 'en_US.UTF-8', 'LC_ prefix var preserved');
+    assert.equal(env.LC_MESSAGES, 'en_US.UTF-8', 'LC_ prefix var preserved');
+    assert.equal(env.Path, 'C:\\bin', 'case-folded PATH (Windows Path) preserved');
+    assert.equal(env.systemroot, 'C:\\Windows', 'case-folded SYSTEMROOT preserved');
+    // no worker-specific leakage check needed here; the allowlist is the point
   });
 });
 
@@ -172,40 +211,43 @@ describe('im-process-manager: stopImProcess', () => {
   });
 });
 
-describe('im-process-manager: reconcileImProcesses', () => {
+describe('im-process-manager: reconcileImProcesses (adopt-only — never spawns)', () => {
   beforeEach(() => {
     mkdirSync(LOG_DIR, { recursive: true });
     try { rmSync(join(LOG_DIR, 'preferences.json'), { force: true }); } catch { /* noop */ }
+    __resetImRuntimeForTests();
   });
 
-  it('spawns enabled platforms that are dead; skips disabled', async () => {
-    // enable dingtalk only
-    saveConfig('dingtalk', { enabled: true, appKey: 'k', appSecret: 's' });
+  it('never spawns: the start state is in-memory, not persisted (no auto-spawn on boot)', async () => {
+    // 即便某平台有完整配置，reconcile 也不再拉起（启动状态不写盘，主重启后不自动拉起已停 IM）。
+    saveConfig('dingtalk', { appKey: 'k', appSecret: 's' });
     const records = [];
-    const spawned = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
-    assert.deepEqual(spawned, ['dingtalk']);
-    assert.equal(records.length, 1);
-    assert.deepEqual(records[0].args.slice(-3), ['--im-sdk', 'dingtalk', '--no-open']);
+    const adopted = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
+    assert.deepEqual(adopted, [], 'nothing alive → nothing adopted');
+    assert.equal(records.length, 0, 'reconcile NEVER spawns (adopt-only)');
   });
 
-  it('does NOT spawn when an enabled platform already has a live (ready) worker', async () => {
-    saveConfig('feishu', { enabled: true, appId: 'k', appSecret: 's' });
-    // simulate a live worker: lock with a port + probe says ready
+  it('adopts a live (ready) detached worker into the runtime state without spawning', async () => {
+    // 存活的 detached worker（如上次主进程残留）被认养为 running，但不新拉。
     acquireImLock('feishu');
     updateImLockPort('feishu', 7051);
     const records = [];
-    const spawned = await reconcileImProcesses({
+    const adopted = await reconcileImProcesses({
       spawnImpl: fakeSpawn(records),
       probe: async () => ({ ok: true, connected: true, pid: process.pid }),
     });
-    assert.ok(!spawned.includes('feishu'));
-    assert.equal(records.length, 0);
+    assert.ok(adopted.includes('feishu'), 'live worker adopted');
+    assert.equal(records.length, 0, 'no spawn for an already-live worker');
+    assert.equal(isImRunning('feishu'), true, 'adopted worker marked running');
     clearImLock('feishu');
+    __resetImRuntimeForTests();
   });
 
-  it('spawns nothing when no platform is enabled', async () => {
+  it('adopts nothing and marks not-running when no worker is alive', async () => {
     const records = [];
-    const spawned = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
-    assert.deepEqual(spawned, []);
+    const adopted = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
+    assert.deepEqual(adopted, []);
+    assert.equal(records.length, 0);
+    assert.equal(isImRunning('dingtalk'), false, 'no live worker → not running');
   });
 });

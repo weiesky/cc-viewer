@@ -1,33 +1,31 @@
-// Generic IM bridge orchestrator — platform-agnostic glue between one bound Claude Code session
+// Generic IM bridge orchestrator — platform-agnostic glue between one bound agent session
 // and N IM platform adapters (DingTalk, Feishu, …).
 //
-// Two worker shapes share this core. PTY workers bind a node-pty `claude` CLI and inject PTY-shaped
-// deps; headless SDK workers (runImSdkMode) bind an Agent SDK session and inject the optional
-// headless deps instead. Each site feature-detects (typeof === 'function') and falls back to PTY:
+// The harness (Pi, in-process) injects its deps into this core:
 //   sendPrompt(text, onComplete)  — inject the origin-marked prompt (no bracketed-paste framing)
-//   interrupt()                   — interrupt the current turn (replaces writeToPty('\x1b'))
-//   isSessionAvailable()          — replaces getPtyState().running && getPtyKind()==='claude'
-//   getReplyText()                — final reply text when there is no transcript_path
+//   interrupt()                   — interrupt the current turn
+//   isSessionAvailable()          — session is alive and ready
+//   getReplyText()                — final reply text for the completed turn
 //
 // Inbound  (IM → session): adapter normalizes its platform event → onInbound(normalized, ackCtx)
 //   → ack immediately → msgId dedup → access control → /stop interrupt OR inject the text as a
-//   prompt (bracketed paste for PTY, plain marked text for SDK, ⟦im:<id>⟧ origin marker).
-// Outbound (session → IM): on the debounced turn_end, read the Claude session transcript JSONL
-//   (PTY: path forwarded from the Stop hook) or getReplyText() (SDK), assemble the last
-//   main-agent text turn, chunk it, and push via the owning adapter's sendOne.
+//   prompt (plain marked text, ⟦im:<id>⟧ origin marker).
+// Outbound (session → IM): on the debounced turn_end, read the harness-provided reply text
+//   (getReplyText), assemble the last main-agent text turn, chunk it, and push via the owning
+//   adapter's sendOne.
 //
-// SINGLE SHARED PTY ⇒ SINGLE-FLIGHT INJECTION. Only one adapter may have an injected turn in
+// SINGLE SESSION ⇒ SINGLE-FLIGHT INJECTION. Only one adapter may have an injected turn in
 // flight at a time (`activeInjection`, a core-global). It replaces the per-adapter pendingReply:
 // one source of truth. notifyTurnEnd routes the reply solely to the owner; the slot releases on
 // every terminal path (turn-end reply / /stop / inject-failure / timeout) and the release kicks
 // ALL adapters' drains so a second platform's queued prompt can proceed.
 //
 // Design notes:
-// - This module NEVER imports pty-manager / server.js. All PTY access + the streaming-busy probe
-//   are injected per platform via `deps`, so unit tests mock them with zero node-pty / network.
+// - This module NEVER imports pty-manager / server.js. All harness access + the streaming-busy
+//   probe are injected per platform via `deps`, so unit tests mock them with zero side effects.
 // - Adapters get a `ctx` ({ fetch, store }) — `fetch` is the shared test-seam'd fetch; `store` is
 //   a per-instance scratch object (token cache, send client) cleared on reset.
-import { existsSync, readFileSync, appendFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOG_DIR } from '../../../findcc.js';
 import { t } from '../../i18n.js';
@@ -279,7 +277,7 @@ function armActiveInjection(inst, target, since) {
   // the user had no AI-card template configured. PTY workers are unaffected (they read
   // the transcript instead).
   try { inst.bridgeDeps?.resetLiveText?.(); } catch { /* best-effort */ }
-  activeInjection = { platformId: inst.adapter.id, since, target, transcriptPath: null };
+  activeInjection = { platformId: inst.adapter.id, since, target };
   if (activeInjectionTimer) clearTimeout(activeInjectionTimer);
   activeInjectionTimer = setTimeout(async () => {
     // Only fire if THIS injection still owns the slot (symmetry with the inject-failure guard).
@@ -306,7 +304,7 @@ function armActiveInjection(inst, target, since) {
     if (idlePollCount >= IDLE_POLL_THRESHOLD) {
       clearInterval(idlePollTimer); idlePollTimer = null;
       audit(inst, 'idle-turn-end', { conversationId: target?.conversationId, idleSeconds: idlePollCount * IDLE_POLL_INTERVAL_MS / 1000 });
-      notifyTurnEnd(null, since, activeInjection?.transcriptPath || null);
+      notifyTurnEnd(null, since);
     }
   }, IDLE_POLL_INTERVAL_MS);
   if (typeof idlePollTimer.unref === 'function') idlePollTimer.unref();
@@ -429,52 +427,36 @@ function tr(inst, key, params) {
   return t(`${inst.adapter.i18nNs}.${key}`, params);
 }
 
-// ─── transcript extraction (the safe outbound text source) ───
-function parseLine(line) {
-  try { const o = JSON.parse(line); return o && typeof o === 'object' ? o : null; }
-  catch { return null; }
+// ─── usage/cost footer (opt-in per platform: cfg.usageFooter) ───
+// Appended to the reply text at the single notifyTurnEnd choke point, so it reaches all platforms
+// across every reply path (streaming AI card, multi-chunk card, plain text). Token counts are
+// always shown; the cost segment is appended only when the model has pricing (costUSD > 0).
+// The footer is carried SEPARATELY from the body text (not pre-concatenated) so the chunk-capped
+// and streaming-truncation paths can re-append it after their truncation marker instead of losing
+// or splitting it.
+function fmtTokenCount(n) {
+  if (!Number.isFinite(n)) return '0';
+  if (n < 1000) return String(Math.round(n));
+  if (n < 999950) { const k = n / 1000; return (k % 1 === 0 ? String(k) : k.toFixed(1)) + 'k'; }
+  const m = n / 1e6; return (m % 1 === 0 ? String(m) : m.toFixed(1)) + 'M';
 }
-
-function isRealUserPrompt(obj) {
-  const c = obj.message?.content;
-  if (typeof c === 'string') return c.trim().length > 0;
-  if (Array.isArray(c)) return c.some(b => b && b.type !== 'tool_result'); // tool_result-only = continuation
-  return false;
+function fmtCost(c) {
+  if (c > 0 && c < 0.0001) return '<$0.0001'; // a nonzero cost must not render as $0.0000
+  return '$' + Number((c >= 0.01 ? c.toFixed(3) : c.toFixed(4))); // Number() strips trailing zeros
 }
-
-/**
- * Read the LAST main-agent text turn from a Claude Code transcript JSONL. Walks backward from
- * EOF, collecting contiguous assistant `text` blocks, stopping at the previous real user prompt.
- * Skips thinking/tool_use blocks, sidechain (subagent) entries, and non-message sidecar lines.
- */
-export function extractLastAssistantText(transcriptPath) {
-  if (!transcriptPath || !existsSync(transcriptPath)) return '';
-  let lines;
-  try { lines = readFileSync(transcriptPath, 'utf-8').split('\n'); }
-  catch { return ''; }
-  const parts = [];
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const obj = parseLine(line);
-    if (!obj || !obj.type) continue;
-    if (obj.type === 'assistant') {
-      if (obj.isSidechain) continue;
-      const content = obj.message?.content;
-      if (Array.isArray(content)) {
-        const txt = content.filter(b => b && b.type === 'text').map(b => b.text).join('\n').trim();
-        if (txt) parts.unshift(txt);
-      }
-      continue;
-    }
-    if (obj.type === 'user') {
-      if (obj.isSidechain) continue;    // subagent prompt — not the main-agent turn boundary
-      if (isRealUserPrompt(obj)) break; // start of this turn — stop
-      continue;                         // tool_result continuation — keep scanning
-    }
-    // system / summary / file-history-snapshot / metadata sidecars → skip
-  }
-  return parts.join('\n\n').trim();
+function formatUsageFooter(inst, usage) {
+  if (!usage || !Number.isFinite(usage.inputTokens) || !Number.isFinite(usage.outputTokens)) return '';
+  // Suppress a fully-empty turn (aborted pre-run / provider with no usage → diff 0) — no footer.
+  if (usage.inputTokens + usage.outputTokens === 0 && !(usage.costUSD > 0)) return '';
+  const tok = tr(inst, 'usageFooter', { input: fmtTokenCount(usage.inputTokens), output: fmtTokenCount(usage.outputTokens) });
+  return (usage.costUSD > 0) ? tok + ' · ' + fmtCost(usage.costUSD) : tok;
+}
+// Truncate `body` to `max` chars, keeping the footer intact: truncate the body, append the
+// truncation marker, then re-append the footer (footer is bare; joined with \n\n). Every reply path.
+function truncateKeepingFooter(inst, body, footer, max) {
+  const tail = footer ? '\n\n' + footer : '';
+  if (body.length <= max) return body + tail;
+  return body.slice(0, max) + '\n\n' + tr(inst, 'truncated') + tail;
 }
 
 // ─── chunking + rate limiting ───
@@ -517,13 +499,16 @@ async function rateLimitGate(inst) {
   inst.sendTimes.push(Date.now());
 }
 
-async function sendReply(inst, target, text) {
+async function sendReply(inst, target, text, footer = '') {
   const cfg = inst.bridgeDeps.getConfig();
   let chunks = chunkText(text, cfg.maxChunkChars);
   if (chunks.length > MAX_CHUNKS_PER_TURN) {
     chunks = chunks.slice(0, MAX_CHUNKS_PER_TURN);
     chunks[MAX_CHUNKS_PER_TURN - 1] += '\n\n' + tr(inst, 'truncated');
   }
+  // Re-append the usage footer to the final kept chunk so it survives the chunk cap (the footer
+  // is bare — it travels separately from the body and is joined with \n\n, never inside the text).
+  if (footer && chunks.length) chunks[chunks.length - 1] += '\n\n' + footer;
   for (const c of chunks) {
     try {
       await rateLimitGate(inst);
@@ -580,12 +565,9 @@ function handleInboundInner(inst, normalized) {
   if (!text) return; // non-text messages (image/voice/file) are ignored in v1
 
   if (isStopCommand(text)) {
-    // Headless (SDK) workers interrupt via the SDK; PTY workers send ESC. Both interrupt the
-    // current turn (NOT kill the session).
+    // The harness (Pi) interrupts via interrupt(). This interrupts the current turn, NOT the session.
     if (typeof inst.bridgeDeps.interrupt === 'function') {
       try { inst.bridgeDeps.interrupt(); } catch { /* best-effort */ }
-    } else {
-      inst.bridgeDeps.writeToPty('\x1b'); // ESC interrupts the current turn (NOT killPty)
     }
     audit(inst, 'stop', { conversationId });
     const stoppedInst = activeInjection ? instances.get(activeInjection.platformId) : null;
@@ -621,50 +603,18 @@ function drainQueue(inst) {
   while (inst.queue.length) {
     if (activeInjection || d.isStreaming()) return; // a turn is in flight (any platform)
     const item = inst.queue[0];
-    // Availability gate. Headless (SDK) workers report via isSessionAvailable(); PTY workers
-    // via getPtyState().running + getPtyKind()==='claude'.
-    const available = typeof d.isSessionAvailable === 'function'
-      ? d.isSessionAvailable()
-      : (() => { const st = d.getPtyState(); return !!(st && st.running) && d.getPtyKind() === 'claude'; })();
+    // Availability gate: the harness reports via isSessionAvailable().
+    const available = d.isSessionAvailable();
     if (!available) {
       inst.queue.shift();
       void sendReply(inst, item, tr(inst, 'noSession'));
       continue;
     }
-    // Boot-state gate: when the Claude PTY is blocked on an interactive dialog
-    // (trust confirmation, onboarding), fail fast with a clear error instead of
-    // letting the message sit until the 120s timeout. This turns a silent hang
-    // into an actionable diagnostic.
-    // NOTE: 'exited' is NOT handled here — the !st.running check above already
-    // catches exited PTYs and replies 'noSession'. This gate only covers the
-    // "running but blocked on a dialog" case.
-    if (typeof d.getPtyBootState === 'function') {
-      const bootState = d.getPtyBootState();
-      if (bootState === 'blocked-on-trust' || bootState === 'blocked-on-onboarding') {
-        inst.queue.shift();
-        audit(inst, 'startup-blocked', { conversationId: item.conversationId, bootState });
-        void sendReply(inst, item, tr(inst, 'startupError'));
-        continue;
-      }
-    }
     inst.queue.shift();
     const cfg = d.getConfig();
-    const skipPerm = typeof d.getPtySkipPermissions === 'function' ? d.getPtySkipPermissions() : false;
-    // 独立 IM worker 模型下，worker 本就以 --dangerously-skip-permissions 自主运行（安全由
-    // 强制 allowlist + PreToolUse 硬拦截 + 注入的 permissions.deny 保证）。因此对 IM worker：
-    //   - 不应用 blockOnSkipPermissions（否则 skipPerm 恒真 → 拦下每条消息让机器人彻底失能，
-    //     尤其坑迁移用户：旧设置里若开了此项，升级后机器人将完全不回复）；
-    //   - 不再逐条发送 skip-perm 警告（worker 恒为 skip-perm，逐条警告纯噪声）。
-    // 仅在非 worker 场景保留旧硬阻/告警语义（防御性；新模型下适配器只在 worker 内运行）。
-    const isImWorker = !!process.env.CCV_IM_PLATFORM;
-    if (!isImWorker && skipPerm && cfg.blockOnSkipPermissions) {
-      audit(inst, 'skip-perm-blocked', { conversationId: item.conversationId });
-      void sendReply(inst, item, tr(inst, 'skipPermBlocked'));
-      continue; // not armed, not injected — move to the next queued prompt
-    }
     const since = Date.now();
     armActiveInjection(inst, item, since);
-    // Instant ack: fire-and-forget so writeToPtySequential is never delayed.
+    // Instant ack: fire-and-forget so the send is never delayed.
     if (cfg.ackCard !== false && typeof inst.adapter.sendAckCard === 'function') {
       const ackTarget = item;
       inst.ackCardPromise = inst.adapter.sendAckCard(cfg, item, tr(inst, 'ackProcessing'), ctxFor(inst))
@@ -676,11 +626,7 @@ function drainQueue(inst) {
     } else {
       inst.ackCardPromise = null;
     }
-    if (!isImWorker && skipPerm && cfg.ackCard === false) {
-      audit(inst, 'skip-perm-warning', { conversationId: item.conversationId });
-      void sendReply(inst, item, tr(inst, 'skipPermWarning'));
-    }
-    // React to a failed injection (PTY gone/died mid-write → onComplete(false)). Without this the
+    // React to a failed injection (session gone/died mid-send → onComplete(false)). Without this the
     // prompt never submits, no turn_end ever comes, and the slot wedges until the timeout. Only
     // act if THIS injection still owns the slot (a /stop or timeout may have released it).
     const onInjected = (ok) => {
@@ -695,11 +641,9 @@ function drainQueue(inst) {
         drainAll();
       })().catch(() => {});
     };
-    // Headless (SDK) workers get the already origin-marked prompt as plain text (no
-    // bracketed-paste framing); PTY workers get the framed sequence for the terminal.
+    // Inject the origin-marked prompt as plain text via the harness dep (no bracketed-paste framing).
     const marked = markOrigin(inst.adapter.id, item.senderId, item.content);
-    if (typeof d.sendPrompt === 'function') d.sendPrompt(marked, onInjected);
-    else d.writeToPtySequential(bracketPasteSubmit(marked), onInjected, { settleMs: 250 });
+    d.sendPrompt(marked, onInjected);
     return; // one at a time; resume on the next turn_end
   }
 }
@@ -712,8 +656,7 @@ function drainAll() {
 }
 
 // ─── outbound trigger (called from server.js _emitTurnEnd) ───
-export async function notifyTurnEnd(sessionId, ts, transcriptPath) {
-  if (transcriptPath && activeInjection) activeInjection.transcriptPath = transcriptPath;
+export async function notifyTurnEnd(sessionId, ts) {
   if (!activeInjection) { drainAll(); return; } // only reply to turns a bridge initiated
   const inst = instances.get(activeInjection.platformId);
   if (!inst) { clearActiveInjection(); drainAll(); return; }
@@ -734,36 +677,53 @@ export async function notifyTurnEnd(sessionId, ts, transcriptPath) {
   // armActiveInjection() unconditionally resets the live text — so reading getReplyText() after
   // drainAll() would lose THIS turn's interceptor live text (and fall back to lastResultText,
   // which an error turn leaves empty). Read first, then resume the queues.
-  let text = extractLastAssistantText(transcriptPath);
-  // Headless (SDK) workers have no transcript_path — fall back to the dep-provided reply text
-  // (interceptor live text preferred, SDK result text as the authoritative fallback).
-  if (!text && typeof inst.bridgeDeps?.getReplyText === 'function') {
+  let text = '';
+  // The harness provides the final reply text (live text preferred, result text as the
+  // authoritative fallback).
+  if (typeof inst.bridgeDeps?.getReplyText === 'function') {
     try { text = inst.bridgeDeps.getReplyText() || ''; }
     catch (e) { reportSwallowed('im-bridge.getReplyText', e); text = ''; }
   }
   if (!text) text = tr(inst, 'noTextReply');
+  // Usage/cost footer (opt-in per platform). MUST be read before drainAll(): draining can
+  // synchronously re-arm the next queued injection, whose sendPrompt clears the harness's
+  // lastTurnUsage — reading after drainAll would attach the NEXT turn's (empty) usage here.
+  // `turnCfg` is hoisted (guarded) and reused in the ack-card branch below so the plain-text
+  // path can read the flag without a second getConfig() call. The footer is carried SEPARATELY
+  // from `text` (not pre-concatenated) so every path can re-append it after its truncation marker.
+  let turnCfg = null;
+  try { turnCfg = inst.bridgeDeps?.getConfig?.() ?? null; } catch (e) { reportSwallowed('im-bridge.getConfig', e); }
+  let footer = '';
+  if (turnCfg?.usageFooter) {
+    let usage = null;
+    try { usage = inst.bridgeDeps?.getTurnUsage?.() || null; } catch (e) { reportSwallowed('im-bridge.getTurnUsage', e); }
+    footer = formatUsageFooter(inst, usage); // bare footer (no leading separator); each path joins with \n\n
+  }
   // Resume every platform's queue NOW (the slot is already released). The reply send below is
   // independent of the single-flight slot, so a slow/rate-limited sendOne must not starve the
   // other platform's queued prompt behind this await.
   drainAll();
 
   // Try to update the ack card in-place with the reply. Fall back to sendReply on failure.
+  // Gate on the hoisted turnCfg (not a fresh getConfig()): notifyTurnEnd is fire-and-forget, so an
+  // unguarded re-read that throws would become an unhandled rejection. turnCfg null → plain path.
   const handle = await ackP?.catch(() => null);
-  if (handle && typeof inst.adapter.updateAckCard === 'function') {
-    const cfg = inst.bridgeDeps.getConfig();
+  if (handle && turnCfg && typeof inst.adapter.updateAckCard === 'function') {
+    const cfg = turnCfg;
     if (handle.streaming) {
       // AI 卡片：整条回复就在卡片内（流式期间已逐字呈现）。finalize 用 transcript 权威全文一次性
       // 落定 + 状态标签（执行完成），**不分块、不另发消息**——避免把已显示的全文截回首块。
-      let full = text;
-      if (full.length > STREAM_MAX_CHARS) full = full.slice(0, STREAM_MAX_CHARS) + '\n\n' + tr(inst, 'truncated');
+      // The footer travels separately; a >STREAM_MAX_CHARS reply truncates the body, appends the
+      // truncation marker, then re-appends exactly one intact footer (never partial/duplicated).
+      const full = truncateKeepingFooter(inst, text, footer, STREAM_MAX_CHARS);
       try {
         const updated = await inst.adapter.updateAckCard(cfg, target, handle, full, 'done', ctxFor(inst));
-        if (!updated) await sendReply(inst, target, text);
+        if (!updated) await sendReply(inst, target, text, footer);
         audit(inst, 'out', { conversationId: target.conversationId, streaming: true, cardUpdated: !!updated });
       } catch (e) {
         inst.lastError = String(e?.message || e);
         audit(inst, 'card-update-error', { error: inst.lastError });
-        try { await sendReply(inst, target, text); } catch { /* already logged in sendReply */ }
+        try { await sendReply(inst, target, text, footer); } catch { /* already logged in sendReply */ }
       }
       return;
     }
@@ -772,6 +732,8 @@ export async function notifyTurnEnd(sessionId, ts, transcriptPath) {
       chunks = chunks.slice(0, MAX_CHUNKS_PER_TURN);
       chunks[MAX_CHUNKS_PER_TURN - 1] += '\n\n' + tr(inst, 'truncated');
     }
+    // Re-append the footer to the final kept chunk so it survives the chunk cap (footer is bare).
+    if (footer && chunks.length) chunks[chunks.length - 1] += '\n\n' + footer;
     try {
       const updated = await inst.adapter.updateAckCard(cfg, target, handle, chunks[0] || text, 'done', ctxFor(inst));
       if (updated && chunks.length > 1) {
@@ -780,16 +742,16 @@ export async function notifyTurnEnd(sessionId, ts, transcriptPath) {
           catch (e) { inst.lastError = String(e?.message || e); audit(inst, 'send-error', { error: inst.lastError }); break; }
         }
       } else if (!updated) {
-        await sendReply(inst, target, text);
+        await sendReply(inst, target, text, footer);
       }
       audit(inst, 'out', { conversationId: target.conversationId, chunks: chunks.length, cardUpdated: !!updated });
     } catch (e) {
       inst.lastError = String(e?.message || e);
       audit(inst, 'card-update-error', { error: inst.lastError });
-      try { await sendReply(inst, target, text); } catch { /* already logged in sendReply */ }
+      try { await sendReply(inst, target, text, footer); } catch { /* already logged in sendReply */ }
     }
   } else {
-    try { await sendReply(inst, target, text); }
+    try { await sendReply(inst, target, text, footer); }
     catch (e) { inst.lastError = String(e?.message || e); audit(inst, 'send-error', { error: inst.lastError }); }
   }
 }
@@ -805,7 +767,9 @@ export async function startBridge(id, deps) {
   // inbound handler would dereference a null bridgeDeps.
   if (!inst.bridgeDeps || typeof inst.bridgeDeps.getConfig !== 'function') { audit(inst, 'start-skipped', { reason: 'no-deps' }); return; }
   const cfg = inst.bridgeDeps.getConfig();
-  if (!cfg || !cfg.enabled || !inst.adapter.hasCreds(cfg)) return; // off / incomplete → no-op
+  // The worker only boots its bridge after being spawned (spawn IS the start signal — there is no
+  // persisted enabled flag anymore), so a present config with valid creds is sufficient.
+  if (!cfg || !inst.adapter.hasCreds(cfg)) return; // incomplete creds → no-op
   // Bump AFTER the early-return guards: startBridge on an already-running instance is a legal
   // no-op, and bumping there would orphan the live adapter's listeners (state frozen forever).
   const gen = ++inst.startGen;

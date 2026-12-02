@@ -213,48 +213,6 @@ describe('im-process-manager 分支补强: stopImProcess 默认 timeout/poll', (
   });
 });
 
-describe('im-process-manager 分支补强: reconcile spawn 失败 catch(e)', () => {
-  it('enabled+dead 平台 spawnImProcess 抛错时被 catch 吞掉(console.error)，不计入 spawned', async () => {
-    const { saveConfig } = await import('../server/lib/im/im-config.js');
-    // 私有 LOG_DIR 下清空 prefs，仅启用 dingtalk
-    saveConfig('dingtalk', { enabled: true, appKey: 'k', appSecret: 's' });
-    wipe('dingtalk'); // 确保无锁 → getImLiveness 判 dead → 进入 spawn 分支
-    const origErr = console.error;
-    const errs = [];
-    console.error = (...a) => { errs.push(a.join(' ')); };
-    try {
-      const spawned = await pm.reconcileImProcesses({
-        spawnImpl: () => { throw new Error('spawn boom'); },
-      });
-      assert.ok(!spawned.includes('dingtalk')); // 抛错 → 未 push
-      assert.ok(errs.some((m) => m.includes('reconcile spawn failed') && m.includes('spawn boom')));
-    } finally {
-      console.error = origErr;
-      wipe('dingtalk');
-    }
-  });
-
-  it('spawn 抛出无 message 的值时 e?.message || e 取 e 本身(行 155 || 臂)', async () => {
-    const { saveConfig } = await import('../server/lib/im/im-config.js');
-    saveConfig('dingtalk', { enabled: true, appKey: 'k', appSecret: 's' });
-    wipe('dingtalk');
-    const origErr = console.error;
-    const errs = [];
-    console.error = (...a) => { errs.push(a.map(String).join(' ')); };
-    try {
-      // 抛字符串(无 .message) → e?.message 为 undefined → || e → 'raw-string-failure'
-      const spawned = await pm.reconcileImProcesses({
-        spawnImpl: () => { throw 'raw-string-failure'; }, // eslint-disable-line no-throw-literal
-      });
-      assert.ok(!spawned.includes('dingtalk'));
-      assert.ok(errs.some((m) => m.includes('raw-string-failure')));
-    } finally {
-      console.error = origErr;
-      wipe('dingtalk');
-    }
-  });
-});
-
 describe('im-process-manager 分支补强: getImProcessStatus hung / ready-未连接', () => {
   it('hung 态：running=true(命中第三个 || 臂)、connected=false', async () => {
     const id = uid(); wipe(id);

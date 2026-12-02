@@ -25,7 +25,7 @@ describe('discord descriptor + normalize', () => {
   it('exposes the discord defaults (maxChunkChars 1900) and allowList field', () => {
     const d = getDescriptor('discord');
     assert.equal(d.allowListField, 'allowUserIds');
-    assert.deepEqual(d.defaults, { enabled: false, botToken: '', allowUserIds: [], maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: '' });
+    assert.deepEqual(d.defaults, { botToken: '', allowUserIds: [], maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: '', usageFooter: false });
   });
 
   it('empty config matches the default shape', () => {
@@ -33,8 +33,8 @@ describe('discord descriptor + normalize', () => {
   });
 
   it('coerces types, trims token, de-dups allowUserIds, clamps chunk', () => {
-    const n = normalize('discord', { enabled: 1, botToken: '  tok  ', allowUserIds: ['a', 'a', ' b ', '', 9], maxChunkChars: '50' });
-    assert.deepEqual(n, { enabled: true, botToken: 'tok', allowUserIds: ['a', 'b'], maxChunkChars: 500, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: '' });
+    const n = normalize('discord', { botToken: '  tok  ', allowUserIds: ['a', 'a', ' b ', '', 9], maxChunkChars: '50' });
+    assert.deepEqual(n, { botToken: 'tok', allowUserIds: ['a', 'b'], maxChunkChars: 500, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: '', usageFooter: false });
   });
 });
 
@@ -46,8 +46,8 @@ describe('discord save / load roundtrip', () => {
 
   it('roundtrips (plaintext in memory; botToken in the vault, cleared on disk)', () => {
     reset();
-    saveConfig('discord', { enabled: true, botToken: 'topsecrettoken', allowUserIds: ['111'], proxyProfileId: 'foxcode' });
-    assert.deepEqual(loadConfig('discord'), { enabled: true, botToken: 'topsecrettoken', allowUserIds: ['111'], maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: 'foxcode' });
+    saveConfig('discord', { botToken: 'topsecrettoken', allowUserIds: ['111'], proxyProfileId: 'foxcode' });
+    assert.deepEqual(loadConfig('discord'), { botToken: 'topsecrettoken', allowUserIds: ['111'], maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: 'foxcode', usageFooter: false });
     const onDisk = JSON.parse(readFileSync(getPrefsPath(), 'utf-8'));
     assert.equal(onDisk.discord.botToken, '', 'secret field cleared on disk (vault-backed)');
     assert.equal(onDisk.discord.proxyProfileId, 'foxcode', 'proxyProfileId is stored plaintext');
@@ -59,15 +59,15 @@ describe('discord save / load roundtrip', () => {
 
   it('preserves the stored token when saved with an empty botToken', () => {
     reset();
-    saveConfig('discord', { enabled: true, botToken: 'keepme' });
-    const saved = saveConfig('discord', { enabled: false, botToken: '' });
+    saveConfig('discord', { botToken: 'keepme' });
+    const saved = saveConfig('discord', { botToken: '' });
     assert.equal(saved.botToken, 'keepme');
   });
 
   it('does not collide with sibling dingtalk/feishu/wecom keys', () => {
     reset();
-    saveConfig('wecom', { enabled: true, botId: 'wb', secret: 'ws' });
-    saveConfig('discord', { enabled: true, botToken: 'dt' });
+    saveConfig('wecom', { botId: 'wb', secret: 'ws' });
+    saveConfig('discord', { botToken: 'dt' });
     const onDisk = JSON.parse(readFileSync(getPrefsPath(), 'utf-8'));
     assert.ok(onDisk.wecom && onDisk.discord, 'both platforms persist as flat siblings');
     assert.equal(loadConfig('discord').botToken, 'dt');
@@ -75,7 +75,7 @@ describe('discord save / load roundtrip', () => {
 
   it('writes preferences.json with 0600 permissions (POSIX)', { skip: platform() === 'win32' }, () => {
     reset();
-    saveConfig('discord', { enabled: true, botToken: 'permtest' });
+    saveConfig('discord', { botToken: 'permtest' });
     assert.equal(statSync(getPrefsPath()).mode & 0o777, 0o600);
   });
 });
@@ -83,7 +83,7 @@ describe('discord save / load roundtrip', () => {
 describe('discord loadState (admin-facing)', () => {
   it('masks the token, exposes hasSecret, never botToken', () => {
     reset();
-    saveConfig('discord', { enabled: true, botToken: 'shh', proxyProfileId: 'foxcode' });
+    saveConfig('discord', { botToken: 'shh', proxyProfileId: 'foxcode' });
     const st = loadState('discord');
     assert.equal(st.hasSecret, true);
     assert.equal('botToken' in st, false, 'must never return the token');

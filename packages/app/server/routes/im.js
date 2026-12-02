@@ -22,6 +22,7 @@
 // manager (lock + loopback probe of the worker). In a WORKER process (CCV_IM_PLATFORM set), status
 // reports its own in-process adapter (deps.im.getBridgeStatus) — that's what the manager probes.
 import { getDescriptor, loadConfig, loadState, saveConfig } from '../lib/im/im-config.js';
+import { inspectPiProxyProfile } from '../lib/im/pi-models.js';
 import { findRecentLog } from '../lib/interceptor-core.js';
 import { listV2Sessions } from '../lib/v2/adapter.js';
 import { readSenders } from '../lib/im/im-senders.js';
@@ -99,13 +100,21 @@ async function imStatus(req, res, parsedUrl, isLocal, deps) {
   const id = platformOf(parsedUrl.pathname);
   if (!id) { notFound(res); return; }
   const state = loadState(id);
+  // Admin-only pre-flight verdict (config-level, same inspector the worker boot gate uses). Drives
+  // the settings panel's "official Claude login unusable" warning. Never sent to non-admin remote
+  // clients (profile id/name must not leak to unauthenticated LAN). inspectPiProxyProfile is
+  // non-throwing by contract.
+  const proxyProfile = inspectPiProxyProfile({ profileId: state.proxyProfileId });
 
   let connection;
   let processInfo = null;
+  let running;
   if (deps.im.isWorker) {
     // WORKER: report its own in-process adapter status — this is exactly what the main process's
-    // manager probes over loopback to learn whether the bot is actually connected.
+    // manager probes over loopback to learn whether the bot is actually connected. A worker only
+    // exists because it was started → running.
     connection = deps.im.getBridgeStatus(id);
+    running = true;
   } else {
     // MAIN: the adapter runs in a detached worker, not here. Resolve process+connection via manager.
     processInfo = await deps.im.getProcessStatus(id);
@@ -115,7 +124,11 @@ async function imStatus(req, res, parsedUrl, isLocal, deps) {
       connectionState: processInfo.connectionState,
       lastError: processInfo.lastError ?? null,
     };
+    running = processInfo.running;
   }
+  // The start state is runtime (in-memory / liveness-adopted), not a stored preference. Synthesize
+  // `enabled` from it so the settings toggle / header chip / tab bar keep working unchanged.
+  const runtimeState = { ...state, enabled: running };
 
   res.writeHead(200, JSON_HEADERS);
   if (!isLocal) {
@@ -125,7 +138,8 @@ async function imStatus(req, res, parsedUrl, isLocal, deps) {
     // plaintext SECRETS stay loopback-only (the frontend edit form only ever reads hasSecret).
     if (isAdminReq(req, isLocal)) {
       res.end(JSON.stringify({
-        ...state,
+        ...runtimeState,
+        proxyProfile,
         connection,
         process: processInfo,
         pid: deps.im.isWorker ? process.pid : (processInfo?.pid ?? null),
@@ -135,8 +149,8 @@ async function imStatus(req, res, parsedUrl, isLocal, deps) {
     // Unauthenticated/non-admin remote: only what the header chip needs.
     // connectionState is passed through as-is (no defaulting); lastError stays loopback-only.
     res.end(JSON.stringify({
-      enabled: state.enabled,
-      hasSecret: state.hasSecret,
+      enabled: running,
+      hasSecret: runtimeState.hasSecret,
       connection: { running: connection.running, connected: connection.connected, connectionState: connection.connectionState },
     }));
     return;
@@ -146,8 +160,9 @@ async function imStatus(req, res, parsedUrl, isLocal, deps) {
   const secrets = {};
   for (const k of secretKeys(id)) secrets[k] = cfg[k];
   res.end(JSON.stringify({
-    ...state,
+    ...runtimeState,
     ...secrets,
+    proxyProfile,
     connection,
     process: processInfo,
     pid: deps.im.isWorker ? process.pid : (processInfo?.pid ?? null),
@@ -179,26 +194,35 @@ function imConfigPost(req, res, parsedUrl, isLocal, deps) {
     // region、ackCard/aiCard、maxChunkChars 都会被重置，仅 secret 字段有空值保留。检测「是否触及 enabled
     // 之外的字段」，未触及则合并 loadConfig 的已存值（read-merge-write），只翻 enabled。设置面板的全量
     // buildBody 触及业务字段 → 维持原样逐字节不变。
+    //
+    // enabled 是 START 控制信号（不写盘 —— 启动状态是运行态，跟随主进程，不落 preferences）。它只驱动
+    // 进程启停 + warnIfEmptyAllowlist；saveConfig 只持久化其余业务字段。
     const desc = getDescriptor(id);
     // `in` throws on a non-object JSON body (null / "str" / 42 / true), and the throw inside this
     // async readBody callback writes no response → the client hangs. Neutralize to {} first
     // (normalize() used to guard with `cfg ? … : undefined`; keep that tolerance here).
     const incomingObj = (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) ? incoming : {};
+    // 期望的启动态：body 显式携带 enabled 则用之；否则（纯配置保存）保持当前运行态不变。
+    // isRunning 由主进程提供；缺失（旧测试 deps）时回退 false（不主动拉起）。
+    const wantEnabled = ('enabled' in incomingObj) ? !!incomingObj.enabled : (typeof deps.im.isRunning === 'function' ? deps.im.isRunning(id) : false);
     const touchesOthers = desc.fields.some((f) => f.key !== 'enabled' && f.key in incomingObj);
-    const effective = touchesOthers ? incomingObj : { ...loadConfig(id), enabled: !!incomingObj.enabled };
+    const effective = touchesOthers ? incomingObj : { ...loadConfig(id) };
     // Preserve the proxy-profile pin across full saves from a client that predates the field (a
     // stale browser bundle / older API caller): absent from the body must not reset it to ''.
     // Mirrors the secret-field "empty = keep" convention so the pin survives version skew.
     if (!('proxyProfileId' in effective)) effective.proxyProfileId = loadConfig(id).proxyProfileId;
-    if (effective.enabled) warnIfEmptyAllowlist(id, effective);
+    // Same version-skew preservation for the usageFooter flag: absent from the body must not reset
+    // a user-enabled footer to false on a full save from a stale client.
+    if (!('usageFooter' in effective)) effective.usageFooter = loadConfig(id).usageFooter;
+    if (wantEnabled) warnIfEmptyAllowlist(id, effective);
     const saved = saveConfig(id, effective);
     // applyProcess（默认 true，保持旧调用方语义）：前端 onBlur 自动保存传 false → 仅存盘、不驱动进程，
     // 否则每次输入框失焦都会重启 worker。显式「启动/停止」按钮则不传（=true），沿用下述驱动逻辑。
     // 注：applyProcess 是未知字段，saveConfig/normalize 不会把它写盘。
     // 驱动进程管理器（替代旧的在进程 reloadBridge）：启用→重启 worker（吸收新凭证），停用→停 worker。
     try {
-      if (incoming.applyProcess !== false) {
-        if (saved.enabled) await deps.im.restartProcess(id);
+      if (incomingObj.applyProcess !== false) {
+        if (wantEnabled) await deps.im.restartProcess(id);
         else await deps.im.stopProcess(id);
       }
     } catch (e) {
@@ -208,7 +232,8 @@ function imConfigPost(req, res, parsedUrl, isLocal, deps) {
     }
     res.writeHead(200, JSON_HEADERS);
     // 乐观返回：worker 刚 spawn 尚未就绪，避免回包瞬间显示"已停止"；chip 轮询会很快收敛到真实态。
-    res.end(JSON.stringify({ ...loadState(id), connection: { running: !!saved.enabled, connected: false, connectionState: 'disconnected' } }));
+    // enabled 是运行态信号（不写盘）——loadState 不再携带，这里按 wantEnabled 合成以保持响应形状。
+    res.end(JSON.stringify({ ...loadState(id), enabled: wantEnabled, connection: { running: wantEnabled, connected: false, connectionState: 'disconnected' } }));
   });
 }
 
@@ -253,20 +278,16 @@ function imProcessPost(req, res, parsedUrl, isLocal, deps) {
       else if (action === 'start') {
         const cfg = loadConfig(id);
         // Credential gate (same as /test): without creds the spawned worker's bridge no-ops
-        // forever, and persisting enabled:true would make reconcile respawn that zombie on
-        // every server restart. Reject up front — nothing is persisted, nothing is spawned.
+        // forever. Reject up front — nothing is persisted, nothing is spawned.
         const missing = missingCreds(id, cfg);
         if (missing.length) {
           res.writeHead(400, JSON_HEADERS);
           res.end(JSON.stringify({ ok: false, error: `missing ${missing.join('/')}`, detail: `missing ${missing.join('/')}` }));
           return;
         }
-        // Persist enabled:true first (read-merge-write keeps creds/allowlist intact): a worker
-        // spawned with enabled:false no-ops its bridge, and reconcile would not respawn it.
-        if (!cfg.enabled) {
-          warnIfEmptyAllowlist(id, cfg);
-          saveConfig(id, { ...cfg, enabled: true });
-        }
+        // The start state is runtime (in-memory), not persisted — spawn marks it running. No
+        // enabled flag is written to preferences.
+        warnIfEmptyAllowlist(id, cfg);
         await deps.im.startProcess(id);
       } else {
         res.writeHead(400, JSON_HEADERS);

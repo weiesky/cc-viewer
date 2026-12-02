@@ -1,6 +1,6 @@
 {
   "name": "cc-viewer",
-  "version": "1.9.41",
+  "version": "1.9.42",
   "description": "Claude Code logging, visualization, and management toolkit — launch a web viewer alongside Claude Code with full request/response tracing, proxy, and mobile support",
   "license": "MIT",
   "main": "server.js",
@@ -40,7 +40,7 @@
   },
   "homepage": "https://github.com/weiesky/cc-viewer#readme",
   "engines": {
-    "node": ">=20.18.1"
+    "node": ">=22.19.0"
   },
   "files": [
     "dist/",
@@ -56,6 +56,7 @@
   ],
   "dependencies": {
     "@ccv/core": "0.0.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@larksuiteoapi/node-sdk": "1.66.0",
     "@wecom/aibot-node-sdk": "1.0.7",
     "adm-zip": "^0.6.0",

@@ -110,7 +110,7 @@ function execWithStdin(cmd, args, input, options) {
     }
   });
 }
-import { _initPromise, _projectName, _logDir, _v2Writer, streamingState, resetStreamingState, turnActive, setTurnActive, PROFILE_PATH, RETRY_CONFIG_PATH, _retryConfigState, setLivePort, getImLiveText, resetImLiveText, markSessionStart, streamingStateFor, turnStateFor, activeStreamingScopes, activeTurnScopes, clearScopeState, clearScopeStateFor } from './interceptor.js';
+import { _initPromise, _projectName, _logDir, _v2Writer, streamingState, resetStreamingState, turnActive, setTurnActive, PROFILE_PATH, RETRY_CONFIG_PATH, _retryConfigState, setLivePort, markSessionStart, streamingStateFor, turnStateFor, activeStreamingScopes, activeTurnScopes, clearScopeState, clearScopeStateFor } from './interceptor.js';
 import { V2LiveFeed } from './lib/v2/live-feed.js';
 import { filterClientsByViewProject, filterClientsByScope, projectOfSessionDir, resolveActivityFeedKey } from './lib/v2/view-router.js';
 import { BOUND_SCOPE, scopeKeyOf, parseScopeKey, normalizeProducerScope } from './lib/scope-router.js';
@@ -930,6 +930,7 @@ const deps = {
     isWorker: !!process.env.CCV_IM_PLATFORM,
     getBridgeStatus: (id) => imCore.getBridgeStatus(id),   // worker-side: real in-process adapter status
     getProcessStatus: (id) => imProcMgr.getImProcessStatus(id), // main-side: detached worker status (async)
+    isRunning: (id) => imProcMgr.isImRunning(id),           // main-side: in-memory runtime start state
     startProcess: (id) => imProcMgr.spawnImProcess(id),
     stopProcess: (id) => imProcMgr.stopImProcess(id),
     restartProcess: async (id) => { await imProcMgr.stopImProcess(id); return imProcMgr.spawnImProcess(id); },
@@ -940,6 +941,7 @@ const deps = {
     isWorker: !!process.env.CCV_IM_PLATFORM,
     getBridgeStatus: () => imCore.getBridgeStatus('dingtalk'),
     getProcessStatus: () => imProcMgr.getImProcessStatus('dingtalk'),
+    isRunning: () => imProcMgr.isImRunning('dingtalk'),
     startProcess: () => imProcMgr.spawnImProcess('dingtalk'),
     stopProcess: () => imProcMgr.stopImProcess('dingtalk'),
     restartProcess: async () => { await imProcMgr.stopImProcess('dingtalk'); return imProcMgr.spawnImProcess('dingtalk'); },
@@ -1707,38 +1709,15 @@ async function _doStart() {
             httpServer: currentServer, pty: ptyApi,
             interactions,
           });
-          // IM adapters no longer run in the main ccv. Each enabled IM runs as an independent,
-          // detached worker process (im-process-manager). Three CLI-mode cases:
-          //   - PTY WORKER (CCV_IM_PLATFORM set, !CCV_SDK_MODE): connect ONLY this one platform to the singleton PTY.
-          //   - SDK WORKER (CCV_IM_PLATFORM set, CCV_SDK_MODE): cli.js starts the bridge itself AFTER
-          //     initSdkSession (see runImSdkMode) — starting it here would race inbound messages
-          //     against an unregistered SDK session.
-          //   - MAIN ccv (no CCV_IM_PLATFORM): connect NOTHING in-process; reconcile spawns/adopts the enabled IM workers.
-          if (isCliMode && !isSdkMode && process.env.CCV_IM_PLATFORM) {
-            const id = process.env.CCV_IM_PLATFORM;
-            const pmb = await import('./pty-manager.js');
-            try {
-              await imCore.startBridge(id, {
-                writeToPty: pmb.writeToPty,
-                writeToPtySequential: pmb.writeToPtySequential,
-                getPtyState: pmb.getPtyState,
-                getPtyKind: pmb.getPtyKind,
-                getPtySkipPermissions: pmb.getPtySkipPermissions,
-                getPtyBootState: pmb.getPtyBootState,
-                isStreaming: () => streamingState.active,
-                getConfig: () => loadConfig(id),
-                // 钉钉 AI 卡片逐字流式的文本源（仅 worker 注入）：对话过程中读主 agent 累计文本，
-                // 注入轮次开始时重置。其它平台/主 ccv 无此 dep，core 判空即跳过流式。
-                getLiveText: () => getImLiveText(),
-                resetLiveText: () => resetImLiveText(),
-              });
-            } catch (e) {
-              console.error(`[CC Viewer] IM worker startBridge(${id}) failed:`, e?.message || e);
-            }
-          } else if (isCliMode && !process.env.CCV_IM_PLATFORM) {
-            // 主 ccv：先 stopAll（无在进程实例时为 no-op，防御升级残留）再 reconcile，
+          // IM adapters no longer run in the main ccv. Each STARTED IM runs as an independent,
+          // detached worker process (im-process-manager). The IM worker boots its own bridge in
+          // cli.js (Pi harness) after session init — starting it here would race inbound messages.
+          // MAIN ccv (no CCV_IM_PLATFORM): connect NOTHING in-process. The start state is in-memory
+          // (not persisted), so on boot we ADOPT already-alive detached workers into the runtime
+          // state for truthful status — we never auto-spawn (a stopped IM stays stopped).
+          if (isCliMode && !process.env.CCV_IM_PLATFORM) {
+            // 主 ccv：先 stopAll（无在进程实例时为 no-op，防御升级残留）再认养存活 worker，
             // 杜绝"旧在进程连接 + 新 detached worker"同时连同一机器人导致丢/重消息。
-            // （SDK worker 已被第一分支的 !isSdkMode 排除，不会走到这里误 reconcile 自己。）
             try { await imCore.stopAll(); } catch { /* no in-process instances */ }
             imProcMgr.reconcileImProcesses().catch((e) => console.error('[CC Viewer] IM reconcile failed:', e?.message || e));
           }
@@ -3697,7 +3676,7 @@ function _emitTurnEnd(sessionId, ts, transcriptPath = null, scope = null) {
     }
     // Forward the (clean) assistant reply for this turn to whichever IM bridge owns the in-flight
     // turn, if any. Fire-and-forget: a bridge failure must never affect SSE broadcast.
-    try { imCore.notifyTurnEnd(sid, t, transcriptPath); } catch { /* best-effort */ }
+    try { imCore.notifyTurnEnd(sid, t); } catch { /* best-effort */ }
     // chat-queue drain trigger #2: post-debounce idempotent retry of the trigger at
     // _scheduleTurnEndBroadcast entry. chatQueue no-ops internally when uninitialized
     // (SDK mode / tests that never ran startViewer).

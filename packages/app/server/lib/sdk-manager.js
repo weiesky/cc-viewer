@@ -29,7 +29,6 @@
 
 import { ASK_TIMEOUT_MS } from './ask/ask-constants.js';
 import { withDefaultThinkingDisplay, resolveLaunchSystemPrompt, launchArgsToExtraArgs } from './launch-config.js';
-import { evaluateImDeny } from './im-deny.js';
 import { APPROVAL_TOOLS, isOverTrustDir, isPublishCommand } from './approval-policy.js';
 import { reportSwallowed } from '../lib/error-report.js';
 import { resolve as _pathResolve, dirname as _pathDirname, sep as _pathSep } from 'node:path';
@@ -544,7 +543,6 @@ function _createSession(cwd, { freshKey = false } = {}) {
   let _launchResume = null;  // startup continuation intent { continue, resumeId, forkSession } — first query only
   let _userArgs = [];        // remaining user args → options.extraArgs passthrough
   let _claudeExecutable = null; // pathToClaudeCodeExecutable — resolved with the same priority as PTY mode (configured → codefuse → native → PATH → npm) so SDK sessions don't fall back to a PATH claude that host security policy may kill on headless spawn
-  let _unattended = false;   // runImSdkMode (IM worker): no human can answer any approval modal
   let _insideLogDir = false; // caller asserts the cwd is the IM worker dir under LOG_DIR (cli.js passes true) → skip model-prompt matching so the IM persona wins
   // Resident-query state. `_activeQuery` (the Query handle) and `_queryBusy` (a turn in
   // flight) are deliberately decoupled: an idle resident query is alive but not busy.
@@ -693,7 +691,6 @@ function _createSession(cwd, { freshKey = false } = {}) {
     _launchResume = launchResume || null;
     _userArgs = Array.isArray(userArgs) ? userArgs : [];
     _claudeExecutable = claudeExecutable || null;
-    _unattended = unattended === true;
     _insideLogDir = insideLogDir === true;
     // Re-init (tests / hot reload) must not leave a zombie resident generation alive.
     _teardownResident();
@@ -1054,41 +1051,6 @@ function _createSession(cwd, { freshKey = false } = {}) {
       canUseTool: _handleCanUseTool,
       ..._permissionMode === 'bypassPermissions' && { allowDangerouslySkipPermissions: true },
     };
-    // IM worker (CCV_IM_DENY=1): the child deliberately drops CCV_IM_DENY/CCVIEWER_PORT, so the
-    // settings-file PreToolUse bridge stays dormant in the SDK child. And under bypassPermissions the
-    // CLI shadows canUseTool entirely (CLAUDE_SDK_CAN_USE_TOOL_SHADOWED) — so this in-process
-    // PreToolUse hook is the IM worker's AUTHORITATIVE enforcement layer, running inside the CLI
-    // engine regardless of permission mode (a hook deny is authoritative even under bypass). For an
-    // unattended IM worker it ALSO denies the interactive tools (AskUserQuestion/ExitPlanMode) and
-    // publish, which would otherwise hang with nobody to answer them.
-    if (process.env.CCV_IM_DENY === '1') {
-      options.hooks = {
-        PreToolUse: [{
-          hooks: [async (input) => {
-            try {
-              const toolName = input?.tool_name;
-              // Unattended IM worker: interactive prompts and publish can never be answered —
-              // deny them at the engine layer (bypass shadows canUseTool, so this hook is the
-              // only place they can be stopped without hanging).
-              if (_unattended && (toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode')) {
-                return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Unattended IM session: interactive prompts are unavailable. Ask the user in plain chat text instead.' } };
-              }
-              const verdict = evaluateImDeny(toolName, input?.tool_input ?? {});
-              if (verdict.deny) {
-                return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `cc-viewer IM guard: ${verdict.reason}` } };
-              }
-            } catch (err) {
-              // Fail-closed: this hook is the IM worker's authoritative enforcement layer
-              // (bypass shadows canUseTool). An evaluation error must not silently allow the
-              // tool — deny and surface it, rather than fail open (review-security P2-1).
-              reportSwallowed('sdk-manager.im-hook', err);
-              return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'cc-viewer IM guard: evaluation error' } };
-            }
-            return {};
-          }],
-        }],
-      };
-    }
     // env carries the loopback-proxy base URL — the SDK passes it through to the
     // spawned CLI verbatim (verified against sdk.mjs: env defaults to process.env
     // and is only ever added to, never filtered).
@@ -2210,14 +2172,9 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * canUseTool callback — handles AskUserQuestion + permission approval.
    *
    * Check order mirrors perm-bridge.js precedence:
-   *   1. IM hard deny (CCV_IM_DENY=1 only) — beats everything, including the
-   *      publish force-approval below (an IM worker gets a hard deny, not a modal);
-   *   2. npm-publish hard gate — forced through the perm approval branch even in
+   *   1. npm-publish hard gate — forced through the perm approval branch even in
    *      bypassPermissions mode (perm-bridge.js's bypass exemption equivalent);
-   *   2b. unattended IM worker (runImSdkMode) — no human can answer a modal, so the
-   *      interactive tools (ExitPlanMode/AskUserQuestion) and publish are denied
-   *      immediately and everything else auto-allows, instead of parking 5min/24h;
-   *   3. bypass early-allow — bypass auto-approves everything else, but NEVER
+   *   2. bypass early-allow — bypass auto-approves everything else, but NEVER
    *      short-circuits the ExitPlanMode/AskUserQuestion interactive branches;
    *   4. the three regular branches (plan / ask / perm).
    */
@@ -2235,40 +2192,12 @@ function _createSession(cwd, { freshKey = false } = {}) {
     // Approval-id tracking happens inside _waitForApproval (only reached when a tool truly
     // parks for user input) so auto-allowed tools don't grow ctx.approvalIds unboundedly.
 
-    // 1. IM worker hard deny — must run before any auto-allow (perm-bridge.js parity).
-    if (process.env.CCV_IM_DENY === '1') {
-      const verdict = evaluateImDeny(toolName, input);
-      if (verdict.deny) {
-        return { behavior: 'deny', message: `cc-viewer IM guard: ${verdict.reason}` };
-      }
-    }
-
-    // 2. npm publish is not auto-allowed by default, even under --d (safety floor) —
+    // 1. npm publish is not auto-allowed by default, even under --d (safety floor) —
     // the only exception is the explicit full auto-approve tier (-2) resolved in the
     // perm branch below.
     const isPublish = isPublishCommand(toolName, input);
 
-    // 2b. Unattended IM worker (runImSdkMode): no human can answer any approval modal,
-    // so never park. The IM hard deny above already ran; here we deny the interactive
-    // tools and the publish floor immediately with an actionable message and auto-allow
-    // everything else. Without this, an unattended bypass session would still hang 5min
-    // (publish/ExitPlanMode) or 24h (AskUserQuestion) on those paths.
-    // NOTE: runImSdkMode runs permissionMode 'bypassPermissions', under which the CLI does
-    // NOT invoke canUseTool at all (CLAUDE_SDK_CAN_USE_TOOL_SHADOWED) — so for the IM worker
-    // this branch is dormant defense-in-depth, and the authoritative IM enforcement layer is
-    // the in-process PreToolUse hook mounted in _ensureResidentQuery (see options.hooks).
-    // It stays live for any future non-bypass unattended caller.
-    if (_unattended && process.env.CCV_IM_DENY === '1') {
-      if (toolName === 'ExitPlanMode' || toolName === 'AskUserQuestion') {
-        return { behavior: 'deny', message: 'Unattended IM session: interactive prompts are unavailable. Ask the user in plain chat text instead.' };
-      }
-      if (isPublish) {
-        return { behavior: 'deny', message: 'Unattended IM session: publishing commands are blocked.' };
-      }
-      return { behavior: 'allow', updatedInput: input };
-    }
-
-    // 3. Bypass mode auto-approves everything except publish and the two
+    // 2. Bypass mode auto-approves everything except publish and the two
     // interactive tools — those keep their UI channels so a forwarded
     // ExitPlanMode/AskUserQuestion still reaches the user.
     if (_permissionMode === 'bypassPermissions' && !isPublish

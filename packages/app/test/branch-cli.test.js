@@ -9,9 +9,9 @@
 //      空臂（159）+ 差异重装重读（168-171）—— 走本机 native `-logger` / `--uninstall`（无 server，cheap）。
 //   C. --uninstall 移除 managed hook 的 `if(removed>0)` 真臂 + `removed===1?'y':'ies'` 三元两臂（743-745）
 //      —— settings.json 预置 1 个 / 2 个带 `# cc-viewer-managed` marker 的 hook command。
-//   D. runImMode 全程启动 + updateImLockPort 回填真实端口（351 死线三元 IM 臂、371 IM 回填块、457 exit
-//      释放锁）。IM worker 用 noOpen=true → **不进浏览器块** → 不引入 darwin 上不可达的 win32 平台臂。
-//      私有端口窗经 CCV_START_PORT/CCV_MAX_PORT 注入覆盖默认 7050-7099。
+//   D. --im-pty 已随 Pi 迁移移除 → 参数解析早期显式拒绝（exit 1，零副作用）。锁语义由
+//      cli-modes.test.js 预置锁用例 + 库层 im-lock.test.js 覆盖；Pi worker 全链路需真实凭据
+//      与平台网络，不作 CI 集成测试。
 //
 // 刻意不做：runCliMode/runSdkMode 不带 --no-open 的「浏览器打开块」（395-407 / 558-570）。该块在 darwin
 //   上每进入一次就把 win32 / xdg-open 平台臂塞进分支分母却无法命中（hit 率 ~50%），净拉低 branch%；
@@ -33,21 +33,19 @@
 import { describe, it, after } from 'node:test';
 import { describeCli } from './_helpers/cli-tier.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync, chmodSync,
 } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import net from 'node:net';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..', '..', '..');
 const CLI_PATH = resolve(REPO_ROOT, 'packages', 'app', 'cli.js');
 
 // ──────────────── 进程 / 临时目录卫生 ────────────────
-const LIVE = new Set();
 const tmpDirs = [];
 
 function mkTmp(prefix) {
@@ -56,15 +54,7 @@ function mkTmp(prefix) {
   return d;
 }
 
-// 守卫兜底:spawn 字面量里始终先给 CCV_LOG_DIR 默认值(调用方 env 可覆盖),
-// 保证任何 fixture 漏配时子进程也绝不落真实 ~/.claude/cc-viewer(2026-06-06 事故防再犯)。
-const GUARD_FALLBACK_LOG_DIR = mkTmp('ccv-branch-cli-guard-');
-
 after(() => {
-  for (const child of LIVE) {
-    try { child.kill('SIGKILL'); } catch {}
-  }
-  LIVE.clear();
   for (const d of tmpDirs) {
     try { chmodSync(d, 0o755); } catch {}
     try { rmSync(d, { recursive: true, force: true }); } catch {}
@@ -226,157 +216,25 @@ describeCli('branch-cli: --uninstall 清理 managed hook（743-745 两臂）', (
   });
 });
 
-// ════════════════════ D. IM worker 全程启动 → updateImLockPort 回填端口（351/371/457）════════════════════
-function waitUntil(cond, { timeoutMs = 30000, intervalMs = 50, label = 'condition' } = {}) {
-  return new Promise((res, rej) => {
-    const start = Date.now();
-    const tick = async () => {
-      let ok = false;
-      try { ok = await cond(); } catch (e) { return rej(e); }
-      if (ok) return res(true);
-      if (Date.now() - start > timeoutMs) return rej(new Error(`waitUntil timeout (${timeoutMs}ms): ${label}`));
-      setTimeout(tick, intervalMs);
-    };
-    tick();
-  });
-}
-
-function portFree(port, host = '127.0.0.1') {
-  return new Promise((res) => {
-    const sock = net.connect({ port, host });
-    let settled = false;
-    const done = (free) => { if (settled) return; settled = true; sock.destroy(); res(free); };
-    sock.once('connect', () => done(false));
-    sock.once('error', () => done(true));
-    setTimeout(() => done(true), 1500);
-  });
-}
-
-function imFixture({ startPort, endPort }) {
-  const root = mkTmp('ccv-branch-im-');
-  const bin = join(root, 'bin');
-  const gnm = join(root, 'gnm');
-  const pkg = join(gnm, '@anthropic-ai', 'claude-code');
-  const home = join(root, 'home');
-  const logDir = join(root, 'log');
-  mkdirSync(bin, { recursive: true });
-  mkdirSync(pkg, { recursive: true });
-  mkdirSync(home, { recursive: true });
-  mkdirSync(logDir, { recursive: true });
-
-  writeFileSync(join(pkg, 'cli.js'),
-    '#!/usr/bin/env node\nprocess.stdout.write("FAKE_CLAUDE_UP\\n");\nprocess.stdin.resume();\nsetInterval(() => {}, 1 << 30);\n');
-  const fakeNpm = join(bin, 'npm');
-  writeFileSync(fakeNpm, `#!/bin/sh\necho "${gnm}"\n`);
-  chmodSync(fakeNpm, 0o755);
-  writeFileSync(join(home, '.zshrc'), '# zshrc\n');
-
-  const env = {
-    ...process.env, // 保留 NODE_V8_COVERAGE
-    PATH: `${bin}:/usr/bin:/bin`,
-    HOME: home,
-    SHELL: '/bin/zsh',
-    CLAUDE_CONFIG_DIR: join(home, '.claude'),
-    // L7 escape hatch: the fake resident claude is discovered through the fake
-    // `npm root -g` seam (resolveNpmClaudePath step 2), which the lookup gate
-    // blocks by default. Safety does NOT come from the sanitized PATH alone —
-    // with the gate off, resolveNativePath's absolute candidates ignore PATH —
-    // but from resolution ORDERING: cli.js consults resolveNpmClaudePath first
-    // and the fake npm reliably satisfies it, so the native fallback never runs.
-    CCV_TEST_ALLOW_REAL_CLAUDE: '1',
-    CCV_LOG_DIR: logDir,
-    CCV_START_PORT: String(startPort),
-    CCV_MAX_PORT: String(endPort),
-    CCV_HOST: '127.0.0.1',
-    CCV_IM_PLATFORM: undefined,
-    CCV_CLI_MODE: undefined,
-    CCV_SDK_MODE: undefined,
-    CCV_PROXY_MODE: undefined,
-    CCV_BASE_PATH: undefined,
-    CCV_BASE_URL: undefined,
-  };
-  for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
-  return { home, logDir, env };
-}
-
-async function bootAndSignal({ args, env, cwd, signal = 'SIGINT', markerRe = /CC Viewer/ }) {
-  const child = spawn(process.execPath, [CLI_PATH, ...args], { env: { CCV_LOG_DIR: GUARD_FALLBACK_LOG_DIR, ...env }, cwd: cwd || REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-  LIVE.add(child);
-  let out = '';
-  let exited = false;
-  let exitInfo = { code: null, sig: null };
-  child.stdout.on('data', (d) => { out += d.toString(); });
-  child.stderr.on('data', (d) => { out += d.toString(); });
-  child.on('exit', (code, sig) => { exited = true; exitInfo = { code, sig }; });
-  try {
-    await waitUntil(() => markerRe.test(out) || exited, { timeoutMs: 40000, intervalMs: 50, label: `boot marker (${markerRe})` });
-    assert.ok(!exited, `cli.js 应在 boot 完成前存活；提前退出 out=\n${out.slice(-700)}`);
-    assert.ok(markerRe.test(out), `应打印 marker ${markerRe}，实得:\n${out.slice(-700)}`);
-    child.kill(signal);
-    await waitUntil(() => exited, { timeoutMs: 20000, intervalMs: 50, label: 'process exit after signal' });
-    return { stdout: out, exitCode: exitInfo.code, signal: exitInfo.sig };
-  } finally {
-    if (!exited) {
-      try { child.kill('SIGKILL'); } catch {}
-      try { await waitUntil(() => exited, { timeoutMs: 8000, intervalMs: 50, label: 'sigkill exit' }); } catch {}
-    }
-    LIVE.delete(child);
-  }
-}
-
-function parseLocalPort(out) {
-  const m = out.match(/Local:\s+https?:\/\/127\.0\.0\.1:(\d+)/);
-  return m ? parseInt(m[1], 10) : null;
-}
-
-describeCli('branch-cli: --im-pty 全程启动 → updateImLockPort 回填端口（351/371/457）', { concurrency: false }, () => {
-  it('--im-pty dingtalk：建 IM_dingtalk/ + 取锁 + server 启动 + 回填 im.lock 端口，SIGINT exit 0', async () => {
-    const fx = imFixture({ startPort: 18868, endPort: 18871 });
-    const r = await bootAndSignal({ args: ['--im-pty', 'dingtalk'], env: fx.env, signal: 'SIGINT', markerRe: /CC Viewer:/ });
-
-    assert.equal(r.exitCode, 0, `IM SIGINT cleanup 应 exit 0；实得 code=${r.exitCode} sig=${r.signal}`);
-    assert.ok(existsSync(join(fx.logDir, 'IM_dingtalk')), 'runImMode 应建 IM_dingtalk/');
-    assert.ok(existsSync(join(fx.logDir, 'IM_dingtalk', 'CC_APPEND_SYSTEM.md')), 'ensureImAppendSystem 应写默认 CC_APPEND_SYSTEM.md');
-    assert.ok(/Local:\s+http:\/\/127\.0\.0\.1:188\d\d/.test(r.stdout), '应打印 Local URL（server 启动成功）');
-    const boundPort = parseLocalPort(r.stdout);
-    assert.ok(boundPort >= 18868 && boundPort <= 18871, `IM 端口应在私有子窗，实得 ${boundPort}`);
-    await waitUntil(() => portFree(boundPort), { timeoutMs: 8000, intervalMs: 100, label: `im port ${boundPort} freed` });
-    assert.ok(await portFree(boundPort), `退出后 IM 端口 ${boundPort} 应释放`);
-  });
-});
-
-// ── IM 全局唯一锁竞争：锁被活进程持有时第二个 --im-pty 拒绝启动 → exit 3（451 真臂 + 452-453）──
-describeCli('branch-cli: --im-pty 锁竞争 → 第二实例 exit 3（451-453）', { concurrency: false }, () => {
-  it('同 LOG_DIR 下并发两个 --im-pty dingtalk：先到者持锁，后到者 acquireImLock 失败 → exit 3', async () => {
-    // 复用同一 fixture（同 home/logDir → 同 im.lock 路径）让两实例竞争同一把锁。
-    const fx = imFixture({ startPort: 18872, endPort: 18875 });
-
-    // 第一实例：起到 server marker（持锁）。沿用 bootAndSignal 内部机制但不立即发信号 —— 这里手动管理。
-    const first = spawn(process.execPath, [CLI_PATH, '--im-pty', 'dingtalk'], {
-      env: { CCV_LOG_DIR: GUARD_FALLBACK_LOG_DIR, ...fx.env }, cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+// ════════════════════ D. --im-pty 已随 Pi 迁移移除 → 显式拒绝（零副作用）════════════════════
+// `--im-pty` 在 cli.js 参数解析早期即被拒绝（exit 1），不建目录/不取锁/不起 server。
+// 锁竞争与端口回填的锁语义由 cli-modes.test.js 的预置锁用例 + 库层 im-lock.test.js 覆盖；
+// Pi worker 的全链路启动需真实凭据与平台网络，不适合作为 CI 集成测试。
+describeCli('branch-cli: --im-pty 已移除 → 显式拒绝启动', { concurrency: false }, () => {
+  it('--im-pty dingtalk：exit 1 + 报 no longer supported + 不建 IM_dingtalk/', () => {
+    const logDir = mkTmp('ccv-branch-impty-');
+    const r = runCli(['--im-pty', 'dingtalk'], {
+      env: {
+        PATH: '/usr/bin:/bin',
+        HOME: mkTmp('ccv-branch-impty-home-'),
+        SHELL: '/bin/zsh',
+        CCV_LOG_DIR: logDir,
+        LANG: 'C',
+      },
     });
-    LIVE.add(first);
-    let firstOut = '';
-    let firstExited = false;
-    first.stdout.on('data', (d) => { firstOut += d.toString(); });
-    first.stderr.on('data', (d) => { firstOut += d.toString(); });
-    first.on('exit', () => { firstExited = true; });
-
-    try {
-      // 等第一实例取到锁（im.lock 文件出现且持锁，或已打印启动 marker）。
-      await waitUntil(() => /CC Viewer:/.test(firstOut) || existsSync(join(fx.logDir, 'IM_dingtalk', 'im.lock')) || firstExited,
-        { timeoutMs: 40000, intervalMs: 50, label: 'first im holds lock' });
-      assert.ok(!firstExited, `第一实例应持锁存活；提前退出 out=\n${firstOut.slice(-500)}`);
-
-      // 第二实例：同 env → acquireImLock 失败 → exit 3。
-      const r2 = runCli(['--im-pty', 'dingtalk'], { env: { ...fx.env, CCV_LOG_DIR: fx.logDir }, timeout: 30000 });
-      assert.equal(r2.exitCode, 3, `锁被持有时第二个 --im-pty 应 exit 3；实得 ${r2.exitCode} out=${r2.stdout}${r2.stderr}`);
-    } finally {
-      // 收掉第一实例。
-      try { first.kill('SIGINT'); } catch {}
-      try { await waitUntil(() => firstExited, { timeoutMs: 15000, intervalMs: 50, label: 'first im exit' }); } catch {}
-      if (!firstExited) { try { first.kill('SIGKILL'); } catch {} }
-      LIVE.delete(first);
-    }
+    assert.equal(r.exitCode, 1, `--im-pty 应被拒绝 exit 1；实得 ${r.exitCode} out=${r.stdout}${r.stderr}`);
+    assert.ok((r.stderr + r.stdout).includes('--im-pty is no longer supported'),
+      `应提示 --im-pty 已移除；实得:\n${r.stdout}${r.stderr}`);
+    assert.ok(!existsSync(join(logDir, 'IM_dingtalk')), '拒绝后不应创建 IM_dingtalk/（零副作用）');
   });
 });

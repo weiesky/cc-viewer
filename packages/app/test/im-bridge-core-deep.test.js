@@ -4,12 +4,17 @@
 // stop/reload/startAll/stopAll/testConnection-catch, and __resetAllForTests.
 import { describe, it, before, beforeEach, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const tmpDir = mkdtempSync(join(tmpdir(), 'ccv-imcore-deep-'));
 process.env.CCV_LOG_DIR = tmpDir;
+// Pin the worker locale: the usage-footer assertions match English footer text (server i18n freezes
+// currentLang from LANG/LANGUAGE/LC_ALL at module load). LANGUAGE/LC_ALL are also deleted defensively.
+process.env.LANG = 'en_US.UTF-8';
+delete process.env.LANGUAGE;
+delete process.env.LC_ALL;
 
 const core = await import('../server/lib/im/im-bridge-core.js');
 
@@ -55,17 +60,19 @@ const recRate = makeRich('dpRate', { rateLimit: { max: 1, windowMs: 40 } });
 
 const tick = (n = 5) => new Promise((r) => setTimeout(r, n));
 
-let injects, ptyEsc, streaming, ptyKind, ptyRunning, skipPerm, injectOk, cfg;
+let injects, interrupted, streaming, available, sendOk, replyText, liveText, cfg, turnUsage;
 
 function deps(getConfig) {
   return {
-    writeToPty: (d) => { if (d === '\x1b') ptyEsc++; },
-    writeToPtySequential: (chunks, cb) => { injects.push(chunks[0]); if (cb) cb(injectOk); },
-    getPtyState: () => ({ running: ptyRunning, exitCode: null }),
-    getPtyKind: () => ptyKind,
-    getPtySkipPermissions: () => skipPerm,
+    sendPrompt: (text, cb) => { injects.push(text); if (cb) cb(sendOk); },
+    interrupt: () => { interrupted++; },
+    isSessionAvailable: () => available,
     isStreaming: () => streaming,
+    getReplyText: () => liveText || replyText,
     getConfig,
+    getLiveText: () => liveText,
+    resetLiveText: () => { liveText = ''; },
+    getTurnUsage: () => turnUsage,
   };
 }
 
@@ -84,15 +91,6 @@ function inbound(rec, over = {}) {
   }, null);
 }
 
-function writeTranscript(text) {
-  const p = join(tmpDir, 'tp-' + Math.random().toString(36).slice(2) + '.jsonl');
-  writeFileSync(p, [
-    JSON.stringify({ type: 'user', message: { content: 'q' } }),
-    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-  ].join('\n'));
-  return p;
-}
-
 function auditFor(id) {
   const p = join(tmpDir, `${id}-audit.log`);
   return existsSync(p) ? readFileSync(p, 'utf-8') : '';
@@ -105,7 +103,7 @@ before(() => {
 beforeEach(async () => {
   for (const id of ['dpPlain', 'dpCard', 'dpResolve', 'dpRate']) core.__resetForTests(id);
   for (const r of [recPlain, recCard, recResolve, recRate]) { r.onInbound = null; r.sends = []; r.acks = 0; r.cards = []; r.updates = []; r.resolves = []; r.sendOneImpl = null; r.updateImpl = null; r.ackImpl = null; r.resolveImpl = null; r.testImpl = null; }
-  injects = []; ptyEsc = 0; streaming = false; ptyKind = 'claude'; ptyRunning = true; skipPerm = false; injectOk = true;
+  injects = []; interrupted = 0; streaming = false; available = true; sendOk = true; replyText = ''; liveText = ''; turnUsage = null;
 });
 
 describe('sender resolution (resolveAndPersistSender)', () => {
@@ -157,7 +155,8 @@ describe('ack card finalize + update paths', () => {
     await inbound(recCard, { msgId: 'c1', content: 'go' });
     await tick();
     assert.equal(recCard.cards.length, 1, 'ack card created on inject');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('the reply'));
+    replyText = 'the reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.equal(recCard.updates.length, 1, 'card updated in place');
     assert.match(recCard.updates[0].text, /the reply/);
@@ -171,7 +170,8 @@ describe('ack card finalize + update paths', () => {
     await inbound(recCard, { msgId: 'm1', content: 'go' });
     await tick();
     const longText = Array.from({ length: 3 }, (_, i) => `chunk${i} ` + 'z'.repeat(180)).join('\n\n');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript(longText));
+    replyText = longText;
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.equal(recCard.updates.length, 1);
     assert.ok(recCard.sends.length >= 1, 'overflow chunks sent via sendOne after the card update');
@@ -183,7 +183,8 @@ describe('ack card finalize + update paths', () => {
     await core.startBridge('dpCard', deps(() => cfg));
     await inbound(recCard, { msgId: 'u1', content: 'go' });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('fallback reply'));
+    replyText = 'fallback reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.ok(recCard.sends.some((s) => /fallback reply/.test(s.content)), 'reply re-sent via sendOne when card update fails');
   });
@@ -193,7 +194,8 @@ describe('ack card finalize + update paths', () => {
     await core.startBridge('dpCard', deps(() => cfg));
     await inbound(recCard, { msgId: 't1', content: 'go' });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('still delivered'));
+    replyText = 'still delivered';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.match(auditFor('dpCard'), /card-update-error/);
     assert.ok(recCard.sends.some((s) => /still delivered/.test(s.content)));
@@ -207,21 +209,119 @@ describe('ack card finalize + update paths', () => {
     assert.equal(recCard.cards.length, 0, 'no card when ackCard:false');
     assert.equal(injects.length, 1, 'prompt still injected');
     // The reply still routes via sendReply on turn_end (no ack card to update).
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('reply text'));
+    replyText = 'reply text';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.ok(recCard.sends.some((s) => /reply text/.test(s.content)), 'turn_end reply sent via sendOne (no card)');
     cfg = { ...cfg, ackCard: undefined };
   });
+});
 
-  it('ackCard:false + skip-perm warns via sendReply (skip-perm-warning audit)', async () => {
-    cfg = { ...cfg, ackCard: false };
-    skipPerm = true;
-    delete process.env.CCV_IM_PLATFORM;
-    await core.startBridge('dpCard', deps(() => cfg));
-    await inbound(recCard, { msgId: 's1', content: 'go' });
+describe('usage/cost footer (cfg.usageFooter)', () => {
+  // LANG/LANGUAGE/LC_ALL are pinned to en at the top of this file → footer template is English.
+  it('usageFooter:true + usage → plain reply ends with the footer', async () => {
+    cfg = { ...cfg, usageFooter: true, ackCard: false };
+    turnUsage = { inputTokens: 12300, outputTokens: 1200, costUSD: 0.043 };
+    await core.startBridge('dpPlain', deps(() => cfg));
+    await inbound(recPlain, { msgId: 'u1', content: 'go' });
     await tick();
-    assert.match(auditFor('dpCard'), /skip-perm-warning/);
-    cfg = { ...cfg, ackCard: undefined };
+    replyText = 'the reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
+    await tick();
+    const sent = recPlain.sends.map((s) => s.content).join('\n');
+    assert.match(sent, /the reply/);
+    assert.match(sent, /· 12\.3k in \/ 1\.2k out · \$0\.043/, 'footer with cost appended');
+    cfg = { ...cfg, usageFooter: undefined, ackCard: undefined };
+  });
+
+  it('usageFooter:false / undefined → no footer even with usage', async () => {
+    cfg = { ...cfg, ackCard: false };
+    turnUsage = { inputTokens: 5000, outputTokens: 500, costUSD: 0.01 };
+    await core.startBridge('dpPlain', deps(() => cfg));
+    await inbound(recPlain, { msgId: 'u2', content: 'go' });
+    await tick();
+    replyText = 'the reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
+    await tick();
+    const sent = recPlain.sends.map((s) => s.content).join('\n');
+    assert.match(sent, /the reply/);
+    assert.ok(!/in \/ .* out/.test(sent), 'no footer when usageFooter not enabled');
+  });
+
+  it('usageFooter:true but getTurnUsage null → no footer', async () => {
+    cfg = { ...cfg, usageFooter: true, ackCard: false };
+    turnUsage = null;
+    await core.startBridge('dpPlain', deps(() => cfg));
+    await inbound(recPlain, { msgId: 'u3', content: 'go' });
+    await tick();
+    replyText = 'the reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
+    await tick();
+    const sent = recPlain.sends.map((s) => s.content).join('\n');
+    assert.ok(!/in \/ .* out/.test(sent), 'no footer when usage is null');
+    cfg = { ...cfg, usageFooter: undefined, ackCard: undefined };
+  });
+
+  it('costUSD=0 → tokens only, no $ segment (model has no pricing)', async () => {
+    cfg = { ...cfg, usageFooter: true, ackCard: false };
+    turnUsage = { inputTokens: 800, outputTokens: 120, costUSD: 0 };
+    await core.startBridge('dpPlain', deps(() => cfg));
+    await inbound(recPlain, { msgId: 'u4', content: 'go' });
+    await tick();
+    replyText = 'the reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
+    await tick();
+    const sent = recPlain.sends.map((s) => s.content).join('\n');
+    assert.match(sent, /· 800 in \/ 120 out/, 'tokens shown');
+    assert.ok(!/\$/.test(sent), 'no $ segment when cost is 0');
+    cfg = { ...cfg, usageFooter: undefined, ackCard: undefined };
+  });
+
+  it('footer reaches the ack-card finalize text (card path, not just plain sendReply)', async () => {
+    cfg = { ...cfg, usageFooter: true };
+    turnUsage = { inputTokens: 2000, outputTokens: 300, costUSD: 0.005 };
+    await core.startBridge('dpCard', deps(() => cfg));
+    await inbound(recCard, { msgId: 'u5', content: 'go' });
+    await tick();
+    replyText = 'card reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
+    await tick();
+    assert.equal(recCard.updates.length, 1);
+    assert.match(recCard.updates[0].text, /card reply/);
+    assert.match(recCard.updates[0].text, /· 2k in \/ 300 out · \$0\.005/, 'footer in the card finalize text');
+    cfg = { ...cfg, usageFooter: undefined };
+  });
+
+  it('footer separated from the body by \\n\\n (not glued)', async () => {
+    cfg = { ...cfg, usageFooter: true, ackCard: false };
+    turnUsage = { inputTokens: 100, outputTokens: 50, costUSD: 0.001 };
+    await core.startBridge('dpPlain', deps(() => cfg));
+    await inbound(recPlain, { msgId: 'sep1', content: 'go' });
+    await tick();
+    replyText = 'plain body';
+    await core.notifyTurnEnd('s', Date.now(), null);
+    await tick();
+    const sent = recPlain.sends.map((s) => s.content).join('');
+    assert.match(sent, /plain body\n\n· 100 in \/ 50 out/, 'footer separated by a blank line');
+    cfg = { ...cfg, usageFooter: undefined, ackCard: undefined };
+  });
+
+  it('footer survives the >MAX_CHUNKS_PER_TURN chunk cap (plain path)', async () => {
+    cfg = { ...cfg, usageFooter: true, ackCard: false, maxChunkChars: 200 };
+    turnUsage = { inputTokens: 8000, outputTokens: 900, costUSD: 0.02 };
+    await core.startBridge('dpPlain', deps(() => cfg));
+    await inbound(recPlain, { msgId: 'cap1', content: 'go' });
+    await tick();
+    // >5 chunks at maxChunkChars=200
+    replyText = Array.from({ length: 8 }, (_, i) => `seg${i} ` + 'z'.repeat(180)).join('\n\n');
+    await core.notifyTurnEnd('s', Date.now(), null);
+    await tick();
+    const all = recPlain.sends.map((s) => s.content);
+    const joined = all.join('\n');
+    assert.ok(all.length <= 5, 'chunk cap applied');
+    assert.match(joined, /· 8k in \/ 900 out · \$0\.02/, 'footer re-appended after the chunk cap');
+    assert.match(joined, /truncated|截断/i, 'truncation marker present');
+    cfg = { ...cfg, usageFooter: undefined, ackCard: undefined, maxChunkChars: 3800 };
   });
 });
 
@@ -236,7 +336,8 @@ describe('rate-limit gate wait branch', () => {
     // (NOT a multi-chunk reply): the reply's rateLimitGate must await a full window before it can send.
     assert.equal(recRate.sends.length, 1, 'only the ackProcessing send landed before turn_end');
     const t0 = Date.now();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('a' + '\n\n' + 'b'.repeat(10)));
+    replyText = 'a' + '\n\n' + 'b'.repeat(10);
+    await core.notifyTurnEnd('s', Date.now(), null);
     const elapsed = Date.now() - t0;
     // Regression guard: if rateLimitGate's `await setTimeout(wait)` (im-bridge-core.js wait branch) is
     // deleted (i.e. the gate stops blocking), elapsed collapses to ~0 and this fails. windowMs is 40ms;
@@ -326,23 +427,7 @@ describe('lifecycle: stop / reload / startAll / stopAll', () => {
   });
 });
 
-describe('__resetAllForTests + isRealUserPrompt edge', () => {
-  it('extractLastAssistantText treats a tool_result-only user line as a continuation (does not break the turn)', () => {
-    const p = join(tmpDir, 'cont-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'real question' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'part one' }] } }),
-      JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } }), // continuation, not a boundary
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'part two' }] } }),
-      // a user line whose content is neither string nor array → isRealUserPrompt returns false
-      // (the final `return false` fall-through), so it is NOT treated as a turn boundary.
-      JSON.stringify({ type: 'user', message: { content: null } }),
-    ].join('\n'));
-    const out = core.extractLastAssistantText(p);
-    assert.match(out, /part one/);
-    assert.match(out, /part two/);
-  });
-
+describe('__resetAllForTests', () => {
   it('card-update path truncates when the reply exceeds MAX_CHUNKS_PER_TURN (5) chunks', async () => {
     cfg = { ...cfg, maxChunkChars: 120 };
     await core.startBridge('dpCard', deps(() => cfg));
@@ -350,7 +435,8 @@ describe('__resetAllForTests + isRealUserPrompt edge', () => {
     await tick();
     // 8 paragraphs each just over the 120-char cap → 8 chunks → capped to 5 with a truncation marker
     const huge = Array.from({ length: 8 }, (_, i) => `para${i} ` + 'w'.repeat(115)).join('\n\n');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript(huge));
+    replyText = huge;
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.equal(recCard.updates.length, 1, 'first chunk delivered via the card update');
     // chunk 1 (the card) + 4 overflow sends = 5 total chunks, last one truncated

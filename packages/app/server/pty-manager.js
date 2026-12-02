@@ -9,7 +9,6 @@ import { prepareEmbeddedShellSpawn, stripClaudeNoFlickerUnlessOptedIn, applyClau
 import { killPtyTree } from './lib/term-signals.js';
 import { findSafeSliceStart, splitTrailingIncomplete } from './lib/ansi-safe-slice.js';
 import { imDir } from './lib/im/im-lock.js';
-import { buildImDenySettings } from './lib/im/im-permissions.js';
 import { resolveSpawnModel } from './lib/spawn-model-resolver.js';
 import { mergeSettingsIntoArgs } from './lib/settings-merge.js';
 import { projectKeyForCwd } from './lib/system-prompt-snapshots.js';
@@ -517,14 +516,6 @@ async function _spawnClaudeImpl(key, proxyPort, cwd, extraArgs = [], claudePath 
       ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL
     }
   };
-  // Inject permissions.deny as a second line of defense for IM workers (skip-permissions;
-  // see plan §security 3). Only appends deny rules (deny has the highest precedence and
-  // only tightens, never loosens), so it does not break the user's existing permissions.
-  // Note: under bypass mode whether deny is still honored depends on Claude Code's
-  // behavior; the truly reliable enforcement layer is perm-bridge.js's PreToolUse deny
-  // (CCV_IM_DENY). This is a best-effort defense-in-depth layer.
-  // Shared with the SDK IM worker (runImSdkMode) via buildImDenySettings().
-  Object.assign(settingsObj, buildImDenySettings());
   // Inject --thinking-display summarized; skip injection when either of these holds:
   // - the path is in the rejection set (it crashed because of this last time)
   // - env CCV_SKIP_THINKING_DISPLAY=1 (user global opt-out, consistent with cli.js)
@@ -534,8 +525,8 @@ async function _spawnClaudeImpl(key, proxyPort, cwd, extraArgs = [], claudePath 
   // Fold any user-supplied --settings into the injected settings so the final argv
   // carries a SINGLE --settings flag. claude is last-wins for duplicate --settings
   // (empirically verified), so a user flag sitting after ours would silently clobber
-  // the injected ANTHROPIC_BASE_URL proxy override and the CCV_IM_DENY deny hardening.
-  // Merged: injected keys win, deny is unioned, other user config rides along.
+  // the injected ANTHROPIC_BASE_URL proxy override.
+  // Merged: injected keys win, other user config rides along.
   // Runs on the RAW user args BEFORE our own --thinking-display / --system-prompt-file
   // tokens are appended: otherwise a trailing valueless user --settings would consume
   // an injected token as its value, silently dropping the injection. Relative settings

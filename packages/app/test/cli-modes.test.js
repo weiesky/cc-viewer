@@ -1,5 +1,6 @@
 // G2: cli.js 模式编排补测 —— 攻 cli.test.js / cli-extra.test.js / cli-inject.test.js
-// 之外的大块未覆盖代码：runCliMode / runSdkMode / runImMode 的 claude-not-found 早退、
+// 之外的大块未覆盖代码：runCliMode / runSdkMode 的 claude-not-found 早退、
+// runImSdkMode（Pi）的无凭据早退与 IM 锁、
 // runProxyCommand 的 claude 二进制分支（resolveNativePath + withDefaultThinkingDisplay
 // + --settings 注入）、退出码透传、npm-mode -logger（buildShellHook(false) 模板 +
 // injectCliJs）、以及 uninstall 的 cli/hook 失败分支。
@@ -614,16 +615,18 @@ describeCli('cli-modes: -SDK 模式 SDK 不可用 → fallback 到 PTY', { concu
   });
 });
 
-// ════════════════════ runImMode：合法平台进入编排主体，claude 缺失早退 ════════════════════
+// ════════════════════ runImSdkMode（Pi）：合法平台进入编排主体，无凭据早退 ════════════════════
 // `--im dingtalk`（合法平台）→ getDescriptor 命中 → acquireImLock + mkdir IM_dingtalk/ +
-// ensureImAppendSystem + 设 IM env → runCliMode → claude 缺失 → exit 1。
-// 覆盖 442-471（runImMode 锁/目录/CC_APPEND_SYSTEM.md/env 主体）。所有副作用落在隔离的 CCV_LOG_DIR。
+// migrateImClaudeMd/ensureImAppendSystem + 设 IM env → generateModelsConfig 无凭据 → exit 1。
+// Pi 路径不解析 claude 二进制；无凭据失败点在「建目录+取锁+写人格」之后、server 启动之前。
+// 凭据剔除：deleteEnv 是 runCli 的顶层 opt（合并后再剔除），隔离 CCV_LOG_DIR 无 profile.json。
+// 所有副作用落在隔离的 CCV_LOG_DIR。
 
-describeCli('cli-modes: --im-pty <合法平台> 进入 runImMode 主体后 claude 缺失退出', { concurrency: false }, () => {
-  it('--im dingtalk：建 IM_dingtalk/ + 写 CC_APPEND_SYSTEM.md + 取锁，随后 claude 缺失 exit 1', () => {
+describeCli('cli-modes: --im <合法平台> 进入 runImSdkMode 主体后无凭据退出', { concurrency: false }, () => {
+  it('--im dingtalk：建 IM_dingtalk/ + 写 CC_APPEND_SYSTEM.md + 取锁，随后无凭据 exit 1', () => {
     const home = mkTmp('ccv-g2-im-');
     const logDir = mkTmp('ccv-g2-imlog-');
-    const r = runCli(['--im-pty', 'dingtalk'], {
+    const r = runCli(['--im', 'dingtalk'], {
       env: {
         PATH: '/usr/bin:/bin',
         HOME: home,
@@ -631,26 +634,27 @@ describeCli('cli-modes: --im-pty <合法平台> 进入 runImMode 主体后 claud
         NPM_CONFIG_PREFIX: join(home, 'noprefix'),
         CLAUDE_CONFIG_DIR: join(home, '.claude'),
         CCV_LOG_DIR: logDir,
+        LANG: 'C',
       },
+      deleteEnv: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'],
     });
     assert.equal(r.exitCode, 1);
     assert.ok(existsSync(join(logDir, 'IM_dingtalk')),
-      'runImMode 应在 LOG_DIR 下创建 IM_dingtalk/ 工作目录');
+      'runImSdkMode 应在 LOG_DIR 下创建 IM_dingtalk/ 工作目录');
     assert.ok(existsSync(join(logDir, 'IM_dingtalk', 'CC_APPEND_SYSTEM.md')),
       'ensureImAppendSystem 应写入默认 CC_APPEND_SYSTEM.md');
-    assert.ok((r.stderr + r.stdout).includes('not found') ||
-              (r.stderr + r.stdout).includes('could not find native'),
-      '随后 runCliMode 应报 claude not found');
+    assert.ok((r.stderr + r.stdout).includes('Pi models config failed'),
+      '随后 generateModelsConfig 应报无凭据（Pi models config failed）');
   });
 
   it('--im dingtalk：启动时把遗留 CLAUDE.md 一次性迁为 CC_APPEND_SYSTEM.md（cli 级集成）', () => {
     const home = mkTmp('ccv-g2-immig-');
     const logDir = mkTmp('ccv-g2-immiglog-');
-    // 预置遗留人格文件：runImMode → migrateImClaudeMd 应在 ensure 之前把它迁走。
+    // 预置遗留人格文件：runImSdkMode → migrateImClaudeMd 应在 ensure 之前把它迁走。
     mkdirSync(join(logDir, 'IM_dingtalk'), { recursive: true });
     const persona = '# 迁移哨兵\n保持原样。';
     writeFileSync(join(logDir, 'IM_dingtalk', 'CLAUDE.md'), persona);
-    const r = runCli(['--im-pty', 'dingtalk'], {
+    const r = runCli(['--im', 'dingtalk'], {
       env: {
         PATH: '/usr/bin:/bin',
         HOME: home,
@@ -658,9 +662,11 @@ describeCli('cli-modes: --im-pty <合法平台> 进入 runImMode 主体后 claud
         NPM_CONFIG_PREFIX: join(home, 'noprefix'),
         CLAUDE_CONFIG_DIR: join(home, '.claude'),
         CCV_LOG_DIR: logDir,
+        LANG: 'C',
       },
+      deleteEnv: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'],
     });
-    assert.equal(r.exitCode, 1); // claude 缺失早退；迁移在此之前已发生
+    assert.equal(r.exitCode, 1); // 无凭据早退；迁移在此之前已发生
     const target = join(logDir, 'IM_dingtalk', 'CC_APPEND_SYSTEM.md');
     assert.ok(existsSync(target), 'migrateImClaudeMd 应把遗留 CLAUDE.md 迁为 CC_APPEND_SYSTEM.md');
     assert.equal(readFileSync(target, 'utf-8'), persona, '迁移应保留原人格内容（rename 移动，不覆盖为默认）');
@@ -668,11 +674,12 @@ describeCli('cli-modes: --im-pty <合法平台> 进入 runImMode 主体后 claud
   });
 });
 
-// ════════════════════ runImMode：锁已被活进程持有 → exit 3 ════════════════════
+// ════════════════════ runImSdkMode（Pi）：锁已被活进程持有 → exit 3 ════════════════════
 // 预写 im.lock（pid = 当前测试进程，存活且 ≠ cli 子进程）→ acquireImLock 返回 {ok:false}
-// → cli.js 报 "already running" 并 exit 3。覆盖 452-454（lock-held 分支）。
+// → cli.js 报 "already running" 并 exit 3。锁检测在凭据检测之前，无需剔除凭据。
+// LANG=C 固定英文 locale，断言 locale 无关。
 
-describeCli('cli-modes: --im-pty 锁已被活进程持有 → exit 3', { concurrency: false }, () => {
+describeCli('cli-modes: --im 锁已被活进程持有 → exit 3', { concurrency: false }, () => {
   it('预置一个持有者 pid 存活的 im.lock → 拒绝启动，exit 3', () => {
     const home = mkTmp('ccv-g2-imlock-');
     const logDir = mkTmp('ccv-g2-imlocklog-');
@@ -682,7 +689,7 @@ describeCli('cli-modes: --im-pty 锁已被活进程持有 → exit 3', { concurr
     writeFileSync(join(imDir, 'im.lock'),
       JSON.stringify({ pid: process.pid, port: 7051, startedAt: new Date().toISOString() }));
 
-    const r = runCli(['--im-pty', 'feishu'], {
+    const r = runCli(['--im', 'feishu'], {
       env: {
         PATH: '/usr/bin:/bin',
         HOME: home,
@@ -690,6 +697,7 @@ describeCli('cli-modes: --im-pty 锁已被活进程持有 → exit 3', { concurr
         NPM_CONFIG_PREFIX: join(home, 'noprefix'),
         CLAUDE_CONFIG_DIR: join(home, '.claude'),
         CCV_LOG_DIR: logDir,
+        LANG: 'C',
       },
     });
     assert.equal(r.exitCode, 3, '锁被活进程持有时应 exit 3');

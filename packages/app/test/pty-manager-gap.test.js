@@ -1,6 +1,6 @@
 // 覆盖目标：server/pty-manager.js 中既有测试 (test/pty-manager.test.js) 未触及的分支：
 //   - findSafeSliceStart：outputBuffer 超过 MAX_BUFFER 后的安全截断扫描（ESC/CSI 序列保护）
-//   - spawnClaude：npm 版本 (node 运行 .js)、serverPort/internalToken 注入、CCV_IM_DENY 注入、
+//   - spawnClaude：npm 版本 (node 运行 .js)、serverPort/internalToken 注入、
 //                  -c 失败自动去 -c 重试、--dangerously-skip-permissions 标记
 //   - getPtyKind / getPtySkipPermissions：claude vs shell 区分
 //   - writeToPtySequential：无 pty / 空 chunks 的早退分支
@@ -162,36 +162,13 @@ describe('pty-manager-gap: spawnClaude npm version + serverPort/token + IM_DENY'
     }
   });
 
-  it('CCV_IM_DENY=1 时 settings JSON 注入 permissions.deny 规则', async () => {
-    const prev = process.env.CCV_IM_DENY;
-    process.env.CCV_IM_DENY = '1';
-    try {
-      await spawnClaude(9000, process.cwd(), [], '/bin/echo');
-      const args = spawned[0].args;
-      const settingsIdx = args.indexOf('--settings');
-      const settings = JSON.parse(args[settingsIdx + 1]);
-      assert.ok(Array.isArray(settings.permissions.deny));
-      assert.ok(settings.permissions.deny.includes('Bash(sudo:*)'));
-      assert.ok(settings.permissions.deny.includes('Bash(git push:*)'));
-      assert.ok(settings.permissions.deny.some(r => r.includes('.ssh/**')));
-    } finally {
-      if (prev === undefined) delete process.env.CCV_IM_DENY;
-      else process.env.CCV_IM_DENY = prev;
-    }
-  });
-
-  it('无 CCV_IM_DENY 时 settings 不含 permissions 字段', async () => {
-    const prev = process.env.CCV_IM_DENY;
-    delete process.env.CCV_IM_DENY;
-    try {
-      await spawnClaude(9000, process.cwd(), [], '/bin/echo');
-      const args = spawned[0].args;
-      const settings = JSON.parse(args[args.indexOf('--settings') + 1]);
-      assert.equal(settings.permissions, undefined);
-      assert.equal(settings.env.ANTHROPIC_BASE_URL, 'http://127.0.0.1:9000');
-    } finally {
-      if (prev !== undefined) process.env.CCV_IM_DENY = prev;
-    }
+  it('settings JSON 不含 permissions 字段（deny 注入已随 PTY IM 移除）', async () => {
+    await spawnClaude(9000, process.cwd(), [], '/bin/echo');
+    const args = spawned[0].args;
+    const settingsIdx = args.indexOf('--settings');
+    const settings = JSON.parse(args[settingsIdx + 1]);
+    assert.equal(settings.permissions, undefined);
+    assert.equal(settings.env.ANTHROPIC_BASE_URL, 'http://127.0.0.1:9000');
   });
 
   it('throws "claude not found" 当未提供 claudePath 且 resolveNativePath 返回空', async () => {
@@ -236,21 +213,13 @@ describe('pty-manager-gap: 用户 --settings 合并进注入 settings（单 flag
     assert.ok(args.includes('--print'), '无关用户 flag 原样保留');
   });
 
-  it('CCV_IM_DENY=1 时用户 deny 与注入 deny 取并集，allow 原样保留', async () => {
-    const prev = process.env.CCV_IM_DENY;
-    process.env.CCV_IM_DENY = '1';
-    try {
-      const userSettings = '{"permissions":{"allow":["Bash(ls:*)"],"deny":["Read(/secret/**)"]}}';
-      await spawnClaude(9000, process.cwd(), ['--settings', userSettings], '/bin/echo');
-      const args = spawned[0].args;
-      const settings = JSON.parse(args[args.indexOf('--settings') + 1]);
-      assert.ok(settings.permissions.deny.includes('Read(/secret/**)'), '用户 deny 保留');
-      assert.ok(settings.permissions.deny.includes('Bash(sudo:*)'), '注入 deny 保留');
-      assert.deepEqual(settings.permissions.allow, ['Bash(ls:*)']);
-    } finally {
-      if (prev === undefined) delete process.env.CCV_IM_DENY;
-      else process.env.CCV_IM_DENY = prev;
-    }
+  it('用户 --settings 的 permissions 原样保留（无注入 deny 与其并集）', async () => {
+    const userSettings = '{"permissions":{"allow":["Bash(ls:*)"],"deny":["Read(/secret/**)"]}}';
+    await spawnClaude(9000, process.cwd(), ['--settings', userSettings], '/bin/echo');
+    const args = spawned[0].args;
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1]);
+    assert.deepEqual(settings.permissions.deny, ['Read(/secret/**)'], '用户 deny 原样保留');
+    assert.deepEqual(settings.permissions.allow, ['Bash(ls:*)']);
   });
 
   it('用户 --settings 值非法时照常 spawn，仅用注入 settings，且警告写入终端缓冲', async () => {

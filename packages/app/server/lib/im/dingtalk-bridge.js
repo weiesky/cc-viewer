@@ -25,8 +25,7 @@ export const getBridgeStatus = () => core.getBridgeStatus(ID);
 export const testConnection = (cfg) => core.testConnection(ID, cfg);
 
 // notifyTurnEnd is global (the core routes by which platform owns the in-flight turn).
-export const notifyTurnEnd = (sessionId, ts, transcriptPath) => core.notifyTurnEnd(sessionId, ts, transcriptPath);
+export const notifyTurnEnd = (sessionId, ts) => core.notifyTurnEnd(sessionId, ts);
 
 // ─── pure helpers (re-exported unchanged) ───
-export const extractLastAssistantText = core.extractLastAssistantText;
 export const chunkText = core.chunkText;

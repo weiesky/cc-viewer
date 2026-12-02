@@ -96,34 +96,37 @@ describe('server/routes/im.js gap branches', { concurrency: false }, () => {
     assert.deepEqual(calls, [['start', 'feishu']]);
   });
 
-  // ── process POST action:'start' persists enabled:true（合并写：凭证/白名单原样保留）──
-  // 背景：worker 在 enabled:false 下 spawn 会在 im-bridge-core 里 no-op，且重启对账不会再拉起，
-  // 所以「启动」必须同时把 enabled 落盘（对话记录弹窗的「启动」按钮走的就是这条路）。
-  it("process POST {action:'start'} persists enabled:true, preserving stored creds", async () => {
-    imConfig.saveConfig('feishu', { enabled: false, appId: 'cli_x', appSecret: 'sec_x', allowUserIds: ['ou_a'] });
+  // ── process POST action:'start' 启动 worker（不写盘 enabled —— 启动状态是运行态，跟随主进程）──
+  // 背景：enabled 已剥离偏好；「启动」只 spawn worker（标记运行态），不再向 preferences 写 enabled。
+  it("process POST {action:'start'} spawns the worker without persisting enabled (creds preserved)", async () => {
+    imConfig.saveConfig('feishu', { appId: 'cli_x', appSecret: 'sec_x', allowUserIds: ['ou_a'] });
     const route = imRoutes.find((r) => r.predicate('/api/im/feishu/process', 'POST'));
-    const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, startProcess: async () => {}, getProcessStatus: async () => ({ running: true, connected: false }) } };
+    const spawned = [];
+    const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, startProcess: async (id) => spawned.push(id), getProcessStatus: async () => ({ running: true, connected: false }) } };
     const r = await call(route, { pathname: '/api/im/feishu/process', body: { action: 'start' }, deps });
     assert.equal(r.status, 200);
+    assert.deepEqual(spawned, ['feishu'], "action:'start' spawns the worker");
     const cfg = imConfig.loadConfig('feishu');
-    assert.equal(cfg.enabled, true, "action:'start' must flip enabled on");
+    assert.equal('enabled' in cfg, false, 'enabled is NOT persisted (runtime start state)');
     assert.equal(cfg.appId, 'cli_x', 'merge-write keeps cred fields');
     assert.equal(cfg.appSecret, 'sec_x', 'merge-write keeps the secret');
     assert.deepEqual(cfg.allowUserIds, ['ou_a'], 'merge-write keeps the allowlist');
   });
 
-  it("process POST {action:'stop'} does NOT touch the stored enabled flag", async () => {
-    imConfig.saveConfig('feishu', { enabled: true, appId: 'cli_x', appSecret: 'sec_x', allowUserIds: ['ou_a'] });
+  it("process POST {action:'stop'} stops the worker without persisting any enabled flag", async () => {
+    imConfig.saveConfig('feishu', { appId: 'cli_x', appSecret: 'sec_x', allowUserIds: ['ou_a'] });
     const route = imRoutes.find((r) => r.predicate('/api/im/feishu/process', 'POST'));
-    const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, stopProcess: async () => {}, getProcessStatus: async () => ({ running: false, connected: false }) } };
+    const stopped = [];
+    const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, stopProcess: async (id) => stopped.push(id), getProcessStatus: async () => ({ running: false, connected: false }) } };
     const r = await call(route, { pathname: '/api/im/feishu/process', body: { action: 'stop' }, deps });
     assert.equal(r.status, 200);
-    assert.equal(imConfig.loadConfig('feishu').enabled, true, 'stop is process-only; disabling stays on the config route');
+    assert.deepEqual(stopped, ['feishu'], 'stop is process-only');
+    assert.equal('enabled' in imConfig.loadConfig('feishu'), false, 'no enabled flag is ever persisted');
   });
 
-  // ── start 幂等臂：已启用 → 跳过 saveConfig，不重写 preferences.json ──
-  it("process POST {action:'start'} on an already-enabled platform does not rewrite prefs (idempotent)", async () => {
-    imConfig.saveConfig('feishu', { enabled: true, appId: 'cli_x', appSecret: 'sec_x', allowUserIds: ['ou_a'] });
+  // ── start 幂等臂：start 不再写 preferences.json（enabled 剥离后无 enabled 落盘 + creds 不变）──
+  it("process POST {action:'start'} does not rewrite prefs (start is process-only now)", async () => {
+    imConfig.saveConfig('feishu', { appId: 'cli_x', appSecret: 'sec_x', allowUserIds: ['ou_a'] });
     const prefsPath = join(tmpDir, 'preferences.json');
     // 把 mtime 拨回过去：handler 内任何写盘都会把它推到「现在」，判定确定性不受同毫秒写入影响。
     const past = new Date(Date.now() - 60_000);
@@ -135,11 +138,11 @@ describe('server/routes/im.js gap branches', { concurrency: false }, () => {
     const r = await call(route, { pathname: '/api/im/feishu/process', body: { action: 'start' }, deps });
     assert.equal(r.status, 200);
     assert.deepEqual(calls, ['feishu'], 'worker is still spawned');
-    assert.equal(statSync(prefsPath).mtimeMs, before, 'already-enabled start must not rewrite preferences.json');
+    assert.equal(statSync(prefsPath).mtimeMs, before, 'start must not rewrite preferences.json (no enabled to persist)');
   });
 
-  // ── start 凭证 gate：无凭证 → 400 missing，不落盘 enabled、不 spawn ──
-  it("process POST {action:'start'} without stored creds → 400 missing, nothing persisted or spawned", async () => {
+  // ── start 凭证 gate：无凭证 → 400 missing，不 spawn ──
+  it("process POST {action:'start'} without stored creds → 400 missing, nothing spawned", async () => {
     // discord 在本文件从未配置过：loadConfig 返回空 botToken，命中 missingCreds。
     const route = imRoutes.find((r) => r.predicate('/api/im/discord/process', 'POST'));
     const calls = [];
@@ -148,13 +151,12 @@ describe('server/routes/im.js gap branches', { concurrency: false }, () => {
     assert.equal(r.status, 400);
     assert.equal(r.json().ok, false);
     assert.match(r.json().detail, /missing botToken/);
-    assert.equal(imConfig.loadConfig('discord').enabled, false, 'enabled must NOT be persisted on a rejected start');
     assert.deepEqual(calls, [], 'no worker spawn on a rejected start');
   });
 
-  // ── start 翻 enabled 且空白名单 → 与 config 路由同一条服务端审计告警 ──
-  it("process POST {action:'start'} flipping enabled with an EMPTY allowlist logs the audit warning", async () => {
-    imConfig.saveConfig('feishu', { enabled: false, appId: 'cli_x', appSecret: 'sec_x', allowUserIds: [] });
+  // ── start 且空白名单 → 与 config 路由同一条服务端审计告警 ──
+  it("process POST {action:'start'} with an EMPTY allowlist logs the audit warning", async () => {
+    imConfig.saveConfig('feishu', { appId: 'cli_x', appSecret: 'sec_x', allowUserIds: [] });
     const route = imRoutes.find((r) => r.predicate('/api/im/feishu/process', 'POST'));
     const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, startProcess: async () => {}, getProcessStatus: async () => ({}) } };
     const origWarn = console.warn; let logged = '';
@@ -165,7 +167,6 @@ describe('server/routes/im.js gap branches', { concurrency: false }, () => {
     } finally { console.warn = origWarn; }
     assert.equal(r.status, 200);
     assert.match(logged, /EMPTY allowlist/, 'enabling via /process must hit the same audit warning as the config route');
-    assert.equal(imConfig.loadConfig('feishu').enabled, true);
   });
 
   it('process POST with an unknown action → 400', async () => {
@@ -241,6 +242,22 @@ describe('server/routes/im.js gap branches', { concurrency: false }, () => {
     r = await call(route, { pathname: '/api/im/feishu/config', body: { enabled: true, appId: 'a', appSecret: 'b', allowUserIds: ['ou_ok'], ackCard: false, applyProcess: false }, deps });
     assert.equal(r.status, 200);
     assert.equal(imConfig.loadConfig('feishu').proxyProfileId, 'foxcode', 'full save without the field preserves the stored pin');
+    assert.equal(imConfig.loadConfig('feishu').ackCard, false, 'the rest of the full save still applies');
+  });
+
+  // ── regression: a full save that OMITS usageFooter (stale bundle / older client) must NOT clear it ──
+  it('config POST with a full body lacking usageFooter preserves the stored flag (version skew)', async () => {
+    const route = imRoutes.find((r) => r.predicate('/api/im/feishu/config', 'POST'));
+    const deps = { MAX_POST_BODY: 1e6, im: { isWorker: false, restartProcess: async () => {}, stopProcess: async () => {} } };
+    // Enable the footer via a current-shape full save.
+    let r = await call(route, { pathname: '/api/im/feishu/config', body: { enabled: true, appId: 'a', appSecret: 'b', allowUserIds: ['ou_ok'], usageFooter: true, applyProcess: false }, deps });
+    assert.equal(r.status, 200);
+    assert.equal(imConfig.loadConfig('feishu').usageFooter, true, 'usageFooter persisted');
+    // A pre-feature client sends a full body WITHOUT usageFooter (touches another field → full-replace).
+    // The flag must survive — normalize would otherwise default it to false.
+    r = await call(route, { pathname: '/api/im/feishu/config', body: { enabled: true, appId: 'a', appSecret: 'b', allowUserIds: ['ou_ok'], ackCard: false, applyProcess: false }, deps });
+    assert.equal(r.status, 200);
+    assert.equal(imConfig.loadConfig('feishu').usageFooter, true, 'full save without the field preserves the stored flag');
     assert.equal(imConfig.loadConfig('feishu').ackCard, false, 'the rest of the full save still applies');
   });
 

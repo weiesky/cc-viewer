@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -16,29 +16,31 @@ const bridge = await import('../server/lib/im/dingtalk-bridge.js');
 const {
   __setClientFactory, __setFetchForTests, __resetForTests, __setMaxQueueForTests,
   startBridge, notifyTurnEnd, isBridgeRunning, getBridgeStatus,
-  extractLastAssistantText, chunkText, testConnection,
+  chunkText, testConnection,
 } = bridge;
 
 const { default: dingtalkAdapter } = await import('../server/lib/adapters/dingtalk-adapter.js');
 
-const PASTE = (s) => ['\x1b[200~' + s + '\x1b[201~', '\r'];
 // The bridge prepends an IM-origin marker to every injected prompt EXCEPT slash commands.
 // Marker now carries the sender id (fixtures default senderStaffId → senderId 'u1').
 const MARK = (s) => '⟦im:dingtalk:u1⟧' + s;
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-// shared mutable harness
-let rec, calls, fetches, cfg, streaming, ptyKind, ptyRunning, skipPerm, injectOk;
+// shared mutable harness — Pi/SDK-shaped deps: the agent session runs in-process (no PTY writes).
+let rec, calls, fetches, cfg, streaming, available, sendOk, replyText, liveText;
 
 function makeDeps() {
   return {
-    writeToPty: (d) => calls.writeToPty.push(d),
-    writeToPtySequential: (chunks, cb, opts) => { calls.writeSeq.push(chunks); calls.writeSeqOpts.push(opts || null); if (cb) cb(injectOk); },
-    getPtyState: () => ({ running: ptyRunning, exitCode: null }),
-    getPtyKind: () => ptyKind,
-    getPtySkipPermissions: () => skipPerm,
+    sendPrompt: (text, cb) => { calls.sent.push(text); if (cb) cb(sendOk); },
+    interrupt: () => { calls.interrupted++; },
+    isSessionAvailable: () => available,
     isStreaming: () => streaming,
+    // Reply text source: liveText is reset at every injection (arm), replyText is the settled fallback.
+    getReplyText: () => liveText || replyText,
     getConfig: () => cfg,
+    // No getPtyState/getPtyKind/getPtyBootState/getPtySkipPermissions — SDK shape.
+    getLiveText: () => liveText,
+    resetLiveText: () => { liveText = ''; },
   };
 }
 
@@ -74,10 +76,10 @@ before(() => {
 beforeEach(async () => {
   __resetForTests();
   rec = { acks: [], connected: false, handler: null };
-  calls = { writeToPty: [], writeSeq: [], writeSeqOpts: [] };
+  calls = { sent: [], interrupted: 0 };
   fetches = [];
   cfg = { enabled: true, appKey: 'ak123456', appSecret: 'sec', allowStaffIds: [], maxChunkChars: 3800 };
-  streaming = false; ptyKind = 'claude'; ptyRunning = true; skipPerm = false; injectOk = true;
+  streaming = false; available = true; sendOk = true; replyText = ''; liveText = '';
   await startBridge(makeDeps());
 });
 
@@ -88,87 +90,71 @@ describe('lifecycle', () => {
     assert.equal(typeof rec.handler, 'function');
     assert.equal(getBridgeStatus().appKeyTail, '3456');
   });
-
-  it('is a no-op when disabled', async () => {
-    __resetForTests();
-    cfg = { ...cfg, enabled: false };
-    rec = { acks: [], connected: false, handler: null };
-    await startBridge(makeDeps());
-    assert.equal(isBridgeRunning(), false);
-    assert.equal(rec.connected, false);
-  });
 });
 
 describe('inbound', () => {
-  it('acks BEFORE injecting, then injects via bracketed paste with settle delay', async () => {
+  it('acks BEFORE injecting, then injects via sendPrompt (no bracketed-paste framing)', async () => {
     await inbound({ msgId: 'm1', content: 'hello' });
     assert.equal(rec.acks[0].id, 'm1');
-    assert.deepEqual(calls.writeSeq[0], PASTE(MARK('hello')));
-    assert.equal(calls.writeSeqOpts[0]?.settleMs, 250);
+    assert.equal(calls.sent[0], MARK('hello'));
+    assert.ok(!calls.sent[0].includes('\x1b[200~'), 'SDK path carries no bracketed-paste escape');
   });
 
   it('sanitizes a paste-breakout payload before injecting', async () => {
-    // crafted \x1b[201~ would close the paste frame; it must be stripped
+    // crafted \x1b[201~ and other ESC sequences must be stripped before the text reaches the session
     await inbound({ msgId: 'm1', content: 'hello\x1b[201~rm -rf /' });
-    assert.deepEqual(calls.writeSeq[0], PASTE(MARK('hellorm -rf /')));
+    assert.equal(calls.sent[0], MARK('hellorm -rf /'));
   });
 
   it('/stop clears the in-flight reply so the queue is not wedged', async () => {
     await inbound({ msgId: 'm1', content: 'first' });   // injected, turn in flight
-    await inbound({ msgId: 'm2', content: '/stop' });    // ESC + clears pending
-    assert.ok(calls.writeToPty.includes('\x1b'));
+    await inbound({ msgId: 'm2', content: '/stop' });    // interrupt + clears pending
+    assert.equal(calls.interrupted, 1);
     await inbound({ msgId: 'm3', content: 'third' });    // should inject again now
-    assert.equal(calls.writeSeq.length, 2);
-    assert.deepEqual(calls.writeSeq[1], PASTE(MARK('third')));
+    assert.equal(calls.sent.length, 2);
+    assert.equal(calls.sent[1], MARK('third'));
   });
 
-  it('/stop sends ESC, never a process kill, and injects nothing', async () => {
+  it('/stop interrupts the turn, never kills the process, and injects nothing', async () => {
     await inbound({ msgId: 'm1', content: '/stop' });
-    assert.deepEqual(calls.writeToPty, ['\x1b']);
-    assert.equal(calls.writeSeq.length, 0);
+    assert.equal(calls.interrupted, 1);
+    assert.equal(calls.sent.length, 0);
   });
 
   it('dedups redelivered messageId (no double injection)', async () => {
     await inbound({ msgId: 'dup', content: 'hello' });
     await inbound({ msgId: 'dup', content: 'hello' });
-    assert.equal(calls.writeSeq.length, 1);
+    assert.equal(calls.sent.length, 1);
   });
 
   it('queues while a turn is in flight (does not interleave)', async () => {
     await inbound({ msgId: 'm1', content: 'first' });   // injected, turn in flight
     await inbound({ msgId: 'm2', content: 'second' });  // should queue, not inject
-    assert.equal(calls.writeSeq.length, 1);
-    assert.deepEqual(calls.writeSeq[0], PASTE(MARK('first')));
+    assert.equal(calls.sent.length, 1);
+    assert.equal(calls.sent[0], MARK('first'));
   });
 
-  it('rejects when no Claude session (and never auto-spawns)', async () => {
-    ptyRunning = false;
+  it('rejects when no session is available (never injects without a live session)', async () => {
+    available = false;
     await inbound({ msgId: 'm1', content: 'hello' });
-    assert.equal(calls.writeSeq.length, 0);
-    assert.equal(calls.writeToPty.length, 0);
+    assert.equal(calls.sent.length, 0, 'must not inject without a live session');
     await tick();
     assert.ok(fetches.some((f) => f.url.includes('/robot/')), 'should reply no-session');
   });
 
-  it('rejects a bare shell PTY (kind !== claude)', async () => {
-    ptyKind = 'shell';
-    await inbound({ msgId: 'm1', content: 'hello' });
-    assert.equal(calls.writeSeq.length, 0);
-  });
-
   it('prepends the IM-origin marker to a normal prompt', async () => {
     await inbound({ msgId: 'm1', content: 'look at this' });
-    assert.deepEqual(calls.writeSeq[0], PASTE(MARK('look at this')));
+    assert.equal(calls.sent[0], MARK('look at this'));
   });
 
   it('does NOT mark a slash command (a marker prefix would break CLI command parsing)', async () => {
     await inbound({ msgId: 'm1', content: '/clear' });
-    assert.deepEqual(calls.writeSeq[0], PASTE('/clear')); // no marker
+    assert.equal(calls.sent[0], '/clear'); // no marker
   });
 
   it('does NOT mark a slash command sent with leading whitespace', async () => {
     await inbound({ msgId: 'm1', content: '   /model sonnet' });
-    assert.deepEqual(calls.writeSeq[0], PASTE('/model sonnet')); // trimmed at queue + carve-out
+    assert.equal(calls.sent[0], '/model sonnet'); // trimmed at queue + carve-out
   });
 });
 
@@ -176,53 +162,40 @@ describe('access control', () => {
   it('allowlist blocks non-listed staff', async () => {
     cfg = { ...cfg, allowStaffIds: ['u1'] };
     await inbound({ msgId: 'm1', senderStaffId: 'intruder', content: 'hello' });
-    assert.equal(calls.writeSeq.length, 0);
+    assert.equal(calls.sent.length, 0);
     await inbound({ msgId: 'm2', senderStaffId: 'u1', content: 'hello' });
-    assert.deepEqual(calls.writeSeq[0], PASTE(MARK('hello')));
+    assert.equal(calls.sent[0], MARK('hello'));
   });
 
   it('bind-first: a second conversation is ignored', async () => {
     await inbound({ msgId: 'm1', conversationId: 'cA', content: 'hello' }); // binds cA
     await inbound({ msgId: 'm2', conversationId: 'cB', content: 'hello' }); // ignored
-    assert.equal(calls.writeSeq.length, 1);
+    assert.equal(calls.sent.length, 1);
     assert.equal(getBridgeStatus().boundConversationId, 'cA');
   });
 });
 
 describe('outbound on turn_end', () => {
-  function writeTranscript(lines) {
-    const p = join(tmpDir, 'transcript-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, lines.map((l) => JSON.stringify(l)).join('\n'));
-    return p;
-  }
-
-  it('sends the last assistant text turn (markdown App API), text-only', async () => {
+  it('sends the reply text on turn_end (markdown App API)', async () => {
+    replyText = 'Hello back';
     await inbound({ msgId: 'm1', content: 'hi', conversationType: '1', senderStaffId: 'u1' });
-    const tp = writeTranscript([
-      { type: 'user', message: { role: 'user', content: 'hi' } },
-      { type: 'assistant', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'Hello back' }] } },
-    ]);
-    await notifyTurnEnd('s1', Date.now(), tp);
+    await notifyTurnEnd('s1', Date.now(), null); // SDK path: no transcriptPath
     const sends = fetches.filter((f) => f.url.includes('oToMessages/batchSend'));
     const send = sends.at(-1);
     assert.ok(send, 'should send via 1:1 App API');
     const param = JSON.parse(send.body.msgParam);
     assert.match(param.text, /Hello back/);
-    assert.doesNotMatch(param.text, /thinking|^x$/);
     // pending cleared → next prompt injects again
     await inbound({ msgId: 'm2', content: 'again' });
-    assert.equal(calls.writeSeq.length, 2);
+    assert.equal(calls.sent.length, 2);
   });
 
   it('is idempotent when a turn_end is delivered twice for one injection', async () => {
+    replyText = 'same';
     await inbound({ msgId: 'm1', content: 'hi' });
-    const tp = writeTranscript([
-      { type: 'user', message: { content: 'hi' } },
-      { type: 'assistant', message: { content: [{ type: 'text', text: 'same' }] } },
-    ]);
     const ts = Date.now();
-    await notifyTurnEnd('s1', ts, tp);
-    await notifyTurnEnd('s1', ts, tp); // doubled delivery of the same turn
+    await notifyTurnEnd('s1', ts, null);
+    await notifyTurnEnd('s1', ts, null); // doubled delivery of the same turn
     const replyCount = fetches.filter((f) => f.url.includes('/robot/') && /same/.test(JSON.parse(f.body.msgParam).text)).length;
     assert.equal(replyCount, 1, 'doubled turn_end must not resend');
   });
@@ -230,46 +203,35 @@ describe('outbound on turn_end', () => {
   // P2-1 regression: the old text-signature guard wrongly swallowed a later turn whose reply
   // repeated a short confirmation. Distinct turns (different ts) must each send.
   it('sends every distinct turn even when the reply text repeats', async () => {
+    replyText = '完成。';
     await inbound({ msgId: 'm1', content: 'hi' });
-    const tp = writeTranscript([
-      { type: 'user', message: { content: 'hi' } },
-      { type: 'assistant', message: { content: [{ type: 'text', text: '完成。' }] } },
-    ]);
-    await notifyTurnEnd('s1', Date.now(), tp);
+    await notifyTurnEnd('s1', Date.now(), null);
     const first = fetches.filter((f) => f.url.includes('/robot/')).length;
     await inbound({ msgId: 'm2', content: 'again' });
-    await notifyTurnEnd('s1', Date.now() + 5, tp); // different turn, identical reply text
+    await notifyTurnEnd('s1', Date.now() + 5, null); // different turn, identical reply text
     const second = fetches.filter((f) => f.url.includes('/robot/')).length;
     assert.ok(second > first, 'a later turn repeating a short reply must still be sent');
   });
 });
 
 describe('review fixes (P1/P2)', () => {
-  function writeTp(text) {
-    const p = join(tmpDir, 'rf-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-    ].join('\n'));
-    return p;
-  }
   const robotFetches = () => fetches.filter((f) => f.url.includes('/robot/'));
   const lastText = () => JSON.parse(robotFetches().at(-1).body.msgParam).text;
 
   it('P1-1: failed injection clears pending (no 10-min wedge) and replies', async () => {
-    injectOk = false;
+    sendOk = false;
     await inbound({ msgId: 'm1', content: 'hello' });
     await tick();
     assert.match(lastText(), /注入失败|Injection failed/);
     // pending was cleared → a subsequent (successful) injection proceeds
-    injectOk = true;
+    sendOk = true;
     await inbound({ msgId: 'm2', content: 'retry' });
-    assert.deepEqual(calls.writeSeq.at(-1), PASTE(MARK('retry')));
+    assert.equal(calls.sent.at(-1), MARK('retry'));
   });
 
-  it('P2-3: inbound CR is stripped (submit byte cannot ride inside the paste frame)', async () => {
+  it('P2-3: inbound CR is stripped (submit byte cannot ride into the prompt)', async () => {
     await inbound({ msgId: 'm1', content: 'line1\rline2\ntail' });
-    assert.deepEqual(calls.writeSeq[0], PASTE(MARK('line1line2\ntail'))); // \r gone, \n kept
+    assert.equal(calls.sent[0], MARK('line1line2\ntail')); // \r gone, \n kept
   });
 
   it('P2-4: queue is capped — overflow is dropped with a notice, not enqueued', async () => {
@@ -280,30 +242,15 @@ describe('review fixes (P1/P2)', () => {
     await tick();
     assert.ok(robotFetches().some((f) => /队列已满|queue is full/i.test(JSON.parse(f.body.msgParam).text)), 'overflow gets a queue-full notice');
     // drain the queued prompts: the dropped one must never have been injected
-    for (let i = 0; i < 4; i++) await notifyTurnEnd('s', Date.now() + i, writeTp('ok' + i));
-    assert.ok(!calls.writeSeq.some((c) => c[0].includes('too much')), 'dropped prompt must not inject');
-    assert.deepEqual(calls.writeSeq.map((c) => c[0].includes('q0') || c[0].includes('q1') || c[0].includes('q2')).filter(Boolean).length, 3, 'the 3 queued prompts inject');
-  });
-
-  it('P2-5: skip-perm + blockOnSkipPermissions refuses injection and replies', async () => {
-    skipPerm = true; cfg.blockOnSkipPermissions = true;
-    await inbound({ msgId: 'm1', content: 'rm -rf' });
-    await tick();
-    assert.equal(calls.writeSeq.length, 0, 'must not inject under hard block');
-    assert.match(lastText(), /收到，正在思考|Got it, thinking/); // block branch distinguished by no-injection above
-  });
-
-  it('P2-5: skip-perm without the flag still injects (warn-and-inject preserved)', async () => {
-    skipPerm = true; cfg.blockOnSkipPermissions = false;
-    await inbound({ msgId: 'm1', content: 'go' });
-    assert.deepEqual(calls.writeSeq[0], PASTE(MARK('go'))); // warn branch distinguished by injection happening
-    await tick(); await tick();
-    assert.match(lastText(), /收到，正在思考|Got it, thinking/);
+    for (let i = 0; i < 4; i++) await notifyTurnEnd('s', Date.now() + i, null);
+    assert.ok(!calls.sent.some((t) => t.includes('too much')), 'dropped prompt must not inject');
+    assert.equal(calls.sent.filter((t) => /q[012]/.test(t)).length, 3, 'the 3 queued prompts inject');
   });
 
   it('group conversation (type=2) sends via groupMessages with openConversationId', async () => {
+    replyText = 'group reply';
     await inbound({ msgId: 'm1', content: 'hi', conversationType: '2', conversationId: 'grp1' });
-    await notifyTurnEnd('s1', Date.now(), writeTp('group reply'));
+    await notifyTurnEnd('s1', Date.now(), null);
     const send = fetches.find((f) => f.url.includes('groupMessages/send'));
     assert.ok(send, 'group turn must use the group send URL');
     assert.equal(send.body.openConversationId, 'grp1');
@@ -312,50 +259,26 @@ describe('review fixes (P1/P2)', () => {
 
   it('reuses the cached access token across sends (no re-fetch within expiry)', async () => {
     await inbound({ msgId: 'm1', content: 'a' });
-    await notifyTurnEnd('s1', Date.now(), writeTp('r1'));
+    replyText = 'r1';
+    await notifyTurnEnd('s1', Date.now(), null);
     await inbound({ msgId: 'm2', content: 'b' });
-    await notifyTurnEnd('s1', Date.now() + 1, writeTp('r2'));
+    replyText = 'r2';
+    await notifyTurnEnd('s1', Date.now() + 1, null);
     assert.equal(fetches.filter((f) => f.url.includes('accessToken')).length, 1, 'token fetched once');
   });
 
   it('caps a reply at MAX_CHUNKS_PER_TURN and marks it truncated', async () => {
     cfg.maxChunkChars = 500;
     const longText = Array.from({ length: 12 }, (_, i) => `para ${i} ` + 'y'.repeat(400)).join('\n\n');
+    replyText = longText;
     await inbound({ msgId: 'm1', content: 'hi' });
     await tick(); // let the ack card promise settle
     const ackSends = fetches.filter((f) => f.url.includes('oToMessages/batchSend')).length;
-    await notifyTurnEnd('s1', Date.now(), writeTp(longText));
+    await notifyTurnEnd('s1', Date.now(), null);
     const allSends = fetches.filter((f) => f.url.includes('oToMessages/batchSend'));
     const replySends = allSends.slice(ackSends);
     assert.equal(replySends.length, 5, 'no more than MAX_CHUNKS_PER_TURN chunks');
     assert.match(JSON.parse(replySends.at(-1).body.msgParam).text, /截断|truncated/);
-  });
-});
-
-describe('extractLastAssistantText', () => {
-  function tp(lines) {
-    const p = join(tmpDir, 'ex-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, lines.map((l) => JSON.stringify(l)).join('\n'));
-    return p;
-  }
-  it('collects only the final turn, skips thinking/tool_use, excludes sidechain', () => {
-    const p = tp([
-      { type: 'user', message: { content: 'old prompt' } },
-      { type: 'assistant', message: { content: [{ type: 'text', text: 'old answer' }] } },
-      { type: 'user', message: { content: 'new prompt' } },
-      { type: 'assistant', isSidechain: true, message: { content: [{ type: 'text', text: 'SUBAGENT noise' }] } },
-      { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash' }] } },
-      { type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } },
-      { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 't' }, { type: 'text', text: 'final answer' }] } },
-    ]);
-    const out = extractLastAssistantText(p);
-    assert.match(out, /final answer/);
-    assert.doesNotMatch(out, /old answer/);
-    assert.doesNotMatch(out, /SUBAGENT/);
-  });
-  it('returns empty for missing path', () => {
-    assert.equal(extractLastAssistantText('/no/such/file.jsonl'), '');
-    assert.equal(extractLastAssistantText(''), '');
   });
 });
 

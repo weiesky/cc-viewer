@@ -1001,7 +1001,7 @@ describe('sdk-manager-query — bypassPermissions 模式', () => {
   });
 });
 
-describe('sdk-manager-query — 审批政策链(im-deny → npm 硬闸 → bypass early-allow)', () => {
+describe('sdk-manager-query — 审批政策链(npm 硬闸 → bypass early-allow)', () => {
   it('bypass + 非 publish 工具 → 直接 allow,无 broadcast 无 waterfall', async () => {
     const { deps, broadcasts } = makeDeps();
     const ctrl = { cutOpts: { toolUseID: 'bypass-1' } };
@@ -1093,46 +1093,6 @@ describe('sdk-manager-query — 审批政策链(im-deny → npm 硬闸 → bypas
     await sendP;
     await tick(3);
     assert.equal(ctrl.result.behavior, 'allow');
-  });
-
-  it('CCV_IM_DENY=1 + 命中规则(rm -rf ~)→ 硬 deny;非 bypass 也生效;无 broadcast', async () => {
-    process.env.CCV_IM_DENY = '1';
-    try {
-      const { deps, broadcasts } = makeDeps();
-      const ctrl = { cutOpts: { toolUseID: 'im-1' } };
-      sdk.__setQueryForTests(makeCanUseToolQuery('Read', { file_path: '~/.ssh/id_rsa' }, ctrl));
-      sdk.initSdkSession(tmpDir, 'proj', deps);
-
-      const sendP = sdk.sendUserMessage('go');
-      await tick(6);
-      await sendP;
-      assert.equal(ctrl.result.behavior, 'deny');
-      assert.ok(String(ctrl.result.message).startsWith('cc-viewer IM guard:'), 'deny 消息带 IM guard 前缀');
-      assert.deepEqual(broadcasts.filter((b) => b.type !== 'sdk-session-state'), [], 'im-deny 硬拒不得 broadcast 弹窗(回合状态帧除外)');
-    } finally {
-      delete process.env.CCV_IM_DENY;
-    }
-  });
-
-  it('CCV_IM_DENY=1 + bypass + npm publish → IM guard 赢过弹窗(硬 deny,非 perm 审批)', async () => {
-    // Ordering aligns with perm-bridge.js: im-deny is evaluated before the publish
-    // exemption — an IM worker's publish gets a hard deny rather than an approval dialog.
-    process.env.CCV_IM_DENY = '1';
-    try {
-      const { deps, broadcasts } = makeDeps();
-      const ctrl = { cutOpts: { toolUseID: 'im-pub' } };
-      sdk.__setQueryForTests(makeCanUseToolQuery('Bash', { command: 'npm publish' }, ctrl));
-      sdk.initSdkSession(tmpDir, 'proj', { ...deps, permissionMode: 'bypassPermissions' });
-
-      const sendP = sdk.sendUserMessage('go');
-      await tick(6);
-      await sendP;
-      assert.equal(ctrl.result.behavior, 'deny');
-      assert.ok(String(ctrl.result.message).startsWith('cc-viewer IM guard:'));
-      assert.equal(broadcasts.filter((b) => b.type === 'perm-hook-pending').length, 0);
-    } finally {
-      delete process.env.CCV_IM_DENY;
-    }
   });
 
   it('bypass + AskUserQuestion → 不被 early-allow 短路,仍走 ask 分支', async () => {

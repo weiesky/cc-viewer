@@ -30,4 +30,17 @@ describe('Electron stage manifest', () => {
     assert.deepEqual(manifest.dependencies, electronPkg.dependencies);
     assert.deepEqual(manifest.optionalDependencies, electronPkg.optionalDependencies);
   });
+
+  it('declares every runtime dependency of packages/app (minus bundled/internal packages)', () => {
+    // The stage manifest only collects dependencies from apps/electron, so a runtime
+    // dependency of packages/app that is missing here never lands in the desktop
+    // installer and crashes at import time (e.g. the Pi coding agent for IM workers).
+    const bundled = new Set(appPkg.bundledDependencies ?? []);
+    const missing = Object.entries(appPkg.dependencies ?? {})
+      .filter(([name, spec]) => !bundled.has(name) && !/^(workspace|catalog):/.test(spec) && spec !== '0.0.0')
+      .filter(([name]) => !Object.hasOwn(electronPkg.dependencies ?? {}, name))
+      .map(([name]) => name);
+
+    assert.deepEqual(missing, [], `apps/electron/package.json dependencies is missing: ${missing.join(', ')}`);
+  });
 });
