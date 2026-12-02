@@ -7,15 +7,19 @@
 //     explicit `loadConfig` below is the single source.
 //   - createMcpExtension does NOT validate loadConfig's return value, so sanitizeMcpAllowlist() is
 //     the SOLE validation gate. (Test coverage of every reject rule is a work in progress.)
-//   - Secrets are NEVER plaintext in the file for Authorization-class HTTP headers: they must be
-//     `secrets` refs resolved from the credential vault IN MEMORY at load time. Missing/unreadable
-//     secrets drop that server (fail-closed). NOTE (residual): stdio `env` values and non-auth-named
-//     headers currently accept literals — an operator should still prefer env refs; the file is
-//     world-readable-by-design only for command/url/ref names, so do NOT place raw secrets in it.
+//   - Credentials are never plaintext in the AUTHORIZATION-bearing fields (F5): stdio `env` values
+//     must be `$VAR`/`${VAR}` indirections, and HTTP headers must come from `secrets` refs resolved
+//     from the credential vault IN MEMORY at load time (literal headers are rejected outright).
+//     Missing/unreadable secrets drop that server (fail-closed). The file itself is also read-denied
+//     at the IM layer (im-deny.js). (Residual, by design: stdio `args` and a URL's userinfo can still
+//     carry a literal — args land on the child command line, visible via `ps`; operators must not put
+//     secrets there. Because the worker env is allowlisted (item A), stdio `$VAR` refs resolve only
+//     against OS basics, so stdio credential injection is effectively unsupported this release.)
 //   - Pi's resolve-config-value executes any value starting with `!` as a shell command and expands
 //     `$VAR`/`${VAR}` — we reject `!`-prefixed values outright and substitute env refs ourselves.
-//     (Applies to file-provided env/args/headers. Vault-injected secret values are passed verbatim;
-//     a vault value starting with `!` is a known residual gap — operators must not store such values.)
+//     This applies to file-provided env/args/headers AND to vault-injected secret values: a
+//     decrypted secret carrying a leading `!` or a `$`-shaped reference is rejected (fail-closed,
+//     server dropped) so it can never be re-interpreted by Pi as a command/expansion (F4).
 //   - Legacy SSE is unsupported (Pi has only stdio + streamable HTTP); `type:'sse'` is a hard error.
 //   - `PI_OFFLINE` does NOT gate MCP transports — these are real outbound connections.
 //
@@ -44,6 +48,9 @@ const SECRET_HEADER_RE = /^(authorization|proxy-authorization|x-api-key|api-key)
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 // Any residual $-reference after our own substitution (or a leading !) is rejected.
 const RESIDUAL_ENV_RE = /\$[A-Za-z_{]/;
+// F5: an env/header value that is a pure $VAR / ${VAR} indirection (the only form allowed to carry
+// a credential) — the value lives in the environment / vault, NOT as a literal in the allowlist file.
+const ENV_REF_RE = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/;
 
 /** Substitute `${VAR}` / `$VAR` from the provided env snapshot; reject unresolvable / `!` / residual $. */
 function sanitizeValue(val, env) {
@@ -57,15 +64,21 @@ function sanitizeValue(val, env) {
   return { ok: true, value: out };
 }
 
-function sanitizeStringMap(obj, env, what, errors, serverName) {
-  const out = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (!ENV_KEY_RE.test(k) && what === 'env') { errors.push({ server: serverName, reason: `invalid env key "${k}"` }); return null; }
-    const r = sanitizeValue(v, env);
-    if (!r.ok) { errors.push({ server: serverName, reason: `${what}.${k}: ${r.reason}` }); return null; }
-    out[k] = r.value;
-  }
-  return out;
+/**
+ * F4: validate a vault-decrypted secret VALUE before injecting it into a live config. Pi's
+ * resolve-config-value executes any value starting with `!` as a shell command and expands
+ * `$VAR`/`${VAR}` from env — a vault value carrying either becomes RCE / silent mutation inside the
+ * worker. Unlike file-supplied values we cannot require a `$`-reference here (a real secret may
+ * legitimately contain `$`), so we reject the dangerous subset outright: leading `!`, or any
+ * `$`-shaped reference / template escape (`$VAR`, `${VAR}`, `$$`, `$!`). Reject, not escape —
+ * escaping must round-trip exactly through Pi's parser. (F4)
+ */
+const SECRET_DANGEROUS_RE = /\$[A-Za-z_{!$]/;
+function isDangerousSecretValue(v) {
+  if (typeof v !== 'string' || v === '') return 'empty/non-string secret';
+  if (v.trimStart().startsWith('!')) return "leading '!' would execute a shell command";
+  if (SECRET_DANGEROUS_RE.test(v)) return 'contains a $VAR / ${VAR} / $$ / $! reference that Pi would expand or execute';
+  return null;
 }
 
 /**
@@ -113,8 +126,25 @@ export function sanitizeMcpAllowlist(raw, { env = process.env } = {}) {
         cleanArgs.push(r.value);
       }
       if (!argsOk) continue;
-      const envMap = cfg.env ? sanitizeStringMap(cfg.env, env, 'env', errors, name) : {};
-      if (envMap === null) continue;
+      // F5: stdio env values must be $VAR/${VAR} indirections, never literal credentials — the
+      // allowlist file is model-readable, so a literal token here would be readable by the agent.
+      const envMap = {};
+      if (cfg.env) {
+        let envOk = true;
+        for (const [k, v] of Object.entries(cfg.env)) {
+          if (!ENV_KEY_RE.test(k)) { fail(`invalid env key "${k}"`); envOk = false; break; }
+          if (!ENV_REF_RE.test(typeof v === 'string' ? v : '')) { fail(`env.${k} must be a $VAR/\${VAR} reference, not a literal value`); envOk = false; break; }
+          const r = sanitizeValue(v, env);
+          if (!r.ok) { fail(`env.${k}: ${r.reason}`); envOk = false; break; }
+          // The resolved value lands back in Pi's config resolver, which executes leading `!` and
+          // expands `$`-forms — so apply the same dangerous-value check as vault secrets (F4 parity):
+          // an env var whose VALUE starts with `!` or carries a `$`-ref would be re-interpreted.
+          const danger = isDangerousSecretValue(r.value);
+          if (danger) { fail(`env.${k}: resolved value rejected (${danger})`); envOk = false; break; }
+          envMap[k] = r.value;
+        }
+        if (!envOk) continue;
+      }
       entries.push({ name, config: { command, args: cleanArgs, env: envMap, exposure: 'direct' } });
     } else {
       // http / streamable HTTP
@@ -123,15 +153,17 @@ export function sanitizeMcpAllowlist(raw, { env = process.env } = {}) {
       const isLoop = LOOPBACK_HOSTS.has(u.hostname);
       if (u.protocol === 'http:' && !isLoop) { fail(`http url only allowed for loopback hosts, got "${cfg.url}"`); continue; }
       if (u.protocol !== 'http:' && u.protocol !== 'https:') { fail(`unsupported url scheme "${u.protocol}"`); continue; }
-      let headers = cfg.headers ? sanitizeStringMap(cfg.headers, env, 'headers', errors, name) : {};
-      if (headers === null) continue;
-      // Authorization-class headers must come from the vault, never a literal value in the file.
-      for (const h of Object.keys(headers)) {
-        if (SECRET_HEADER_RE.test(h)) { fail(`header "${h}" must be supplied via the secrets map, not a literal value`); headers = null; break; }
+      // F5: HTTP headers carry credentials, and the allowlist file is model-readable — so NO header
+      // may be a literal in the file. Every header must come from the `secrets` map (vault refs,
+      // resolved in-memory by buildMcpPlan). Reject any literal header outright.
+      if (cfg.headers && typeof cfg.headers === 'object' && Object.keys(cfg.headers).length > 0) {
+        fail(`headers must be supplied via the secrets map (vault refs), not literal values`);
+        continue;
       }
-      if (headers === null) continue;
-      const config = { url: cfg.url, headers, exposure: 'direct' };
-      // secrets map: header name → vault ref (resolved in-memory by buildMcpPlan)
+      const config = { url: cfg.url, headers: {}, exposure: 'direct' };
+      // secrets map: header name → vault ref (resolved in-memory by buildMcpPlan). Keys must be
+      // authorization-class header names (SECRET_HEADER_RE) so a ref cannot be smuggled under an
+      // innocent-looking header name.
       if (cfg.secrets && typeof cfg.secrets === 'object') {
         config.__secretRefs = {};
         for (const [h, ref] of Object.entries(cfg.secrets)) {
@@ -192,6 +224,10 @@ export function buildMcpPlan({ allowlistPath, readJson = readJsonStrict, env = p
       for (const [h, ref] of Object.entries(refs)) {
         const res = readSecret ? readSecret('im-secret', ref, null) : { value: null, unreadable: true };
         if (!res || !res.value) { errors.push({ server: e.name, reason: `secret "${ref}" unreadable/missing — server dropped` }); ok = false; break; }
+        // F4: a vault value that Pi would re-interpret (leading `!` → shell exec, `$`-ref → expansion)
+        // is rejected here, dropping the server rather than injecting a live RCE / mutated credential.
+        const danger = isDangerousSecretValue(res.value);
+        if (danger) { errors.push({ server: e.name, reason: `secret "${ref}" value rejected (${danger}) — server dropped` }); ok = false; break; }
         config.headers = { ...(config.headers || {}), [h]: res.value };
       }
       if (!ok) continue;

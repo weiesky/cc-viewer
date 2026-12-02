@@ -6,11 +6,10 @@
 //
 // Also handles: path normalization (Pi's resolvePath semantics: @ prefix, ~ expansion),
 // fail-closed on evaluation errors, unknown tool default deny.
-import { realpathSync } from 'node:fs';
 import { resolve as pathResolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
-import { evaluateImDeny } from '../im-deny.js';
+import { evaluateImDeny, realish } from '../im-deny.js';
 import { reportSwallowed } from '../error-report.js';
 
 // ── tool name mapping: Pi (lowercase) → Claude Code (PascalCase) ──
@@ -60,10 +59,11 @@ function normalizePiPath(fp, cwd) {
 }
 
 /**
- * Attempt realpath resolution for symlink defense (best-effort; non-existent paths pass through).
+ * Symlink defense for path-bearing tool inputs. Delegates to im-deny's realish, which resolves the
+ * deepest EXISTING ancestor for a not-yet-created path (F8) so a symlinked parent is honored.
  */
 function realpathOrPassthrough(abs) {
-  try { return realpathSync(abs); } catch { return abs; }
+  return realish(abs);
 }
 
 /**

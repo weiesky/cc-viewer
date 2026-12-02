@@ -169,3 +169,25 @@ describe('pi-guard: fail-closed', () => {
     assert.match(r.reason, /fail-closed|evaluation error/i);
   });
 });
+
+// F8 (guard side): pi-guard pre-resolves a tool path via realish (deepest-existing-ancestor, incl.
+// dangling symlinks) before evaluateImDeny. A write THROUGH a dangling symlink that POINTS at a
+// vault-named file must be denied even though the written path itself is brand new and differently
+// named. This is discriminating: with a plain realpathSync-or-passthrough the resolution fails
+// (dangling) and the bare-name vault check on the unresolved path misses. (win32: symlink needs
+// elevated privileges, so skip.)
+describe('pi-guard: F8 dangling-symlink path resolution', { skip: process.platform === 'win32' }, () => {
+  it('write via a dangling symlink to a vault file → deny', async () => {
+    const { symlinkSync } = await import('node:fs');
+    const vaultDir = join(workDir, 'vault');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(vaultDir, { recursive: true });
+    // The symlink's TARGET is a brand-new path whose basename is a vault file name.
+    const linkPath = join(workDir, 'out-link'); // differently-named, does not exist
+    symlinkSync(join(vaultDir, 'credentials.json'), linkPath, 'file'); // dangling (target missing)
+    const pi = makePi();
+    createPiGuard({ workDir })(pi);
+    const r = pi.call('write', { path: linkPath, content: '{}' });
+    assert.equal(r?.block, true, 'write through a dangling symlink to a vault file must be blocked');
+  });
+});

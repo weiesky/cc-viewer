@@ -26,33 +26,71 @@ const freshId = () => `test_pm_${process.pid}_${n++}`;
 const wipe = (id) => { try { rmSync(imDir(id), { recursive: true, force: true }); } catch { /* noop */ } };
 const fakeSpawn = (records) => (cmd, args, options) => { records.push({ cmd, args, options }); return { pid: 4242, unref() {} }; };
 
-describe('im-process-manager: buildChildEnv (prefix-strip + whitelist refill)', () => {
-  it('strips CCV_*/CCVIEWER_*, preserves non-ccv env, sets worker env, inherits CCV_LOG_DIR', () => {
+describe('im-process-manager: buildChildEnv (whitelist — A)', () => {
+  it('inherits ONLY OS basics + locale + CCV_LOG_DIR; strips provider keys / PI_* / CCV_* / proxies', () => {
     const base = {
-      PATH: '/bin', HOME: '/h', ANTHROPIC_API_KEY: 'sk-x', LANG: 'en_US.UTF-8',
+      // OS basics that must survive
+      PATH: '/bin', HOME: '/h', USER: 'u', LOGNAME: 'u', SHELL: '/bin/zsh', TERM: 'xterm',
+      LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', LC_CTYPE: 'UTF-8', TMPDIR: '/tmp',
+      // credentials / secrets that must NOT reach the worker (A)
+      ANTHROPIC_API_KEY: 'sk-x', ANTHROPIC_AUTH_TOKEN: 'tok', OPENAI_API_KEY: 'sk-o',
+      GEMINI_API_KEY: 'g', GOOGLE_API_KEY: 'g2', DEEPSEEK_API_KEY: 'd',
+      HTTP_PROXY: 'http://proxy', HTTPS_PROXY: 'http://proxy',
+      PI_TELEMETRY: '1', PI_OFFLINE: '0', // inherited PI_* stripped; worker re-injects its own
+      // internal ccv vars that must not leak / mis-boot
       CCV_BYPASS_PERMISSIONS: '1', CCV_ELECTRON_MULTITAB: '1', CCV_PASSWORD: 'secret',
-      CCV_PROJECT_DIR: '/somewhere', CCVIEWER_PORT: '7008', CCV_LOG_DIR: '/tmp/x',
+      CCV_PROJECT_DIR: '/somewhere', CCVIEWER_PORT: '7008',
+      CCV_LOG_DIR: '/tmp/x', // explicitly re-added (shared prefs/log root)
+      CLAUDE_CONFIG_DIR: '/tmp/cc', // explicitly re-added (locates LOG_DIR in findcc — prevents divergence)
     };
     const env = buildChildEnv('dingtalk', base);
-    // preserved
+    // OS basics + locale preserved
     assert.equal(env.PATH, '/bin');
     assert.equal(env.HOME, '/h');
-    assert.equal(env.ANTHROPIC_API_KEY, 'sk-x');
+    assert.equal(env.USER, 'u');
+    assert.equal(env.SHELL, '/bin/zsh');
     assert.equal(env.LANG, 'en_US.UTF-8');
-    // stripped (these would mis-boot / leak)
+    assert.equal(env.LC_ALL, 'en_US.UTF-8');
+    assert.equal(env.LC_CTYPE, 'UTF-8');
+    assert.equal(env.TMPDIR, '/tmp');
+    // provider keys / proxies / inherited PI_* stripped
+    assert.equal(env.ANTHROPIC_API_KEY, undefined, 'provider key must not reach the worker');
+    assert.equal(env.ANTHROPIC_AUTH_TOKEN, undefined);
+    assert.equal(env.OPENAI_API_KEY, undefined);
+    assert.equal(env.GEMINI_API_KEY, undefined);
+    assert.equal(env.GOOGLE_API_KEY, undefined);
+    assert.equal(env.DEEPSEEK_API_KEY, undefined);
+    assert.equal(env.HTTP_PROXY, undefined);
+    assert.equal(env.HTTPS_PROXY, undefined);
+    assert.equal(env.PI_TELEMETRY, undefined, 'inherited PI_* stripped (worker re-injects its own)');
+    assert.equal(env.PI_OFFLINE, undefined);
+    // internal CCV_*/CCVIEWER_* stripped (CCV_LOG_DIR is the explicit exception)
     assert.equal(env.CCV_BYPASS_PERMISSIONS, undefined);
     assert.equal(env.CCV_ELECTRON_MULTITAB, undefined);
     assert.equal(env.CCV_PASSWORD, undefined);
     assert.equal(env.CCV_PROJECT_DIR, undefined);
     assert.equal(env.CCVIEWER_PORT, undefined);
-    // CCV_LOG_DIR inherited (shared prefs/log root)
+    // CCV_LOG_DIR + CLAUDE_CONFIG_DIR inherited (both locate LOG_DIR; prevents parent/worker divergence)
     assert.equal(env.CCV_LOG_DIR, '/tmp/x');
+    assert.equal(env.CLAUDE_CONFIG_DIR, '/tmp/cc');
     // worker-specific
     assert.equal(env.CCV_IM_PLATFORM, 'dingtalk');
     assert.equal(env.CCV_START_PORT, '7050');
     assert.equal(env.CCV_MAX_PORT, '7099');
     assert.equal(env.CCV_HOST, '127.0.0.1');
     assert.equal(env.CCV_IM_DENY, '1');
+  });
+
+  it('LC_* prefix branch + case-folded keys (Windows `Path`) are honored', () => {
+    // LC_ vars beyond the explicitly-listed LC_ALL/LC_CTYPE must survive via the `LC_` prefix rule;
+    // a lowercase/Windows-style `Path`/`systemroot` must survive via the toUpperCase case-fold.
+    const base = { LC_TIME: 'en_US.UTF-8', LC_MESSAGES: 'en_US.UTF-8', Path: 'C:\\bin', systemroot: 'C:\\Windows' };
+    const env = buildChildEnv('dingtalk', base);
+    assert.equal(env.LC_TIME, 'en_US.UTF-8', 'LC_ prefix var preserved');
+    assert.equal(env.LC_MESSAGES, 'en_US.UTF-8', 'LC_ prefix var preserved');
+    assert.equal(env.Path, 'C:\\bin', 'case-folded PATH (Windows Path) preserved');
+    assert.equal(env.systemroot, 'C:\\Windows', 'case-folded SYSTEMROOT preserved');
+    // no worker-specific leakage check needed here; the allowlist is the point
   });
 });
 

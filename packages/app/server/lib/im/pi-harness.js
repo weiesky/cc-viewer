@@ -173,6 +173,16 @@ export async function createPiHarness({
     disposed: false,
     turnUsageBaseline: null, // cumulative usage snapshot taken at turn start (sendPrompt)
     lastTurnUsage: null,     // per-turn usage diff of the last settled turn ({inputTokens, outputTokens, costUSD})
+    // liveText shaping (B): the \n\n separator between assistant messages is added LAZILY, on the
+    // first text_delta of the new message, so a tool-call-only message (no text) leaves no blank gap.
+    pendingBoundary: false,   // an assistant message started while liveText was non-empty; separator owed
+    // NOTE (retry de-dup — known limitation): an auto-retried attempt re-streams its assistant text,
+    // so a failed attempt's partial fragment can appear in liveText alongside the retry's text. We do
+    // NOT truncate on retry: Pi's failure handling emits a synthetic EMPTY assistant message_start
+    // between the partial text and agent_end{willRetry}, and the overflow-retry path signals via
+    // compaction_end, so there is no reliable event-driven point to snapshot the pre-failure length
+    // (verified against Pi 1.7.0). The authoritative fallback (getLastAssistantText) is unaffected;
+    // this only shows as a transient duplicated fragment in the live card, which finalize overwrites.
   };
 
   function clearSettleTimer() {
@@ -255,14 +265,18 @@ export async function createPiHarness({
           const ame = ev.assistantMessageEvent;
           if (!ame) break;
           if (ame.type === 'text_delta' && typeof ame.delta === 'string') {
+            // Lazy separator: a boundary was owed by the previous assistant message — emit it now,
+            // only because this message actually produced text (a tool-only message never does).
+            if (state.pendingBoundary && state.liveText.length > 0) state.liveText += '\n\n';
+            state.pendingBoundary = false;
             state.liveText += ame.delta;
           }
           break;
         }
         case 'message_start': {
-          // Separate multiple assistant messages within one turn with double newline
-          if (ev.message?.role === 'assistant' && state.liveText.length > 0) {
-            state.liveText += '\n\n';
+          if (ev.message?.role === 'assistant') {
+            // Owe a separator if prior text exists (materialized lazily on the first text_delta).
+            state.pendingBoundary = state.liveText.length > 0;
           }
           if (!state.runStarted && (ev.message?.role === 'assistant' || ev.message?.role === 'user')) {
             state.runStarted = true;
@@ -369,6 +383,7 @@ export async function createPiHarness({
 
   function resetLiveText() {
     state.liveText = '';
+    state.pendingBoundary = false;
   }
 
   function dispose() {

@@ -2,9 +2,11 @@
 // 子进程拉起 / 停止 / 查询状态 / 启动时 reconcile。worker 自身（cli.js runImSdkMode / `--im-sdk`，
 // bare `--im` is its alias) holds im.lock; this module only reads the lock + probes liveness + spawn/kill.
 //
-// 设计：detached + unref（主 ccv 关闭后 worker 仍在线）；停止时杀**进程组**清理 worker 的
-// Claude 会话 + proxy 等孙进程；env 用「前缀剥离 + 白名单回填」杜绝 CCV_*/CCVIEWER_* 泄漏。
-// v1 不做常驻 supervisor（reconcile-on-startup + 配置保存即驱动 已覆盖主路径，且避免多主进程互斗）。
+// Design: detached + unref (worker stays online after the main ccv closes); stop kills the process
+// group to clean up the worker's grandchild processes; env is an ALLOWLIST — inherit only OS
+// basics/locale (+ re-added CCV_LOG_DIR / CLAUDE_CONFIG_DIR), never provider keys / PI_* / CCV_*.
+// v1 has no resident supervisor (reconcile-on-startup + config-saved drive covers the main path and
+// avoids multiple main processes fighting).
 import { spawn as nodeSpawn, execSync } from 'node:child_process';
 import { openSync, closeSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -49,22 +51,38 @@ export function resolveNodeBinary() {
   return process.platform === 'win32' ? 'node' : '/usr/local/bin/node';
 }
 
+// IM worker child env is an ALLOWLIST, not "inherit-all + prefix-strip" (item A): the worker
+// authenticates via vault → loopback proxy → placeholder models.json, so it does not need
+// ANTHROPIC_*/OPENAI_*/GEMINI_*/GOOGLE_*/DEEPSEEK_* or any other provider key, nor inherited PI_*
+// (it re-injects PI_TELEMETRY/PI_OFFLINE itself at boot), nor proxy credentials. Pi's shell tools hand
+// the worker's whole env to the agent (`env` / `echo $KEY`), so any inherited secret is readable —
+// an allowlist removes that class of leak at the root. Mirrors CHILD_ENV_ALLOWLIST in
+// plugin-service-manager.js.
+const IM_CHILD_ENV_ALLOWLIST = new Set([
+  'PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'LC_CTYPE',
+  'SYSTEMROOT', 'COMSPEC', 'PATHEXT', 'TERM', 'SHELL', 'USER', 'LOGNAME', 'HOSTNAME',
+  // Windows user-profile dirs: Node's os.homedir() throws without USERPROFILE; runtimes write caches
+  // under APPDATA/LOCALAPPDATA.
+  'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA',
+  'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)',
+]);
+
 /**
- * 构建 worker 子进程环境（前缀剥离 + 白名单回填）。
- * - 先继承全部 process.env（保住 PATH / HOME / ANTHROPIC_ * / 代理 / locale 等）。
- * - 删除所有 CCV_ 与 CCVIEWER_ 前缀的内部变量（面向未来：新增的 CCV_ 变量也不会泄漏）。
- *   尤其防住：CCV_BYPASS_PERMISSIONS、CCV_ELECTRON_MULTITAB（会让 worker 不起 Claude PTY）、
- *   CCV_PASSWORD、CCV_USER_NAME/AVATAR、CCV_PROXY_MODE、CCV_PROJECT_DIR 等误导项。
- * - 仅 CCV_LOG_DIR 在父进程显式设置时回填（共享同一份 prefs 与日志根；生产默认不设，worker 走默认）。
- * - 再写入 worker 专属 env。
+ * Build the worker child env (allowlist).
+ * - Inherit only allowlisted OS basics + every `LC_` locale var; no provider keys / PI_* / proxies.
+ * - Re-add CCV_LOG_DIR and CLAUDE_CONFIG_DIR when the parent set them: both locate LOG_DIR in
+ *   findcc.js, so without them a redirected parent data root would diverge from the worker's (they
+ *   would use a different im.lock / preferences / vault).
+ * - Then write the worker-specific CCV_IM_PLATFORM / START_PORT / MAX_PORT / HOST / IM_DENY.
  */
 export function buildChildEnv(id, base = process.env) {
-  const env = { ...base };
-  const inheritedLogDir = base.CCV_LOG_DIR;
-  for (const k of Object.keys(env)) {
-    if (k.startsWith('CCV_') || k.startsWith('CCVIEWER_')) delete env[k];
+  const env = {};
+  for (const [k, v] of Object.entries(base)) {
+    const upper = k.toUpperCase();
+    if (IM_CHILD_ENV_ALLOWLIST.has(upper) || upper.startsWith('LC_')) env[k] = v;
   }
-  if (inheritedLogDir) env.CCV_LOG_DIR = inheritedLogDir;
+  if (base.CCV_LOG_DIR) env.CCV_LOG_DIR = base.CCV_LOG_DIR;
+  if (base.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = base.CLAUDE_CONFIG_DIR;
   env.CCV_IM_PLATFORM = id;
   env.CCV_START_PORT = '7050';
   env.CCV_MAX_PORT = '7099';

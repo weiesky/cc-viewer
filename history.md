@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- fix(server): **IM deny 层加固 + worker env 净化 + Pi 流式文本修复（Phase 3）** — 收尾 Pi IM harness 的 deny 层缺口与两处残余。deny 层（F4–F8）：注入前校验 vault 解密的 MCP 密钥值（前导 `!` 或 `$` 引用会被 Pi 重解释 → 拒并丢弃该 server；解析后的 stdio `env` 值同样校验）；im-mcp.json 不再接受字面值凭据（stdio `env` 须 `$VAR` 引用、HTTP header 一律走 `secrets`），且该文件读也拒；IM 压缩模板对不可信内容里的伪造 `⟦…⟧` 发送者标记与闭合标签做中性化（真实标记变为 `[im:…]` 纯文本——发送者 id 仍以文本保留，但标记不再携带可伪造的权威）；Bash 访问 im-mcp.json / 凭证 vault / IM 密钥与任务数据文件（preferences.json、scheduled-task*.json）增加路径感知检查——把每个命令 token 与受护 basename 做真实 glob 匹配，覆盖扩展名通配（`*.key`、`*.j??n`）、方括号（`[m]aster.key`）、前导通配（`*mcp*`、`*.json`）、引号拼接、`$var`/链式 `$var` 间接、`--include=<glob>` 标志值与 `find -name`，而无法匹配的宽 glob（`im-mcp-backup*`、`*.md`、`ls *`）保持放行；经 symlink 父目录或 dangling symlink（单跳、含相对目标）写入 denied 目录时按最深存在祖先解析并拒绝（多跳 dangling 链仍 fail-open——见下「已知取舍」）。worker env（A）：`buildChildEnv` 改白名单——不再继承 provider key（`ANTHROPIC_*`/`OPENAI_*` 等）、`PI_*`、代理变量与内部 `CCV_*`，仅保留 OS 基础/locale 并回填 `CCV_LOG_DIR`/`CLAUDE_CONFIG_DIR`（真实鉴权本就走 vault→回环代理→占位 models.json）。Pi 流式文本（B）：纯工具调用的 assistant 消息不再留空行（`\n\n` 分隔改为在下一条消息首个 text_delta 时懒加）。Coverage: `im-deny.test.js`, `pi-guard.test.js`, `pi-mcp.test.js`, `pi-compact.test.js`, `im-process-manager.test.js`, `pi-harness.test.js`。
+
+- **已知取舍（Phase 3，行为变化需在发版说明披露）**:
+  - F5 严格化后，stdio MCP server 无法再用字面值 env 注入凭据（`$VAR` 引用的变量在 worker 白名单 env 里也不存在），stdio 凭据实际不可用——HTTP server 请改用 `secrets`（vault 引用）；stdio 凭据支持待后续（vault 注入 stdio env）。所有 server 被 drop 时 MCP 静默不加载（worker 仍正常启动，仅 MCP 缺失）。
+  - F5 拒所有字面 HTTP header（含 benign 如 `X-Tenant-Id`/`Cookie`)；暂只支持 authorization 类经 `secrets`。如需非 auth header，后续在 `SECRET_HEADER_RE` 外提供受控通道。
+  - A 剥 `HTTP(S)_PROXY`/`ALL_PROXY`/`NO_PROXY`/`NODE_EXTRA_CA_CERTS` 等：强制走企业代理或 TLS 审查的网络下，worker 直连会失败/绕开受审代理（主进程不受影响）。如需，后续把代理配置经 profile/带外传给 worker，而非继承 env。
+  - F6：压缩摘要里真实发送者标记被中性化为 `[im:…]` 文本（无法与伪造区分，宁失权威形式）。
+  - B：重试去重为已知限制——Pi 的失败/溢出重试信号没有可靠的事件点来截回失败片段（失败时 handleRunFailure 会多发一个空 assistant message_start、溢出重走 compaction_end），故重试不再截回；失败尝试的部分文本可能短暂出现在流式卡里，权威最终文本（getLastAssistantText）不受影响。
+  - F7/Bash 与 F8/symlink 为「减速带」非硬边界：反斜杠转义、`$()`、base64/python 编码、多级 dangling 链等更复杂形态仍 fail-open（见 im-deny.js 的 F7 段注释）。
+
 - fix(im): **IM 启动状态剥离偏好为内存运行态** — IM 平台的 `enabled` 不再写入 preferences.json，启停改为跟随主 ccv 进程的内存运行态（im-process-manager 的 runtime map），第二个终端启动 ccv 不会再把你在别处停掉的 IM 重新拉起。主进程启动不再按存储的 enabled 自动拉起 worker（reconcile 改为「认养存活的 detached worker、绝不新拉」）；status 路由从运行态合成 `enabled`，设置开关/状态徽标/标签栏行为不变；worker 的 bridge 不再以 `cfg.enabled` 为门（被 spawn 即启用信号）。其余配置项（凭证/白名单/代理 profile/usage footer 等）仍留偏好不受影响。Coverage: `im-process-manager.test.js`, `im-routes-gap.test.js`, `api-im.test.js`, `branch-lib-im-process-manager.test.js`, `*-config.test.js`, `dingtalk-bridge.test.js`, `branch-lib-im-bridge-core.test.js`。
 
 - feat(im): **Pi 回复用量/费用脚注** — 新增默认关闭的平台开关「用量与费用脚注」（设置面板可开）：回合结束在回复尾部追加 `· 12.3k in / 1.2k out · $0.043`（模型无定价时省略金额），覆盖 4 平台全部回复路径（流式卡/普通卡/纯文本）。统计为 harness 回合开始快照、`agent_settled` 结算的差值。Coverage: `pi-harness.test.js`, `im-bridge-core(-deep).test.js`, `*-config.test.js`, `im-usage-footer-i18n.test.js`。

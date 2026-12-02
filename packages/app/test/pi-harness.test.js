@@ -3,7 +3,8 @@
 // 覆盖（计划 §4.1 状态机）：
 //   - models.json/settings.json 启动重写（0600）；
 //   - guard 存活断言：hasExtensionHandlers('tool_call')=false → 拒绝启动；
-//   - text_delta → liveText 累计；message_start 跨 assistant 消息补 \n\n；
+//   - text_delta → liveText 累计；跨 assistant 消息的 \n\n 分隔在该消息首个 text_delta 时懒加
+//     （纯工具调用消息不留空行）；重试去重为已知限制（见 pi-harness.js），不做截回；
 //   - agent_settled → onTurnEnd（resultText=getLastAssistantText、aborted 标志）；
 //   - sendPrompt busy 单飞（busy 时 cb(false)）；pre-run reject（无 runStarted）立即 settle；
 //   - interrupt() 调 session.abort()；busy 保持至 settle（防 /stop 竞态）；
@@ -166,6 +167,45 @@ describe('pi-harness: live text + turn end', () => {
     s._fire({ type: 'message_start', message: { role: 'assistant' } });
     s._fire({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'second' } });
     assert.equal(h.getLiveText(), 'Hello world\n\nsecond');
+    h.dispose();
+  });
+
+  it('B: a tool-call-only assistant message (no text_delta) produces no blank line', async () => {
+    const h = await createPiHarness(baseOpts());
+    const s = lastSession;
+    s._fire({ type: 'message_start', message: { role: 'assistant' } });
+    s._fire({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'Intro' } });
+    // A tool-call-only message: starts but emits no text_delta.
+    s._fire({ type: 'message_start', message: { role: 'assistant' } });
+    assert.equal(h.getLiveText(), 'Intro', 'tool-only message adds no separator yet');
+    // The next message that does carry text: exactly one separator, no accumulated blank gap.
+    s._fire({ type: 'message_start', message: { role: 'assistant' } });
+    s._fire({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'After tool' } });
+    assert.equal(h.getLiveText(), 'Intro\n\nAfter tool', 'exactly one separator, no blank gap from the tool-only message');
+    h.dispose();
+  });
+
+  // NOTE: retry de-dup is a documented known limitation (see pi-harness.js). Pi emits a synthetic
+  // empty assistant message_start between the failed partial text and agent_end{willRetry}, and the
+  // overflow-retry path signals via compaction_end, so there is no reliable event point to truncate
+  // the failed fragment. We do NOT truncate on retry; the authoritative getLastAssistantText is the
+  // fallback. No retry-truncation test is asserted (the behavior is intentionally absent).
+
+  it('B: multiple text messages keep a single separator; resetLiveText clears shaping state', async () => {
+    const h = await createPiHarness(baseOpts());
+    const s = lastSession;
+    s._fire({ type: 'message_start', message: { role: 'assistant' } });
+    s._fire({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'one' } });
+    s._fire({ type: 'message_start', message: { role: 'assistant' } });
+    s._fire({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'two' } });
+    s._fire({ type: 'message_start', message: { role: 'assistant' } });
+    s._fire({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'three' } });
+    assert.equal(h.getLiveText(), 'one\n\ntwo\n\nthree');
+    h.resetLiveText();
+    // After reset, a new message must not inherit pendingBoundary (no leading blank line).
+    s._fire({ type: 'message_start', message: { role: 'assistant' } });
+    s._fire({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'next' } });
+    assert.equal(h.getLiveText(), 'next', 'no leading separator after resetLiveText');
     h.dispose();
   });
 
