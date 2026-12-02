@@ -1,5 +1,51 @@
 # cc-viewer
 
+## 1.9.42
+
+### Patch Changes
+
+- db86941: feat(web+server): warn in IM settings when the effective proxy profile is the official Claude login
+  
+  The IM worker runs on Pi and cannot use the official Claude login (OAuth/Default). The IM platform settings panel now shows an always-on warning (from the server's pre-flight verdict on GET /api/im/:platform/status) when the effective proxy profile is Default / missing / has no baseURL, guiding the user to pick a custom proxy profile under "Advanced settings → Select model".
+- db86941: fix(server): move the IM start state out of preferences into in-memory runtime state
+  
+  The IM platform `enabled` flag is no longer persisted in preferences.json. Starting/stopping an IM is now a runtime decision that follows the main ccv process (an in-memory map in im-process-manager), so a second terminal launching ccv can no longer respawn an IM you stopped elsewhere.
+  
+  - Startup no longer auto-spawns IM workers from a stored `enabled` flag: `reconcileImProcesses` is now adopt-only — it adopts already-alive detached workers into the runtime state (so status stays truthful across a main restart) but never spawns.
+  - The status route synthesizes `enabled` from the runtime/liveness state, so the settings toggle, header chip, and tab bar keep working unchanged.
+  - The worker's bridge no longer gates on `cfg.enabled` — being spawned IS the start signal.
+  - Other config fields (credentials, allowlist, proxy profile, usage footer, etc.) are unaffected and stay in preferences.
+  
+  Coverage: im-process-manager.test.js, im-routes-gap.test.js, api-im.test.js, branch-lib-im-process-manager.test.js, {dingtalk,feishu,wecom,discord}-config.test.js, dingtalk-bridge.test.js, branch-lib-im-bridge-core.test.js.
+- db86941: feat(server): switch IM worker harness from Claude Code to Pi
+  
+  Replace the IM (DingTalk/Feishu/WeCom/Discord) worker harness with the in-process Pi SDK (`@earendil-works/pi-coding-agent@1.7.0`, exact-pinned).
+  
+  - The `--im-pty` form is removed; `--im` / `--im-sdk` now boot a Pi session (PTY worker, interceptor live-text side-channel, sdk-manager IM branches, and `im-permissions` are deleted).
+  - The bridge keeps the same `sendPrompt / interrupt / isSessionAvailable / isStreaming / getReplyText` deps contract; turn boundaries now come from Pi's `agent_settled` event and streaming text from `text_delta`, replacing the heuristic idle-poll and SSE side-channel.
+  - A fail-closed Pi guard maps lowercase Pi tool names onto the existing `evaluateImDeny` rules (unknown tools default-deny; `codemode`/`tool_search`/`powershell`/dangerous MCP patterns blocked) and the worker refuses to boot if the guard fails to load.
+  - Credential process isolation: models.json carries only a non-secret placeholder key; the real key is injected by the worker's in-process loopback proxy (decrypted from the credential vault) on the outbound hop — the plaintext key is never written to disk in the agent-accessible tree nor placed in the agent process. The IM worker requires a non-Default custom proxy profile (the official Claude login / OAuth is not supported).
+  
+  Requires Node >= 22.19.
+  
+  Coverage: `pi-guard.test.js`, `pi-harness.test.js`, `pi-models.test.js`, `pi-loopback-e2e.test.js`, `interceptor-loopback-bypass.test.js`, `im-bridge-core.test.js`, `im-bridge-core-deep.test.js`, `branch-lib-im-bridge-core.test.js`, `dingtalk-bridge.test.js`, `feishu-bridge.test.js`, `wecom-bridge.test.js`, `discord-bridge.test.js`, `cli-modes.test.js`, `branch-cli.test.js`, `compact-inject-wiring.test.js`, `pty-manager-gap.test.js`, `sdk-manager-query.test.js`, `sdk-unattended.test.js`.
+- db86941: feat(server): Pi IM workers — three Phase-2 capabilities (usage footer, IM-aware compaction, MCP allowlist)
+  
+  - Opt-in per-platform "usage & cost footer" (default off): each IM reply ends with `· 12.3k in / 1.2k out · $0.043` (cost shown only when the model has pricing). Appended at the single turn-end choke point, it reaches all four platforms across every reply path (streaming AI card, multi-chunk card, plain text). The per-turn numbers are the diff of session-cumulative usage snapshotted at turn start.
+  - IM-aware compaction template: a `session_before_compact` extension summarizes auto-compaction preserving the `⟦im:id:sender⟧` sender markers, user instructions, and pending items; any failure/truncation/abort falls back to Pi's default summarizer. The harness now calls `session.bindExtensions()` (required for extensions to activate).
+  - Operator-managed MCP allowlist at `LOG_DIR/im-mcp.json` (stdio + streamable HTTP): sanitized server configs (no `!`-prefixed shell values, https-only except loopback, allowlisted commands), vault-injected secrets resolved in memory, `direct` exposure with codemode disabled. The allowlist file is write-protected by the IM deny layer; MCP tools are gated by a per-server tool allowlist plus path checks, and the MCP resource tools are explicitly denied.
+  
+  Coverage: pi-harness.test.js, pi-compact.test.js, pi-mcp.test.js, pi-guard.test.js, im-deny.test.js, im-bridge-core.test.js, im-bridge-core-deep.test.js, {dingtalk,feishu,wecom,discord}-config.test.js, apps/web/test/im-usage-footer-i18n.test.js.
+- 65d3e71: fix(server): harden the IM deny layer, worker env, and Pi live-text
+  
+  Phase-3 cleanup of the Pi IM harness — deny-layer gaps, worker env isolation, and live-text shaping.
+  
+  - **Deny layer (F4–F8)**: vault-injected MCP secret values are validated before injection (a leading `!` or `$`-ref that Pi would re-interpret is rejected, dropping the server; the same check now also covers resolved stdio `env` values); im-mcp.json credentials are no longer accepted as literals (stdio `env` must be `$VAR` refs, HTTP headers must come from `secrets`) and the file is now read-denied too; the IM compaction template neutralizes spoofable `⟦…⟧` sender markers and fence tags in untrusted content (genuine markers become inert `[im:…]` text — sender ids survive as text, but markers no longer carry spoofable authority); Bash access to im-mcp.json / the credential vault / the IM secret+task files gains a path-aware check — each command token is matched against the protected basenames via a real glob translation, so wildcarded-extension (`*.key`, `*.j??n`), bracket (`[m]aster.key`), leading-wildcard (`*mcp*`, `*.json`), quote-concatenation, `$var` / chained-`$var` indirection, `--include=<glob>` flag values, and `find -name` forms are all caught, while broad globs that cannot match (`im-mcp-backup*`, `*.md`, `ls *`) stay allowed; and writes through a symlinked parent or a dangling symlink (single-hop, including a relative symlink target) into a denied dir now resolve the deepest existing ancestor so they are denied. (Multi-hop dangling chains remain fail-open — a documented speedbump limit.)
+  - **Worker env (A)**: `buildChildEnv` is now an allowlist — it no longer inherits provider keys (`ANTHROPIC_*`/`OPENAI_*`/…), `PI_*`, proxy vars, or internal `CCV_*`; only OS basics, locale, and a re-added `CCV_LOG_DIR` / `CLAUDE_CONFIG_DIR` survive. (Real auth already flows vault→loopback-proxy→placeholder models.json.) Note: stripping proxy/CA vars means the worker's egress does not traverse a corporate proxy — see the trade-off note in history. Side effect: because the worker env is allowlisted, stdio MCP servers can no longer resolve `$VAR` credential refs — stdio credentials are effectively unsupported this release (HTTP `secrets` still works).
+  - **Pi live-text (B)**: tool-call-only assistant messages no longer leave blank lines — the `\n\n` separator is added lazily on the next message's first text delta. (Retry de-dup is a documented known limitation: Pi's failure/overflow retry signals have no reliable event point to truncate the failed fragment, so a retried attempt's partial text can briefly appear in the live card; the authoritative final text is unaffected.)
+  
+  Coverage: im-deny.test.js, pi-guard.test.js, pi-mcp.test.js, pi-compact.test.js, im-process-manager.test.js, pi-harness.test.js.
+
 ## 1.9.41
 
 ### Patch Changes
