@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@ccv/core": "0.0.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@larksuiteoapi/node-sdk": "1.66.0",
     "@wecom/aibot-node-sdk": "1.0.7",
     "adm-zip": "^0.6.0",

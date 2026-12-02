@@ -1,10 +1,9 @@
 // Branch-coverage top-up for server/lib/im/im-bridge-core.js — targets the arms the happy-path
 // (im-bridge-core.test.js) + deep (im-bridge-core-deep.test.js) suites leave uncovered:
-//   sendReply catch (sendOne throws), queue-full path, drainQueue no-session (not running /
-//   not claude), __setMaxQueueForTests, coreFetch test-seam, markOrigin slash + unsafe-senderId
-//   arms, extractLastAssistantText edge inputs (missing path / sidechain / non-array content /
-//   non-message lines), chunkText cut-fallback arms, notBound reject, notifyTurnEnd
-//   slot-less / unknown-platform / no-text arms, finalizeAckCard no-handle / no-cfg arms,
+//   sendReply catch (sendOne throws), queue-full path, drainQueue no-session (isSessionAvailable
+//   false), __setMaxQueueForTests, coreFetch test-seam, markOrigin slash + unsafe-senderId
+//   arms, chunkText cut-fallback arms, notBound reject, notifyTurnEnd
+//   slot-less / no-reply-text arms, finalizeAckCard no-handle / no-cfg arms,
 //   resolveAndPersistSender empty-senderId, getBridgeStatus statusFields branch, startBridge
 //   no-deps + disabled-config guards, stopBridge non-owner ack reset.
 //
@@ -13,7 +12,7 @@
 import './_shims/register.mjs';
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -118,17 +117,18 @@ async function waitUntil(pred, { timeout = 1000, interval = 5 } = {}) {
   return !!(await pred());
 }
 
-let injects, ptyEsc, streaming, ptyKind, ptyRunning, skipPerm, injectOk, cfg;
+let injects, interrupted, streaming, available, sendOk, replyText, liveText, cfg;
 
 function deps(getConfig) {
   return {
-    writeToPty: (d) => { if (d === '\x1b') ptyEsc++; },
-    writeToPtySequential: (chunks, cb) => { injects.push(chunks[0]); if (cb) cb(injectOk); },
-    getPtyState: () => ({ running: ptyRunning, exitCode: null }),
-    getPtyKind: () => ptyKind,
-    getPtySkipPermissions: () => skipPerm,
+    sendPrompt: (text, cb) => { injects.push(text); if (cb) cb(sendOk); },
+    interrupt: () => { interrupted++; },
+    isSessionAvailable: () => available,
     isStreaming: () => streaming,
+    getReplyText: () => liveText || replyText,
     getConfig,
+    getLiveText: () => liveText,
+    resetLiveText: () => { liveText = ''; },
   };
 }
 
@@ -147,15 +147,6 @@ function inbound(rec, over = {}) {
   }, over.ackCtx ?? null);
 }
 
-function writeTranscript(text) {
-  const p = join(tmpDir, 'tp-' + Math.random().toString(36).slice(2) + '.jsonl');
-  writeFileSync(p, [
-    JSON.stringify({ type: 'user', message: { content: 'q' } }),
-    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-  ].join('\n'));
-  return p;
-}
-
 before(() => {
   cfg = { enabled: true, appKey: 'a', appSecret: 'a', allowStaffIds: [], maxChunkChars: 3800 };
 });
@@ -169,8 +160,8 @@ beforeEach(async () => {
   recNoRate.onInbound = null; recNoRate.sends = [];
   recResolve.onInbound = null; recResolve.sends = []; recResolve.resolveImpl = null;
   recAckThrow.onInbound = null; recAckThrow.sends = []; recAckThrow.ackThrows = true;
-  injects = []; ptyEsc = 0;
-  streaming = false; ptyKind = 'claude'; ptyRunning = true; skipPerm = false; injectOk = true;
+  injects = []; interrupted = 0;
+  streaming = false; available = true; sendOk = true; replyText = ''; liveText = '';
   cfg = { enabled: true, appKey: 'a', appSecret: 'a', allowStaffIds: [], maxChunkChars: 3800 };
 });
 
@@ -204,13 +195,13 @@ describe('markOrigin 各分支（通过注入字节验证）', () => {
   it('斜杠命令不加 origin 标记（startsWith("/") 真臂）', async () => {
     await core.startBridge('bcPlain', deps(() => cfg));
     await inbound(recPlain, { msgId: 'slash1', content: '/clear' });
-    assert.equal(injects[0], '\x1b[200~/clear\x1b[201~', '斜杠命令保持原样，无 ⟦im⟧ 前缀');
+    assert.equal(injects[0], '/clear', '斜杠命令保持原样，无 ⟦im⟧ 前缀');
   });
 
   it('senderId 含不安全字符时退化为仅平台标记（safe 三元假臂）', async () => {
     await core.startBridge('bcPlain', deps(() => cfg));
     await inbound(recPlain, { msgId: 'unsafe1', content: 'hi', senderId: 'a b:c' }); // 含空格与冒号 → 不安全
-    assert.equal(injects[0], '\x1b[200~⟦im:bcPlain⟧hi\x1b[201~', 'senderId 不安全 → 标记不含 :senderId');
+    assert.equal(injects[0], '⟦im:bcPlain⟧hi', 'senderId 不安全 → 标记不含 :senderId');
   });
 
   it('senderId 非字符串（undefined）时退化为仅平台标记', async () => {
@@ -218,7 +209,7 @@ describe('markOrigin 各分支（通过注入字节验证）', () => {
     await core.startBridge('bcPlain', deps(() => cfg));
     // 第一次入站会绑定会话；senderId 省略 → undefined（非 string）→ safe 三元假臂
     await inbound(recPlain, { msgId: 'noid1', content: 'hi', senderId: undefined });
-    assert.equal(injects[0], '\x1b[200~⟦im:bcPlain⟧hi\x1b[201~');
+    assert.equal(injects[0], '⟦im:bcPlain⟧hi');
   });
 });
 
@@ -233,7 +224,8 @@ describe('sendReply：sendOne 抛错走 catch 分支', () => {
     recPlain.sendOneImpl = () => { calls++; throw new Error('network down'); }; // 仅对 turn_end 回复抛错
     // 多段回复 → 第一段抛错即 break，后续段不发
     const long = Array.from({ length: 4 }, (_, i) => `P${i}`.padEnd(45, 'x')).join('\n\n');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript(long));
+    replyText = long;
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.equal(calls, 1, '抛错后立即 break，仅尝试一段');
     assert.match(core.getBridgeStatus('bcPlain').lastError || '', /network down/);
@@ -259,23 +251,15 @@ describe('__setMaxQueueForTests 未知平台安全返回', () => {
   });
 });
 
-// ─── drainQueue no-session (lines 452-456): !running OR kind!==claude ───
+// ─── drainQueue no-session (isSessionAvailable() === false) ───
 describe('drainQueue 无会话分支', () => {
-  it('PTY 未运行 → 出队并回 noSession（!st.running 真臂）', async () => {
-    ptyRunning = false;
+  it('会话不可用 → 出队并回 noSession（!available 真臂）', async () => {
+    available = false;
     await core.startBridge('bcPlain', deps(() => cfg));
     await inbound(recPlain, { msgId: 'ns1', content: 'go' });
     await waitUntil(() => recPlain.sends.some((s) => /没有活跃|No active/i.test(s.content)));
-    assert.equal(injects.length, 0, 'PTY 未运行不注入');
+    assert.equal(injects.length, 0, '会话不可用不注入');
     assert.ok(recPlain.sends.some((s) => /没有活跃|No active/i.test(s.content)));
-  });
-
-  it('PTY 非 claude 类型 → 回 noSession（getPtyKind()!=="claude" 真臂）', async () => {
-    ptyKind = 'bash';
-    await core.startBridge('bcPlain', deps(() => cfg));
-    await inbound(recPlain, { msgId: 'ns2', content: 'go' });
-    await waitUntil(() => recPlain.sends.some((s) => /没有活跃|No active/i.test(s.content)));
-    assert.equal(injects.length, 0);
   });
 });
 
@@ -387,23 +371,18 @@ describe('notifyTurnEnd 各分支', () => {
   it('无 activeInjection 时只 drainAll 不回复（!activeInjection 真臂）', async () => {
     await core.startBridge('bcPlain', deps(() => cfg));
     // 没有任何注入在飞行 → notifyTurnEnd 应早退，不发任何消息
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('orphan reply'));
+    replyText = 'orphan reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.ok(!recPlain.sends.some((s) => /orphan reply/.test(s.content)), '无 slot 时不消费/不回复');
   });
 
-  it('transcriptPath 在无 slot 时不挂到 activeInjection（前置 && 假臂）', async () => {
-    await core.startBridge('bcPlain', deps(() => cfg));
-    // activeInjection 为 null → `transcriptPath && activeInjection` 短路假臂
-    await assert.doesNotReject(() => core.notifyTurnEnd('s', Date.now(), '/tmp/some.jsonl'));
-  });
-
-  it('extractLastAssistantText 返回空 → 回退 noTextReply（!text 真臂）', async () => {
+  it('getReplyText 返回空 → 回退 noTextReply（!text 真臂）', async () => {
     await core.startBridge('bcPlain', deps(() => cfg));
     await inbound(recPlain, { msgId: 'nt1', content: 'go' });
     await tick();
-    // transcript 不存在 → extract 返回 '' → 用 noTextReply
-    await core.notifyTurnEnd('s', Date.now(), join(tmpDir, 'does-not-exist.jsonl'));
+    // replyText/liveText 均为空 → getReplyText() 返回 '' → 用 noTextReply
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.ok(recPlain.sends.some((s) => /无文本回复|no text reply/i.test(s.content)), '回退到 noTextReply');
   });
@@ -413,11 +392,11 @@ describe('notifyTurnEnd 各分支', () => {
     await inbound(recPlain, { msgId: 'idem1', content: 'go' });
     await tick();
     const ts = Date.now();
-    const tp = writeTranscript('only once');
-    await core.notifyTurnEnd('s', ts, tp);
+    replyText = 'only once';
+    await core.notifyTurnEnd('s', ts, null);
     await tick();
     const firstCount = recPlain.sends.filter((s) => /only once/.test(s.content)).length;
-    await core.notifyTurnEnd('s', ts, tp); // 同 ts 二次 → 早退
+    await core.notifyTurnEnd('s', ts, null); // 同 ts 二次 → 早退
     await tick();
     const secondCount = recPlain.sends.filter((s) => /only once/.test(s.content)).length;
     assert.equal(firstCount, 1);
@@ -429,7 +408,8 @@ describe('notifyTurnEnd 各分支', () => {
     await inbound(recPlain, { msgId: 'noTs1', content: 'go' });
     await tick();
     // ts=0 → `ts && ts === lastRepliedTurnTs` 短路；`ts || null` 取 null
-    await core.notifyTurnEnd('s', 0, writeTranscript('no-ts reply'));
+    replyText = 'no-ts reply';
+    await core.notifyTurnEnd('s', 0, null);
     await tick();
     assert.ok(recPlain.sends.some((s) => /no-ts reply/.test(s.content)));
   });
@@ -503,10 +483,10 @@ describe('startBridge 守卫分支', () => {
     assert.equal(recPlain.connected, false, '运行中不重复 connect');
   });
 
-  it('cfg.enabled=false → no-op（!cfg.enabled 真臂）', async () => {
+  it('cfg 无凭证 → no-op（hasCreds 假臂；enabled 已剥离偏好，spawn 即启用信号）', async () => {
     core.__resetForTests('bcPlain');
-    await core.startBridge('bcPlain', deps(() => ({ enabled: false, appKey: 'a' })));
-    assert.equal(core.isBridgeRunning('bcPlain'), false);
+    await core.startBridge('bcPlain', deps(() => ({ enabled: false, appKey: 'a' }))); // 无 appSecret，但 hasCreds 只看 appKey
+    assert.equal(core.isBridgeRunning('bcPlain'), true, 'spawn 即启用：有凭证即连（不再有 enabled 门）');
   });
 
   it('hasCreds=false → no-op（!hasCreds 真臂）', async () => {
@@ -529,113 +509,6 @@ describe('生命周期未知平台分支', () => {
   });
   it('isBridgeRunning 未知平台返回 false', () => {
     assert.equal(core.isBridgeRunning('no-such-bc'), false);
-  });
-});
-
-// ─── extractLastAssistantText edge inputs ───
-describe('extractLastAssistantText 边界输入', () => {
-  it('空路径返回空串（!transcriptPath 真臂）', () => {
-    assert.equal(core.extractLastAssistantText(''), '');
-    assert.equal(core.extractLastAssistantText(null), '');
-  });
-
-  it('文件不存在返回空串（!existsSync 真臂）', () => {
-    assert.equal(core.extractLastAssistantText(join(tmpDir, 'nope.jsonl')), '');
-  });
-
-  it('跳过 sidechain assistant / sidechain user / 无 type / 非 message 行', () => {
-    const p = join(tmpDir, 'edge-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      '',                                                                            // 空行 → continue
-      'not-json{',                                                                   // parseLine 返回 null → continue
-      JSON.stringify({ foo: 'bar' }),                                                // 无 type → continue
-      JSON.stringify({ type: 'system', subtype: 'x' }),                              // system → 落到末尾注释跳过
-      JSON.stringify({ type: 'user', message: { content: 'real q' } }),             // 真实用户提示 → break 边界
-      JSON.stringify({ type: 'assistant', isSidechain: true, message: { content: [{ type: 'text', text: 'SUB' }] } }), // sidechain assistant → continue
-      JSON.stringify({ type: 'user', isSidechain: true, message: { content: 'sub prompt' } }),                          // sidechain user → continue
-      JSON.stringify({ type: 'assistant', message: { content: 'plain-string-not-array' } }),                            // 非数组 content → 不收集
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'thinking', text: 'T' }, { type: 'text', text: 'KEEP' }] } }), // 收集 text，过滤 thinking
-    ].join('\n'));
-    const out = core.extractLastAssistantText(p);
-    assert.match(out, /KEEP/);
-    assert.ok(!/SUB/.test(out), 'sidechain assistant 文本被跳过');
-    assert.ok(!/plain-string-not-array/.test(out), '非数组 content 不收集');
-  });
-
-  it('assistant 文本块过滤后为空时不 unshift（if(txt) 假臂）', () => {
-    const p = join(tmpDir, 'empt-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'x' }] } }), // 无 text 块 → txt='' → 不收集
-    ].join('\n'));
-    assert.equal(core.extractLastAssistantText(p), '');
-  });
-
-  it('parseLine：合法 JSON 但非对象（数字/字符串/null）返回 null（o&&typeof 假臂）', () => {
-    const p = join(tmpDir, 'pl-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      '42',          // JSON.parse → 42（非对象）→ parseLine 返回 null
-      '"a string"',  // → 字符串（非对象）→ null
-      'null',        // → null（!o）→ null
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'REAL' }] } }),
-    ].join('\n'));
-    const out = core.extractLastAssistantText(p);
-    assert.match(out, /REAL/);
-  });
-});
-
-// ─── isRealUserPrompt 各分支（通过 extract 间接驱动）───
-describe('isRealUserPrompt 各分支', () => {
-  it('字符串空白 content 不构成边界（trim().length===0 假臂 → continue 扫描）', () => {
-    const p = join(tmpDir, 'rup-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'real q' } }),               // 真边界
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'A1' }] } }),
-      JSON.stringify({ type: 'user', message: { content: '   ' } }),                  // 空白字符串 → 非真实提示 → 不 break
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'A2' }] } }),
-    ].join('\n'));
-    const out = core.extractLastAssistantText(p);
-    assert.match(out, /A1/);
-    assert.match(out, /A2/, '空白用户行未当作边界，A1 仍被收集');
-  });
-
-  it('数组仅含 tool_result 视为续接（some 假臂 → 不 break）', () => {
-    const p = join(tmpDir, 'tr-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'real q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'B1' }] } }),
-      JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'r' }] } }), // 仅 tool_result → 续接
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'B2' }] } }),
-    ].join('\n'));
-    const out = core.extractLastAssistantText(p);
-    assert.match(out, /B1/);
-    assert.match(out, /B2/);
-  });
-
-  it('数组含非 tool_result 块（如 text）→ some 真臂 → 当作边界 break', () => {
-    const p = join(tmpDir, 'sb-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'EARLIER' }] } }), // 边界之前
-      // 数组形式的真实用户提示（含 text 块）→ isRealUserPrompt 的 some 返回 true → break
-      JSON.stringify({ type: 'user', message: { content: [{ type: 'text', text: 'user array prompt' }] } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'AFTER' }] } }), // 本回合
-    ].join('\n'));
-    const out = core.extractLastAssistantText(p);
-    assert.match(out, /AFTER/);
-    assert.ok(!/EARLIER/.test(out), '数组真实提示作为边界 break，更早的 assistant 文本不被收集');
-  });
-
-  it('数组仅含 falsy 元素（null）→ some 假臂 → 续接（不 break）', () => {
-    const p = join(tmpDir, 'fn-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'real q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'C1' }] } }),
-      JSON.stringify({ type: 'user', message: { content: [null, false] } }), // 全 falsy → b&&... 为 false → some 假臂
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'C2' }] } }),
-    ].join('\n'));
-    const out = core.extractLastAssistantText(p);
-    assert.match(out, /C1/);
-    assert.match(out, /C2/);
   });
 });
 
@@ -701,9 +574,9 @@ describe('remember 去重边界', () => {
 describe('/stop 无在飞行注入时安全', () => {
   it('无 activeInjection 时 /stop 不解引用 null（三元假臂）', async () => {
     await core.startBridge('bcPlain', deps(() => cfg));
-    // 没有任何注入在飞行（streaming=false, activeInjection=null）→ /stop 走 ESC + 无 stoppedInst
+    // 没有任何注入在飞行（streaming=false, activeInjection=null）→ /stop 走 interrupt + 无 stoppedInst
     await inbound(recPlain, { msgId: 'stop1', content: '/stop' });
-    assert.equal(ptyEsc, 1, 'ESC 已发送');
+    assert.equal(interrupted, 1, 'interrupt 已调用');
     assert.ok(recPlain.sends.some((s) => /中断|Interrupted/i.test(s.content)));
   });
 
@@ -712,10 +585,10 @@ describe('/stop 无在飞行注入时安全', () => {
     await core.startBridge('bcPlain', deps(() => cfg));    // 另一平台发 /stop
     await inbound(recCard, { msgId: 'cstop1', content: 'long task' }); // bcCard 占 slot 并建卡
     await waitUntil(() => recCard.cards.length >= 1);
-    await inbound(recPlain, { msgId: 'pstop1', content: '/stop' });     // bcPlain 中断共享 PTY
+    await inbound(recPlain, { msgId: 'pstop1', content: '/stop' });     // bcPlain 触发 interrupt（会话全局）
     await waitUntil(() => recCard.updates.some((u) => u.status === 'interrupted'));
     assert.ok(recCard.updates.some((u) => u.status === 'interrupted'), 'owner 的 ack 卡被 finalize 为 interrupted');
-    assert.equal(ptyEsc, 1);
+    assert.equal(interrupted, 1);
   });
 });
 
@@ -750,15 +623,15 @@ describe('ack 卡返回 null / 抛错回退 sendReply', () => {
 
 // ─── inject-failed path (lines 495-504) ───
 describe('注入失败回收 slot（inject-failed）', () => {
-  it('writeToPtySequential 回调 ok=false → inject-failed 审计 + 回退发送', async () => {
-    injectOk = false;
+  it('sendPrompt 回调 ok=false → inject-failed 审计 + 回退发送', async () => {
+    sendOk = false;
     cfg = { ...cfg, ackCard: false }; // 关卡，走 finalizeAckCard 无 handle → sendReply 回退
     await core.startBridge('bcPlain', deps(() => cfg));
     await inbound(recPlain, { msgId: 'if1', content: 'will fail' });
     await waitUntil(() => recPlain.sends.some((s) => /注入失败|Injection failed/i.test(s.content)));
     assert.ok(recPlain.sends.some((s) => /注入失败|Injection failed/i.test(s.content)));
     // slot 已释放 → 新消息可再注入
-    injectOk = true;
+    sendOk = true;
     await inbound(recPlain, { msgId: 'if2', content: 'ok now' });
     assert.ok(injects.some((x) => /ok now/.test(x)), 'slot 释放后可再注入');
   });
@@ -772,7 +645,8 @@ describe('notifyTurnEnd owner 实例丢失', () => {
     await core.startBridge('bcPlain', deps(() => cfg));
     await inbound(recPlain, { msgId: 'oi1', content: 'go' });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('reply ok'));
+    replyText = 'reply ok';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await waitUntil(() => recPlain.sends.some((s) => /reply ok/.test(s.content)));
     assert.ok(recPlain.sends.some((s) => /reply ok/.test(s.content)));
   });
@@ -784,7 +658,8 @@ describe('card 更新多段 / 回退 / 异常路径', () => {
     await core.startBridge('bcCard', deps(() => cfg));
     await inbound(recCard, { msgId: 'cu1', content: 'go' });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('single reply'));
+    replyText = 'single reply';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await waitUntil(() => recCard.updates.length >= 1);
     assert.equal(recCard.updates.length, 1);
     assert.match(recCard.updates[0].text, /single reply/);
@@ -796,7 +671,8 @@ describe('card 更新多段 / 回退 / 异常路径', () => {
     await inbound(recCard, { msgId: 'cu2', content: 'go' });
     await tick();
     const long = Array.from({ length: 3 }, (_, i) => `seg${i} ` + 'q'.repeat(115)).join('\n\n');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript(long));
+    replyText = long;
+    await core.notifyTurnEnd('s', Date.now(), null);
     await waitUntil(() => recCard.updates.length >= 1 && recCard.sends.length >= 1);
     assert.equal(recCard.updates.length, 1);
     assert.ok(recCard.sends.length >= 1, '溢出段经 sendOne');
@@ -807,7 +683,8 @@ describe('card 更新多段 / 回退 / 异常路径', () => {
     await core.startBridge('bcCard', deps(() => cfg));
     await inbound(recCard, { msgId: 'cu3', content: 'go' });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('fallback text'));
+    replyText = 'fallback text';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await waitUntil(() => recCard.sends.some((s) => /fallback text/.test(s.content)));
     assert.ok(recCard.sends.some((s) => /fallback text/.test(s.content)));
   });
@@ -817,7 +694,8 @@ describe('card 更新多段 / 回退 / 异常路径', () => {
     await core.startBridge('bcCard', deps(() => cfg));
     await inbound(recCard, { msgId: 'cu4', content: 'go' });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('still sent'));
+    replyText = 'still sent';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await waitUntil(() => recCard.sends.some((s) => /still sent/.test(s.content)));
     assert.ok(recCard.sends.some((s) => /still sent/.test(s.content)));
   });
@@ -829,7 +707,8 @@ describe('card 更新多段 / 回退 / 异常路径', () => {
     await tick();
     recCard.sendOneImpl = () => { throw new Error('send overflow fail'); };
     const long = Array.from({ length: 3 }, (_, i) => `seg${i} ` + 'q'.repeat(115)).join('\n\n');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript(long));
+    replyText = long;
+    await core.notifyTurnEnd('s', Date.now(), null);
     await waitUntil(() => /send overflow fail/.test(core.getBridgeStatus('bcCard').lastError || ''));
     assert.match(core.getBridgeStatus('bcCard').lastError || '', /send overflow fail/);
   });
@@ -843,17 +722,10 @@ describe('notifyTurnEnd 非卡路径 sendReply 抛错', () => {
     await inbound(recPlain, { msgId: 'ne1', content: 'go' });
     await tick();
     recPlain.sendOneImpl = () => { throw 'plain string err'; }; // 非 Error → e?.message undefined → 取 e
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('reply text'));
+    replyText = 'reply text';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await waitUntil(() => /plain string err/.test(core.getBridgeStatus('bcPlain').lastError || ''));
     assert.match(core.getBridgeStatus('bcPlain').lastError || '', /plain string err/);
-  });
-});
-
-// ─── extractLastAssistantText readFileSync catch (line 287: pass a directory) ───
-describe('extractLastAssistantText 读文件异常', () => {
-  it('路径是目录 → readFileSync 抛错 → catch 返回空串（line 287）', () => {
-    // 目录存在但 readFileSync 抛 EISDIR
-    assert.equal(core.extractLastAssistantText(tmpDir), '');
   });
 });
 

@@ -18,6 +18,7 @@ const { saveConfig } = await import('../server/lib/im/im-config.js');
 const { imDir, acquireImLock, updateImLockPort, readImLock, clearImLock } = await import('../server/lib/im/im-lock.js');
 const {
   buildChildEnv, spawnImProcess, stopImProcess, getImProcessStatus, reconcileImProcesses,
+  isImRunning, __resetImRuntimeForTests,
 } = await import('../server/lib/im/im-process-manager.js');
 
 let n = 0;
@@ -172,40 +173,43 @@ describe('im-process-manager: stopImProcess', () => {
   });
 });
 
-describe('im-process-manager: reconcileImProcesses', () => {
+describe('im-process-manager: reconcileImProcesses (adopt-only — never spawns)', () => {
   beforeEach(() => {
     mkdirSync(LOG_DIR, { recursive: true });
     try { rmSync(join(LOG_DIR, 'preferences.json'), { force: true }); } catch { /* noop */ }
+    __resetImRuntimeForTests();
   });
 
-  it('spawns enabled platforms that are dead; skips disabled', async () => {
-    // enable dingtalk only
-    saveConfig('dingtalk', { enabled: true, appKey: 'k', appSecret: 's' });
+  it('never spawns: the start state is in-memory, not persisted (no auto-spawn on boot)', async () => {
+    // 即便某平台有完整配置，reconcile 也不再拉起（启动状态不写盘，主重启后不自动拉起已停 IM）。
+    saveConfig('dingtalk', { appKey: 'k', appSecret: 's' });
     const records = [];
-    const spawned = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
-    assert.deepEqual(spawned, ['dingtalk']);
-    assert.equal(records.length, 1);
-    assert.deepEqual(records[0].args.slice(-3), ['--im-sdk', 'dingtalk', '--no-open']);
+    const adopted = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
+    assert.deepEqual(adopted, [], 'nothing alive → nothing adopted');
+    assert.equal(records.length, 0, 'reconcile NEVER spawns (adopt-only)');
   });
 
-  it('does NOT spawn when an enabled platform already has a live (ready) worker', async () => {
-    saveConfig('feishu', { enabled: true, appId: 'k', appSecret: 's' });
-    // simulate a live worker: lock with a port + probe says ready
+  it('adopts a live (ready) detached worker into the runtime state without spawning', async () => {
+    // 存活的 detached worker（如上次主进程残留）被认养为 running，但不新拉。
     acquireImLock('feishu');
     updateImLockPort('feishu', 7051);
     const records = [];
-    const spawned = await reconcileImProcesses({
+    const adopted = await reconcileImProcesses({
       spawnImpl: fakeSpawn(records),
       probe: async () => ({ ok: true, connected: true, pid: process.pid }),
     });
-    assert.ok(!spawned.includes('feishu'));
-    assert.equal(records.length, 0);
+    assert.ok(adopted.includes('feishu'), 'live worker adopted');
+    assert.equal(records.length, 0, 'no spawn for an already-live worker');
+    assert.equal(isImRunning('feishu'), true, 'adopted worker marked running');
     clearImLock('feishu');
+    __resetImRuntimeForTests();
   });
 
-  it('spawns nothing when no platform is enabled', async () => {
+  it('adopts nothing and marks not-running when no worker is alive', async () => {
     const records = [];
-    const spawned = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
-    assert.deepEqual(spawned, []);
+    const adopted = await reconcileImProcesses({ spawnImpl: fakeSpawn(records) });
+    assert.deepEqual(adopted, []);
+    assert.equal(records.length, 0);
+    assert.equal(isImRunning('dingtalk'), false, 'no live worker → not running');
   });
 });

@@ -16,7 +16,7 @@ English | [简体中文](./docs/README.zh.md) | [繁體中文](./docs/README.zh-
 
 ### Prerequisites
 
-* Make sure nodejs 20.0.0+ is installed; [Download and install](https://nodejs.org)
+* Make sure nodejs 22.19.0+ is installed; [Download and install](https://nodejs.org)
 * Make sure claude code is installed; [Installation guide](https://github.com/anthropics/claude-code)
 
 ### Install ccv

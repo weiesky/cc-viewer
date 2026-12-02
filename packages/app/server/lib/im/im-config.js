@@ -35,12 +35,11 @@ const DESCRIPTORS = {
     prefKey: 'dingtalk',
     allowListField: 'allowStaffIds',
     defaults: {
-      enabled: false, appKey: '', appSecret: '', allowStaffIds: [],
+      appKey: '', appSecret: '', allowStaffIds: [],
       maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, cardTemplateId: '', aiCardTemplateId: '', aiCardStreamKey: '',
-      proxyProfileId: '',
+      proxyProfileId: '', usageFooter: false,
     },
     fields: [
-      { key: 'enabled', type: 'bool' },
       { key: 'appKey', type: 'cred' },
       { key: 'appSecret', type: 'secret' },
       { key: 'allowStaffIds', type: 'idlist' },
@@ -56,17 +55,18 @@ const DESCRIPTORS = {
       // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
       // takes effect after this IM worker restarts.
       { key: 'proxyProfileId', type: 'string' },
+      // Opt-in: append a per-turn token/cost footer to each reply.
+      { key: 'usageFooter', type: 'bool', default: false },
     ],
   },
   feishu: {
     prefKey: 'feishu',
     allowListField: 'allowUserIds',
     defaults: {
-      enabled: false, appId: '', appSecret: '', region: 'feishu', allowUserIds: [],
-      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '',
+      appId: '', appSecret: '', region: 'feishu', allowUserIds: [],
+      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '', usageFooter: false,
     },
     fields: [
-      { key: 'enabled', type: 'bool' },
       { key: 'appId', type: 'cred' },
       { key: 'appSecret', type: 'secret' },
       { key: 'region', type: 'region' },
@@ -80,17 +80,18 @@ const DESCRIPTORS = {
       // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
       // takes effect after this IM worker restarts.
       { key: 'proxyProfileId', type: 'string' },
+      // Opt-in: append a per-turn token/cost footer to each reply.
+      { key: 'usageFooter', type: 'bool', default: false },
     ],
   },
   wecom: {
     prefKey: 'wecom',
     allowListField: 'allowUserIds',
     defaults: {
-      enabled: false, botId: '', secret: '', allowUserIds: [],
-      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '',
+      botId: '', secret: '', allowUserIds: [],
+      maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '', usageFooter: false,
     },
     fields: [
-      { key: 'enabled', type: 'bool' },
       { key: 'botId', type: 'cred' },
       { key: 'secret', type: 'secret' },
       { key: 'allowUserIds', type: 'idlist' },
@@ -102,6 +103,8 @@ const DESCRIPTORS = {
       // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
       // takes effect after this IM worker restarts.
       { key: 'proxyProfileId', type: 'string' },
+      // Opt-in: append a per-turn token/cost footer to each reply.
+      { key: 'usageFooter', type: 'bool', default: false },
     ],
   },
   discord: {
@@ -109,11 +112,10 @@ const DESCRIPTORS = {
     allowListField: 'allowUserIds',
     defaults: {
       // 1900 < Discord's hard 2000-char/message limit (the adapter also hard-splits as defense).
-      enabled: false, botToken: '', allowUserIds: [],
-      maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: '',
+      botToken: '', allowUserIds: [],
+      maxChunkChars: 1900, blockOnSkipPermissions: false, ackCard: true, proxyProfileId: '', usageFooter: false,
     },
     fields: [
-      { key: 'enabled', type: 'bool' },
       { key: 'botToken', type: 'secret' }, // Discord's only credential (one secret, no separate cred)
       { key: 'allowUserIds', type: 'idlist' },
       { key: 'maxChunkChars', type: 'chunk', default: 1900 }, // < Discord's 2000-char limit
@@ -122,6 +124,8 @@ const DESCRIPTORS = {
       // Proxy hot-switch profile id (an entry in profile.json). Empty follows the global default;
       // takes effect after this IM worker restarts.
       { key: 'proxyProfileId', type: 'string' },
+      // Opt-in: append a per-turn token/cost footer to each reply.
+      { key: 'usageFooter', type: 'bool', default: false },
     ],
   },
 };

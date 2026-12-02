@@ -25,8 +25,10 @@ async function dingtalkStatus(req, res, parsedUrl, isLocal, deps) {
   // 主进程经 manager 报 detached worker 的进程/连接状态。
   let conn;
   let processInfo = null;
+  let running;
   if (deps.dingtalk.isWorker) {
     conn = deps.dingtalk.getBridgeStatus();
+    running = true; // a worker exists only because it was started
   } else {
     processInfo = await deps.dingtalk.getProcessStatus();
     conn = {
@@ -35,7 +37,11 @@ async function dingtalkStatus(req, res, parsedUrl, isLocal, deps) {
       connectionState: processInfo.connectionState,
       lastError: processInfo.lastError ?? null,
     };
+    running = processInfo.running;
   }
+  // Start state is runtime (in-memory / liveness-adopted), not a stored preference. Synthesize
+  // `enabled` from it so the status chip / settings toggle keep working unchanged.
+  const state = { ...loadDingTalkState(), enabled: running };
   res.writeHead(200, JSON_HEADERS);
   if (!isLocal) {
     // Authenticated remote admin (container/cloud): full process/connection state (incl.
@@ -43,7 +49,7 @@ async function dingtalkStatus(req, res, parsedUrl, isLocal, deps) {
     // stays loopback-only (the frontend edit form only reads hasSecret).
     if (isAdminReq(req, isLocal)) {
       res.end(JSON.stringify({
-        ...loadDingTalkState(),
+        ...state,
         connection: conn,
         process: processInfo,
         pid: deps.dingtalk.isWorker ? process.pid : (processInfo?.pid ?? null),
@@ -52,15 +58,15 @@ async function dingtalkStatus(req, res, parsedUrl, isLocal, deps) {
     }
     // connectionState passes through as-is; lastError stays loopback-only (non-admin remote).
     res.end(JSON.stringify({
-      enabled: loadDingTalkState().enabled,
-      hasSecret: loadDingTalkState().hasSecret,
+      enabled: running,
+      hasSecret: state.hasSecret,
       connection: { running: conn.running, connected: conn.connected, connectionState: conn.connectionState },
     }));
     return;
   }
   // 本机(127.0.0.1)= admin / manager 探活：附带明文 appSecret 与 pid（供身份匹配）。
   res.end(JSON.stringify({
-    ...loadDingTalkState(),
+    ...state,
     appSecret: loadDingTalkConfig().appSecret,
     connection: conn,
     process: processInfo,
@@ -90,12 +96,15 @@ function dingtalkConfigPost(req, res, parsedUrl, isLocal, deps) {
     const staff = Array.isArray(incoming.allowStaffIds)
       ? incoming.allowStaffIds.filter((s) => typeof s === 'string' && s.trim())
       : [];
-    if (incoming.enabled && staff.length === 0) {
+    // 期望的启动态：enabled 是 START 控制信号（不写盘 —— 启动状态是运行态，跟随主进程）。body 显式携带
+    // 则用之，否则保持当前运行态不变（纯配置保存不动进程）。
+    const wantEnabled = ('enabled' in incoming) ? !!incoming.enabled : deps.dingtalk.isRunning();
+    if (wantEnabled && staff.length === 0) {
       console.warn('[CC Viewer] IM dingtalk enabled with EMPTY allowlist — bind-first-conversation; the first conversation to message can drive this --dangerously-skip-permissions session');
     }
-    // saveDingTalkConfig preserves the stored secret when appSecret is empty/omitted.
-    const saved = saveDingTalkConfig({
-      enabled: incoming.enabled,
+    // saveDingTalkConfig preserves the stored secret when appSecret is empty/omitted. `enabled` is a
+    // start signal only — NOT persisted (start state is runtime, follows the main process).
+    saveDingTalkConfig({
       appKey: incoming.appKey,
       appSecret: incoming.appSecret,
       allowStaffIds: incoming.allowStaffIds,
@@ -109,16 +118,18 @@ function dingtalkConfigPost(req, res, parsedUrl, isLocal, deps) {
       // let normalize() reset it to ''. Preserve the stored value in that case (mirrors the
       // secret-field "empty = keep" convention) so a legacy full save cannot silently clear the pin.
       proxyProfileId: 'proxyProfileId' in incoming ? incoming.proxyProfileId : loadDingTalkConfig().proxyProfileId,
+      // Same version-skew preservation for usageFooter: a legacy full save must not flip it off.
+      usageFooter: 'usageFooter' in incoming ? incoming.usageFooter : loadDingTalkConfig().usageFooter,
     });
     // 驱动进程管理器（替代旧的在进程 reloadBridge）：启用→重启 worker，停用→停 worker。
     try {
-      if (saved?.enabled ?? incoming.enabled) await deps.dingtalk.restartProcess();
+      if (wantEnabled) await deps.dingtalk.restartProcess();
       else await deps.dingtalk.stopProcess();
     } catch (e) {
       console.error('[CC Viewer] IM config apply failed for dingtalk:', e?.message || e);
     }
     res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ...loadDingTalkState(), connection: { running: !!(saved?.enabled ?? incoming.enabled), connected: false, connectionState: 'disconnected' } }));
+    res.end(JSON.stringify({ ...loadDingTalkState(), enabled: wantEnabled, connection: { running: wantEnabled, connected: false, connectionState: 'disconnected' } }));
   });
 }
 

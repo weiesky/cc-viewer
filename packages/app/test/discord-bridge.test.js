@@ -1,7 +1,7 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -39,16 +39,17 @@ function installFakeSdk() {
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-let injects, cfg, streaming, ptyKind, ptyRunning, skipPerm, injectOk;
+let injects, cfg, streaming, available, interrupted, replyText, liveText, sendOk;
 function deps() {
   return {
-    writeToPty: () => {},
-    writeToPtySequential: (chunks, cb) => { injects.push(chunks[0]); if (cb) cb(injectOk); },
-    getPtyState: () => ({ running: ptyRunning, exitCode: null }),
-    getPtyKind: () => ptyKind,
-    getPtySkipPermissions: () => skipPerm,
+    sendPrompt: (text, cb) => { injects.push(text); if (cb) cb(sendOk); },
+    interrupt: () => { interrupted++; },
+    isSessionAvailable: () => available,
     isStreaming: () => streaming,
+    getReplyText: () => liveText || replyText,
     getConfig: () => cfg,
+    getLiveText: () => liveText,
+    resetLiveText: () => { liveText = ''; },
   };
 }
 
@@ -74,7 +75,7 @@ beforeEach(async () => {
   installFakeSdk();
   injects = [];
   cfg = { enabled: true, botToken: 'goodtoken', allowUserIds: [], maxChunkChars: 1900 };
-  streaming = false; ptyKind = 'claude'; ptyRunning = true; skipPerm = false; injectOk = true;
+  streaming = false; available = true; interrupted = 0; replyText = ''; liveText = ''; sendOk = true;
   await core.startBridge('discord', deps());
 });
 
@@ -99,13 +100,13 @@ describe('discord inbound', () => {
   it('injects a guild message with the ⟦im:discord⟧ marker', async () => {
     receive({ guild: { id: 'g1' }, content: 'look here' });
     await tick();
-    assert.equal(injects[0], '\x1b[200~⟦im:discord:alice⟧look here\x1b[201~');
+    assert.equal(injects[0], '⟦im:discord:alice⟧look here');
   });
 
   it('strips a leading bot mention', async () => {
     receive({ content: '<@123> do this' });
     await tick();
-    assert.equal(injects[0], '\x1b[200~⟦im:discord:alice⟧do this\x1b[201~');
+    assert.equal(injects[0], '⟦im:discord:alice⟧do this');
   });
 
   it('ignores the bot\'s own / other bot messages (loop guard)', async () => {
@@ -129,24 +130,16 @@ describe('discord inbound', () => {
     assert.equal(injects.length, 0);
     receive({ authorId: 'alice', content: 'ok' });
     await tick();
-    assert.equal(injects[0], '\x1b[200~⟦im:discord:alice⟧ok\x1b[201~');
+    assert.equal(injects[0], '⟦im:discord:alice⟧ok');
   });
 });
 
 describe('discord outbound', () => {
-  function writeTranscript(text) {
-    const p = join(tmpDir, 'tp-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-    ].join('\n'));
-    return p;
-  }
-
   it('replies to a DM via users.fetch().createDM() — NOT channels.fetch (the #9624 path)', async () => {
     receive({ authorId: 'bob', content: 'hi' }); // DM (no guild)
     await tick(); await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('dm answer'));
+    replyText = 'dm answer';
+    await core.notifyTurnEnd('s', Date.now(), null);
     assert.ok(rec.usersFetch.length > 0 && rec.usersFetch.every((u) => u === 'bob'), 'all usersFetch must be for bob');
     assert.equal(rec.channelsFetch.length, 0, 'must not channels.fetch a DM');
     assert.equal(rec.sends.at(-1).via, 'dm');
@@ -156,7 +149,8 @@ describe('discord outbound', () => {
   it('replies to a guild channel via channels.fetch()', async () => {
     receive({ guild: { id: 'g1' }, channelId: 'chan9', content: 'hi' });
     await tick(); await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('guild answer'));
+    replyText = 'guild answer';
+    await core.notifyTurnEnd('s', Date.now(), null);
     assert.ok(rec.channelsFetch.length > 0 && rec.channelsFetch.every((c) => c === 'chan9'), 'all channelsFetch must be for chan9');
     assert.equal(rec.sends.at(-1).via, 'channel');
   });

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- fix(im): **IM 启动状态剥离偏好为内存运行态** — IM 平台的 `enabled` 不再写入 preferences.json，启停改为跟随主 ccv 进程的内存运行态（im-process-manager 的 runtime map），第二个终端启动 ccv 不会再把你在别处停掉的 IM 重新拉起。主进程启动不再按存储的 enabled 自动拉起 worker（reconcile 改为「认养存活的 detached worker、绝不新拉」）；status 路由从运行态合成 `enabled`，设置开关/状态徽标/标签栏行为不变；worker 的 bridge 不再以 `cfg.enabled` 为门（被 spawn 即启用信号）。其余配置项（凭证/白名单/代理 profile/usage footer 等）仍留偏好不受影响。Coverage: `im-process-manager.test.js`, `im-routes-gap.test.js`, `api-im.test.js`, `branch-lib-im-process-manager.test.js`, `*-config.test.js`, `dingtalk-bridge.test.js`, `branch-lib-im-bridge-core.test.js`。
+
+- feat(im): **Pi 回复用量/费用脚注** — 新增默认关闭的平台开关「用量与费用脚注」（设置面板可开）：回合结束在回复尾部追加 `· 12.3k in / 1.2k out · $0.043`（模型无定价时省略金额），覆盖 4 平台全部回复路径（流式卡/普通卡/纯文本）。统计为 harness 回合开始快照、`agent_settled` 结算的差值。Coverage: `pi-harness.test.js`, `im-bridge-core(-deep).test.js`, `*-config.test.js`, `im-usage-footer-i18n.test.js`。
+
+- feat(im): **Pi 自动压缩 IM 定制模板** — 通过 `session_before_compact` 扩展用 IM 模板生成压缩摘要（保留 ⟦im:id:sender⟧ 发送者标记、用户指令与未决事项）；失败/超长/中止时显式回退 Pi 默认摘要。harness 新增 `bindExtensions` 启动绑定（扩展激活的前提）。Coverage: `pi-compact.test.js`, `pi-harness.test.js`。
+
+- feat(im): **Pi MCP 运维白名单** — 从 `LOG_DIR/im-mcp.json` 加载 MCP 服务器（stdio/https）：配置经 sanitize（拒 `!` 前缀 shell 值、非 loopback 的 http、字面值密钥），密钥经凭据库内存注入，强制 `direct` 曝光并禁用 codemode；im-deny 写保护该文件，MCP 工具按服务器白名单过滤 + 路径类输入复用 deny 规则，resource 工具显式禁用。Coverage: `pi-mcp.test.js`, `pi-guard.test.js`, `im-deny.test.js`。
+
+- feat(web+server): **IM 设置面板在生效代理配置为 Claude 官方登录时常显警告** — IM worker 运行在 Pi 上，无法使用 Claude 官方登录（OAuth/Default）。当生效代理配置为 Default / 不存在 / 缺 baseURL 时，设置面板顶部显示警告，引导用户在「高级设置 → 选择大模型」选择带 baseURL 的自定义代理配置。判定由服务端 `GET /api/im/:platform/status` 的 `proxyProfile` 字段给出（与 worker 启动门禁同源），前端轮询展示。Coverage: `pi-models.test.js`, `im-status-proxy-profile.test.js`, `im-proxy-profile-warn.test.js`。
+
+- feat(server): **IM worker（钉钉/飞书/企微/Discord）harness 由 Claude Code 切换为 Pi** — 改用进程内 Pi SDK（`@earendil-works/pi-coding-agent@1.7.0`，精确锁版）。移除 `--im-pty` 形态（PTY worker、interceptor 逐字旁路、sdk-manager IM 分支、im-permissions 一并删除），`--im`/`--im-sdk` 现启动 Pi 会话。回合边界改用 Pi 原生 `agent_settled` 事件、逐字流改用 `text_delta`，替代原启发式空闲轮询与 SSE 旁路。fail-closed 的 Pi guard 把小写工具名归一化到既有 `evaluateImDeny` 规则（未知工具默认拒；codemode/tool_search/powershell/危险 MCP 模式拦截），guard 未加载即拒绝启动。凭据进程隔离：models.json 只写占位 key、worker 内经回环代理由 vault 注入真 key，明文 key 不落盘也不进 agent 进程。IM worker 需配置非 Default 的自定义代理 profile（不支持 Claude 官方登录 OAuth）。要求 Node ≥ 22.19。Coverage: `pi-guard.test.js`, `pi-harness.test.js`, `pi-models.test.js`, `pi-loopback-e2e.test.js`, `interceptor-loopback-bypass.test.js`, `im-bridge-core.test.js`, `im-bridge-core-deep.test.js`, `branch-lib-im-bridge-core.test.js`, `dingtalk-bridge.test.js`, `feishu-bridge.test.js`, `wecom-bridge.test.js`, `discord-bridge.test.js`, `cli-modes.test.js`, `branch-cli.test.js`, `compact-inject-wiring.test.js`, `pty-manager-gap.test.js`, `sdk-manager-query.test.js`, `sdk-unattended.test.js`。
+
 - feat(web+server): **下调上下文压缩水位** — 内置默认压缩规则的提醒水位从 75% 提前到 70%（按 `executionTiming` 弹气泡提醒）；流式强制压缩水位从 960K 提前到 900K tokens（硬编码、不可配置），达到即打断当前会话并注入默认压缩脚本。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `compact-inject-wiring.test.js`。
 
 - feat(web): **新增 Agent-Loop 分析时间轴** — 左侧栏新增入口，点击弹出全屏分析窗：主 Agent 在上分「思考」与「工具调用」两条泳道，子 Agent/Teammate 各占一行标出进场/退场；顶部缩略图可拖动/缩放主时间轴，点击分段在右侧查看工具入参/结果详情；轮次面包屑点击缩放至该轮，双击分段放大；「压缩空闲」默认开启把空闲间隔折叠为固定宽条带；「跟随最新」实时会话固定到最新。打开弹窗自动加载全部历史（limit=0），关闭重连回窗口化。时长由请求边界估算。Coverage: `agent-loop-model.test.js`, `agent-loop-i18n.test.js`。

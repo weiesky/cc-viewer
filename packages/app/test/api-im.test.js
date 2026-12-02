@@ -97,13 +97,16 @@ describe('Generic /api/im/:platform config API (loopback=admin)', { concurrency:
     const res = await httpRequest(port, '/api/im/feishu/config', { method: 'POST', body: { enabled: false, applyProcess: false } });
     assert.equal(res.status, 200);
     const d = res.json();
-    assert.equal(d.enabled, false, 'enabled flips to false');
+    assert.equal(d.enabled, false, 'enabled (runtime) reads false after a stop signal');
     assert.equal(d.appId, 'cli_full', 'cred (appId) must be preserved, not wiped to default');
     assert.equal(d.region, 'lark', 'region must be preserved (not reverted to feishu)');
     assert.deepEqual(d.allowUserIds, ['ou_a', 'ou_b'], 'allowlist must be preserved');
     assert.equal(d.maxChunkChars, 4000, 'chunk size preserved');
     assert.equal(d.ackCard, false, 'bool field preserved');
     assert.equal(d.hasSecret, true, 'secret preserved');
+    // enabled 是运行态信号，不写盘：loadConfig 不再携带它。
+    const { loadConfig } = await import('../server/lib/im/im-config.js');
+    assert.equal('enabled' in loadConfig('feishu'), false, 'enabled is NOT persisted to preferences (runtime start state)');
   });
 
   // 回归守卫：非对象 JSON body（null/"str"/42/true 是合法 JSON，会越过 400「Invalid JSON」闸门）
@@ -170,7 +173,8 @@ describe('Generic /api/im/:platform config API (loopback=admin)', { concurrency:
   });
 
   // applyProcess:false 旁路（前端 onBlur 自动保存用）：持久化配置但不驱动进程，故不会 spawn worker。
-  // 用 enabled:true + applyProcess:false 断言：enabled 落盘、但 process 仍 dead（没起 worker），且 applyProcess 不入盘。
+  // 用 enabled:true + applyProcess:false 断言：配置落盘、但 process 仍 dead（没起 worker）。注意 enabled
+  // 现在是运行态信号（不写盘）——applyProcess:false 不驱动进程 → 运行态保持 stopped → status 读 false。
   it('POST config with applyProcess:false persists config but does NOT spawn a worker', async () => {
     const res = await httpRequest(port, '/api/im/wecom/config', {
       method: 'POST',
@@ -178,12 +182,13 @@ describe('Generic /api/im/:platform config API (loopback=admin)', { concurrency:
     });
     assert.equal(res.status, 200);
     const st = await httpRequest(port, '/api/im/wecom/status');
-    assert.equal(st.json().enabled, true, 'enabled is persisted even with applyProcess:false');
+    assert.equal(st.json().enabled, false, 'enabled is runtime — applyProcess:false does not start the worker, so it reads false');
     assert.equal(st.json().process.state, 'dead', 'no worker spawned (applyProcess:false bypasses restart)');
     assert.equal(st.json().process.port, null, 'no port since no worker');
     assert.equal('applyProcess' in st.json(), false, 'applyProcess is a control flag, never persisted');
-    // 复位，避免给后续测试留下 enabled:true 脏态
-    await httpRequest(port, '/api/im/wecom/config', { method: 'POST', body: { enabled: false, applyProcess: false } });
+    // enabled 不写盘：loadConfig 不携带它。
+    const { loadConfig } = await import('../server/lib/im/im-config.js');
+    assert.equal('enabled' in loadConfig('wecom'), false, 'enabled is NOT persisted (runtime start state)');
   });
 
   it('GET /api/im/:platform/senders returns {} when none recorded', async () => {

@@ -43,6 +43,25 @@ let _livePort = null;
 let _liveProtocol = 'http';
 export function setLivePort(port, protocol) { _livePort = port ? String(port) : null; _liveProtocol = protocol || 'http'; }
 
+// Pi IM worker only: the origin of the in-process loopback proxy (e.g. http://127.0.0.1:7053).
+// Requests whose target origin matches it are passed straight through at the very top of the
+// patched fetch — BEFORE any requestEntry / logging / URL+model+auth rewriting. Without this the
+// Pi agent's Headers-instance request to the loopback proxy would be intercepted and rewritten to
+// the real upstream (auth NOT replaced because the headers are a Headers instance), so the
+// placeholder key would leak upstream with a 401 and the request would never reach the proxy.
+let _loopbackProxyBypassOrigin = null;
+/**
+ * Set the loopback-proxy origin that the patched fetch must pass through untouched (Pi IM worker).
+ * The proxy's own outbound hop carries `x-cc-viewer-trace` and is NEVER bypassed (so the real
+ * apiKey injection + logging still run on the proxy→upstream hop). Pass null to clear.
+ */
+export function setLoopbackProxyBypassPort(port) {
+  if (port == null) { _loopbackProxyBypassOrigin = null; return; }
+  const n = Number(port);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`[ccv] invalid loopback proxy port: ${port}`);
+  _loopbackProxyBypassOrigin = `http://127.0.0.1:${n}`;
+}
+
 // 流式请求的实时状态（供 server.js SSE 推送）
 // Per-workspace (2026-10): state is keyed by producer scope ('' = the bound
 // project — the legacy singleton bucket; a foreign project/instance gets its
@@ -200,26 +219,6 @@ export function _scopeStampForChunk(entry) {
   if (typeof entry._resumeProject === 'string' && entry._resumeProject) out.project = entry._resumeProject;
   if (typeof entry._ccvInstance === 'string' && entry._ccvInstance) out.instance = entry._ccvInstance;
   return out;
-}
-
-// ─── IM 逐字流式的文本源 ───
-// 钉钉 AI 卡片流式（server/lib/adapters/dingtalk-adapter.js）需要「对话过程中」的主 agent 增量文本。
-// 复用本拦截器对主 agent SSE 的增量解析，累计 text_delta（跳过 thinking_delta，与 im-bridge-core
-// 的 extractLastAssistantText「只取 text 块」一致），供 IM bridge 节流推送给钉钉 /card/streaming。
-// 关键：按「注入轮次」重置 —— 由 bridge 在 armActiveInjection 时调 resetImLiveText()。**绝不**在
-// resetStreamingState() 内重置：带工具的回合中间 streamingState 会 false↔true（每个 Anthropic API
-// 调用各一次），那样会把半截回复清空，typewriter 跨工具间隙断流。
-// 默认仅 IM worker 进程（CCV_IM_PLATFORM 已设）采集，其它进程零成本、不解析。
-let _imLiveText = '';
-const _imCaptureEnabled = !!process.env.CCV_IM_PLATFORM;
-export function getImLiveText() { return _imLiveText; }
-export function resetImLiveText() { _imLiveText = ''; }
-// 判定一个 SSE event 是否为可见正文 text_delta（跳过 thinking_delta / 工具入参 / 其它），是则返回其
-// 文本片段，否则 null。抽成纯函数：既给下方采集循环复用，也便于单测覆盖「只收 text_delta」规则。
-export function imTextDeltaOf(ev) {
-  return (ev && ev.type === 'content_block_delta'
-    && ev.delta && ev.delta.type === 'text_delta'
-    && typeof ev.delta.text === 'string') ? ev.delta.text : null;
 }
 
 // 缓存从请求 headers 中提取的 API Key 或 Authorization header
@@ -1143,6 +1142,25 @@ export function setupInterceptor() {
       return _originalFetch.apply(this, arguments);
     }
 
+    // Pi IM worker: pass the agent→loopback-proxy hop straight through (before any rewrite/logging).
+    // The proxy→upstream hop carries `x-cc-viewer-trace` and must NOT bypass (it is where the real
+    // apiKey gets injected). Match on exact origin, never a substring, to avoid catching other
+    // localhost services.
+    if (_loopbackProxyBypassOrigin) {
+      const h = options?.headers;
+      const trace = (h instanceof Headers) ? h.get('x-cc-viewer-trace') : h?.['x-cc-viewer-trace'];
+      if (trace !== 'true' && trace !== true) {
+        const urlStr0 = typeof url === 'string' ? url : (url && typeof url.url === 'string' ? url.url : '');
+        if (urlStr0) {
+          try {
+            if (new URL(urlStr0).origin === _loopbackProxyBypassOrigin) {
+              return _originalFetch.apply(this, arguments);
+            }
+          } catch { /* malformed URL → fall through to normal handling */ }
+        }
+      }
+    }
+
     const startTime = Date.now();
     let requestEntry = null;
 
@@ -1640,9 +1658,6 @@ export function setupInterceptor() {
           // 实时流式：仅对 mainAgent 且 server live-port 已注入时启用
           let liveStreamEnabled = !!_livePort && requestEntry.mainAgent && !_isTeammate;
           const liveAssembler = liveStreamEnabled ? createStreamAssembler() : null;
-          // IM 逐字采集：独立于前端 live-stream / _livePort，仅 worker 内对主 agent 累计 text_delta。
-          const imCapture = _imCaptureEnabled && requestEntry.mainAgent && !_isTeammate;
-          let imStreamAppended = false; // 本 stream 是否已追加过；跨 API 调用的消息间补一个 \n\n 分隔
           let livePendingBuffer = '';
           let liveChunkSeq = 0;
           let liveLastFlushMs = 0;
@@ -1779,9 +1794,8 @@ export function setupInterceptor() {
                   streamedContentLen += chunk.length;
                   controller.enqueue(value);
 
-                  // 实时流式：增量解析完整的 SSE events。前端 live-stream（liveAssembler）与 IM 逐字
-                  // 采集（imCapture）共用同一次 split 解析，避免重复扫描；任一开启即进入。
-                  if ((liveAssembler && liveStreamEnabled) || imCapture) {
+                  // Live streaming: incrementally parse complete SSE events. Only entered when the frontend live-stream (liveAssembler) is enabled.
+                  if (liveAssembler && liveStreamEnabled) {
                     livePendingBuffer += chunk;
                     let sawBlockStop = false;
                     let idx;
@@ -1800,16 +1814,6 @@ export function setupInterceptor() {
                         if (liveAssembler && liveStreamEnabled) {
                           liveAssembler.feed(ev);
                           if (ev.type === 'content_block_stop') sawBlockStop = true;
-                        }
-                        // IM 逐字：只累计可见正文 text_delta（跳过 thinking_delta / 工具入参），与
-                        // extractLastAssistantText 的「只取 text 块」对齐，避免 finalize 时闪烁/重复。
-                        if (imCapture) {
-                          const td = imTextDeltaOf(ev);
-                          if (td !== null) {
-                            if (!imStreamAppended && _imLiveText) _imLiveText += '\n\n'; // 跨 API 调用的消息间分隔
-                            imStreamAppended = true;
-                            _imLiveText += td;
-                          }
                         }
                       } catch {}
                     }

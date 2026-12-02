@@ -25,7 +25,7 @@ describe('feishu descriptor + normalize', () => {
   it('exposes the feishu defaults and allowList field', () => {
     const d = getDescriptor('feishu');
     assert.equal(d.allowListField, 'allowUserIds');
-    assert.deepEqual(d.defaults, { enabled: false, appId: '', appSecret: '', region: 'feishu', allowUserIds: [], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '' });
+    assert.deepEqual(d.defaults, { appId: '', appSecret: '', region: 'feishu', allowUserIds: [], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '', usageFooter: false });
   });
 
   it('empty config matches the default shape', () => {
@@ -33,8 +33,8 @@ describe('feishu descriptor + normalize', () => {
   });
 
   it('coerces types, trims, de-dups allowUserIds, clamps chunk', () => {
-    const n = normalize('feishu', { enabled: 1, appId: '  cli_x  ', appSecret: ' sec ', allowUserIds: ['a', 'a', ' b ', '', 7], maxChunkChars: '6000' });
-    assert.deepEqual(n, { enabled: true, appId: 'cli_x', appSecret: 'sec', region: 'feishu', allowUserIds: ['a', 'b'], maxChunkChars: 5000, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '' });
+    const n = normalize('feishu', { appId: '  cli_x  ', appSecret: ' sec ', allowUserIds: ['a', 'a', ' b ', '', 7], maxChunkChars: '6000' });
+    assert.deepEqual(n, { appId: 'cli_x', appSecret: 'sec', region: 'feishu', allowUserIds: ['a', 'b'], maxChunkChars: 5000, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: '', usageFooter: false });
   });
 
   it('region normalizes to feishu unless explicitly lark', () => {
@@ -52,8 +52,8 @@ describe('feishu save / load roundtrip', () => {
 
   it('roundtrips (plaintext in memory; appId base64 on disk; appSecret in the vault), keeps region plaintext', () => {
     reset();
-    saveConfig('feishu', { enabled: true, appId: 'cli_abc', appSecret: 'topsecret', region: 'lark', allowUserIds: ['ou_1'], proxyProfileId: 'foxcode' });
-    assert.deepEqual(loadConfig('feishu'), { enabled: true, appId: 'cli_abc', appSecret: 'topsecret', region: 'lark', allowUserIds: ['ou_1'], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: 'foxcode' });
+    saveConfig('feishu', { appId: 'cli_abc', appSecret: 'topsecret', region: 'lark', allowUserIds: ['ou_1'], proxyProfileId: 'foxcode' });
+    assert.deepEqual(loadConfig('feishu'), { appId: 'cli_abc', appSecret: 'topsecret', region: 'lark', allowUserIds: ['ou_1'], maxChunkChars: 3800, blockOnSkipPermissions: false, ackCard: true, aiCard: false, proxyProfileId: 'foxcode', usageFooter: false });
     const onDisk = JSON.parse(readFileSync(getPrefsPath(), 'utf-8'));
     assert.equal(onDisk.feishu.appSecret, '', 'secret field cleared on disk (vault-backed)');
     assert.equal(onDisk.feishu.appId, Buffer.from('cli_abc', 'utf-8').toString('base64'), 'low-sensitivity cred stays base64');
@@ -65,16 +65,16 @@ describe('feishu save / load roundtrip', () => {
 
   it('preserves the stored secret when saved with an empty appSecret', () => {
     reset();
-    saveConfig('feishu', { enabled: true, appId: 'cli', appSecret: 'keepme' });
-    const saved = saveConfig('feishu', { enabled: false, appId: 'cli2', appSecret: '' });
+    saveConfig('feishu', { appId: 'cli', appSecret: 'keepme' });
+    const saved = saveConfig('feishu', { appId: 'cli2', appSecret: '' });
     assert.equal(saved.appSecret, 'keepme');
     assert.equal(loadConfig('feishu').appId, 'cli2');
   });
 
   it('does not collide with a sibling dingtalk key', () => {
     reset();
-    saveConfig('dingtalk', { enabled: true, appKey: 'dk', appSecret: 'ds' });
-    saveConfig('feishu', { enabled: true, appId: 'fa', appSecret: 'fs' });
+    saveConfig('dingtalk', { appKey: 'dk', appSecret: 'ds' });
+    saveConfig('feishu', { appId: 'fa', appSecret: 'fs' });
     const onDisk = JSON.parse(readFileSync(getPrefsPath(), 'utf-8'));
     assert.ok(onDisk.dingtalk && onDisk.feishu, 'both platforms persist as flat siblings');
     assert.equal(loadConfig('dingtalk').appKey, 'dk');
@@ -83,7 +83,7 @@ describe('feishu save / load roundtrip', () => {
 
   it('writes preferences.json with 0600 permissions (POSIX)', { skip: platform() === 'win32' }, () => {
     reset();
-    saveConfig('feishu', { enabled: true, appId: 'cli', appSecret: 'permtest' });
+    saveConfig('feishu', { appId: 'cli', appSecret: 'permtest' });
     assert.equal(statSync(getPrefsPath()).mode & 0o777, 0o600);
   });
 });
@@ -91,7 +91,7 @@ describe('feishu save / load roundtrip', () => {
 describe('feishu loadState (admin-facing)', () => {
   it('masks the secret, exposes hasSecret + appId + region, never appSecret', () => {
     reset();
-    saveConfig('feishu', { enabled: true, appId: 'pub_cli', appSecret: 'shh', region: 'lark', proxyProfileId: 'foxcode' });
+    saveConfig('feishu', { appId: 'pub_cli', appSecret: 'shh', region: 'lark', proxyProfileId: 'foxcode' });
     const st = loadState('feishu');
     assert.equal(st.appId, 'pub_cli');
     assert.equal(st.region, 'lark');

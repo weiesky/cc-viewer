@@ -21,9 +21,11 @@ const SERVER_SRC = readFileSync(join(ROOT, 'server', 'server.js'), 'utf8');
 const CLI_SRC = readFileSync(join(ROOT, 'cli.js'), 'utf8');
 
 describe('cli.js wires getTurnGate into server', () => {
-  it('registers setSdkGetTurnGate on BOTH SDK boot paths', () => {
+  it('registers setSdkGetTurnGate on the SDK boot path (runSdkMode)', () => {
+    // The IM path (runImSdkMode) now uses Pi (in-process createAgentSession) and does NOT
+    // register setSdk* callbacks — only runSdkMode (non-IM) still wires the Claude SDK.
     const matches = CLI_SRC.match(/serverMod\.setSdkGetTurnGate\(sdkManager\.getTurnGate\)/g) || [];
-    assert.equal(matches.length, 2, 'expected setSdkGetTurnGate on both initSdkSession boot paths');
+    assert.equal(matches.length, 1, 'expected setSdkGetTurnGate on runSdkMode only (IM path uses Pi, no setSdk* callbacks)');
   });
 });
 
@@ -72,9 +74,11 @@ describe('server.js compact-inject WS branch', () => {
     assert.match(SERVER_SRC, /chatQueue\.sendNow\(item\.id,/, 'PTY force sendNow interrupts');
   });
 
-  it('cli.js wires forceSendUserMessage on BOTH SDK boot paths', () => {
+  it('cli.js wires forceSendUserMessage on runSdkMode only', () => {
+    // The IM path (runImSdkMode) now uses Pi (in-process createAgentSession) and does NOT
+    // register setSdk* callbacks — only runSdkMode (non-IM) still wires the Claude SDK.
     const matches = CLI_SRC.match(/serverMod\.setSdkForceSendUserMessage\(sdkManager\.forceSendUserMessage\)/g) || [];
-    assert.equal(matches.length, 2, 'expected setSdkForceSendUserMessage on both SDK boot paths');
+    assert.equal(matches.length, 1, 'expected setSdkForceSendUserMessage on runSdkMode only (IM path uses Pi, no setSdk* callbacks)');
   });
 
   it('replies directed (compact-inject-done) and broadcasts context-compaction-injected on success', () => {

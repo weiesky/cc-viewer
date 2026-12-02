@@ -183,35 +183,21 @@ describe('im-proxy-profile applyImProxyProfile', () => {
   });
 
   it('worker boot applies the pin BEFORE importing server/proxy.js (load-bearing order)', () => {
-    // interceptor.js binds the workspace from process.cwd() and reads active-profile.json at the
-    // module top triggered by the proxy.js import — the write must precede that import. Scope the
-    // slice to runImSdkMode's body (end at the next top-level `}` so a later runSdkMode proxy
-    // import cannot confuse the ordering check).
+    // The Pi path no longer uses applyImProxyProfile — it reads the pinned profileId directly
+    // and generates models.json via pi-models.js (direct-upstream, no loopback proxy).
+    // This test now verifies the NEW boot sequence: chdir → generateModelsConfig → server import.
     const fnStart = CLI_SRC.indexOf('async function runImSdkMode');
     assert.ok(fnStart >= 0, 'runImSdkMode found in cli.js');
     const nextFn = CLI_SRC.indexOf('\nasync function ', fnStart + 10);
     const body = CLI_SRC.slice(fnStart, nextFn > fnStart ? nextFn : undefined);
     const chdirIdx = body.indexOf('process.chdir(dir)');
-    const callIdx = body.indexOf('applyImProxyProfile(platformId, loadConfig(platformId).proxyProfileId)');
-    const importIdx = body.indexOf("await import('./server/proxy.js')");
+    const modelsIdx = body.indexOf('generateModelsConfig');
+    const importIdx = body.indexOf("await import('./server/server.js')");
     assert.ok(chdirIdx >= 0, 'runImSdkMode pins cwd to the IM dir (process.chdir(dir))');
-    assert.ok(callIdx >= 0, 'applyImProxyProfile call present in runImSdkMode');
-    assert.ok(importIdx >= 0, 'proxy.js import present in runImSdkMode');
-    assert.ok(chdirIdx < callIdx, 'chdir must precede the pin write so the workspace path resolves to IM_<id>');
-    assert.ok(callIdx < importIdx, 'applyImProxyProfile must run before the proxy.js import');
-    // Non-fatal contract: the call is wrapped so a write failure cannot abort worker boot.
-    const before = body.slice(Math.max(0, callIdx - 120), callIdx);
-    assert.match(before, /try\s*\{/, 'applyImProxyProfile wrapped in try');
-    const afterCall = body.slice(callIdx, callIdx + 220);
-    assert.match(afterCall, /reportSwallowed\('cli\.imProxyProfileApply'/, 'failure reported via reportSwallowed');
-    // The legacy PTY worker must apply the pin too (SDK-unavailable fallback + --im-pty).
-    const ptyStart = CLI_SRC.indexOf('async function runImMode');
-    assert.ok(ptyStart >= 0, 'runImMode found in cli.js');
-    const ptyNext = CLI_SRC.indexOf('\nasync function ', ptyStart + 10);
-    const ptyBody = CLI_SRC.slice(ptyStart, ptyNext > ptyStart ? ptyNext : undefined);
-    assert.ok(ptyBody.includes('process.chdir(dir)'), 'runImMode pins cwd to the IM dir');
-    assert.ok(ptyBody.includes('applyImProxyProfile(platformId, loadConfig(platformId).proxyProfileId)'),
-      'runImMode applies the proxy-profile pin (legacy PTY path)');
+    assert.ok(modelsIdx >= 0, 'generateModelsConfig call present in runImSdkMode');
+    assert.ok(importIdx >= 0, 'server.js import present in runImSdkMode');
+    assert.ok(chdirIdx < modelsIdx, 'chdir must precede models.json generation');
+    assert.ok(modelsIdx < importIdx, 'generateModelsConfig must run before the server import');
   });
 
   after(() => { rmSync(__isoDir, { recursive: true, force: true }); });

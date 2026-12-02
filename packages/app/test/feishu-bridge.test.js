@@ -1,6 +1,6 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -43,15 +43,14 @@ function installFakeSdk() {
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-let injects, cfg, streaming, ptyKind, ptyRunning, skipPerm, injectOk, liveText;
+let injects, cfg, streaming, available, interrupted, replyText, liveText, sendOk;
 function deps() {
   return {
-    writeToPty: () => {},
-    writeToPtySequential: (chunks, cb) => { injects.push(chunks[0]); if (cb) cb(injectOk); },
-    getPtyState: () => ({ running: ptyRunning, exitCode: null }),
-    getPtyKind: () => ptyKind,
-    getPtySkipPermissions: () => skipPerm,
+    sendPrompt: (text, cb) => { injects.push(text); if (cb) cb(sendOk); },
+    interrupt: () => { interrupted++; },
+    isSessionAvailable: () => available,
     isStreaming: () => streaming,
+    getReplyText: () => liveText || replyText,
     getConfig: () => cfg,
     getLiveText: () => liveText,
     resetLiveText: () => { liveText = ''; },
@@ -79,7 +78,7 @@ beforeEach(async () => {
   installFakeSdk();
   injects = [];
   cfg = { enabled: true, appId: 'cli_x', appSecret: 'sec', region: 'feishu', allowUserIds: [], maxChunkChars: 3800 };
-  streaming = false; ptyKind = 'claude'; ptyRunning = true; skipPerm = false; injectOk = true; liveText = '';
+  streaming = false; available = true; interrupted = 0; replyText = ''; liveText = ''; sendOk = true;
   await core.startBridge('feishu', deps());
 });
 
@@ -103,12 +102,12 @@ describe('feishu connect / lifecycle', () => {
 describe('feishu inbound normalization', () => {
   it('injects a p2p text message with the ⟦im:feishu⟧ marker', async () => {
     await receive({ msgId: 'om1', content: JSON.stringify({ text: 'look here' }) });
-    assert.equal(injects[0], '\x1b[200~⟦im:feishu:ou_sender⟧look here\x1b[201~');
+    assert.equal(injects[0], '⟦im:feishu:ou_sender⟧look here');
   });
 
   it('strips @_user_N mention placeholders from group text', async () => {
     await receive({ msgId: 'om1', chatType: 'group', content: JSON.stringify({ text: '@_user_1 do this' }) });
-    assert.equal(injects[0], '\x1b[200~⟦im:feishu:ou_sender⟧do this\x1b[201~');
+    assert.equal(injects[0], '⟦im:feishu:ou_sender⟧do this');
   });
 
   it('ignores a non-text message (no injection)', async () => {
@@ -129,18 +128,10 @@ describe('feishu inbound normalization', () => {
 });
 
 describe('feishu outbound', () => {
-  function writeTranscript(text) {
-    const p = join(tmpDir, 'tp-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-    ].join('\n'));
-    return p;
-  }
-
   it('replies to a p2p turn via message.create with receive_id_type=open_id', async () => {
     await receive({ msgId: 'om1', openId: 'ou_alice', content: JSON.stringify({ text: 'hi' }) });
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('the answer'));
+    replyText = 'the answer';
+    await core.notifyTurnEnd('s', Date.now(), null);
     const send = rec.sends.at(-1);
     assert.equal(send.params.receive_id_type, 'open_id');
     assert.equal(send.data.receive_id, 'ou_alice');
@@ -149,7 +140,8 @@ describe('feishu outbound', () => {
 
   it('replies to a group turn via message.create with receive_id_type=chat_id', async () => {
     await receive({ msgId: 'om1', chatType: 'group', chatId: 'oc_grp', content: JSON.stringify({ text: 'hi' }) });
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('group answer'));
+    replyText = 'group answer';
+    await core.notifyTurnEnd('s', Date.now(), null);
     const send = rec.sends.at(-1);
     assert.equal(send.params.receive_id_type, 'chat_id');
     assert.equal(send.data.receive_id, 'oc_grp');
@@ -181,15 +173,6 @@ describe('feishu testConnection', () => {
 });
 
 describe('feishu AI 卡片流式 (aiCard / CardKit)', () => {
-  function writeTranscript(text) {
-    const p = join(tmpDir, 'tp-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-    ].join('\n'));
-    return p;
-  }
-
   it('开 aiCard：建卡(streaming_mode)+引用 card_id 发送 → finalize 覆写全文 + 关流', async () => {
     cfg = { ...cfg, aiCard: true };
     await receive({ msgId: 'om1', openId: 'ou_a', content: JSON.stringify({ text: 'hi' }) });
@@ -198,7 +181,8 @@ describe('feishu AI 卡片流式 (aiCard / CardKit)', () => {
     assert.equal(JSON.parse(rec.cardkitCreates[0].data.data).config.streaming_mode, true);
     const cardSend = rec.sends.find((s) => { try { return JSON.parse(s.data.content).type === 'card'; } catch { return false; } });
     assert.ok(cardSend, '应发引用 card_id 的 interactive 消息');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('streamed reply text'));
+    liveText = 'streamed reply text';
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     assert.ok((rec.cardkitContents || []).length >= 1, 'finalize 应覆写正文');
     assert.match(rec.cardkitContents.at(-1).data.content, /streamed reply text/);

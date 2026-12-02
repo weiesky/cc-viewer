@@ -57,6 +57,11 @@
   color: var(--color-error-light, #ff7b7b);
 }
 
+/* Pre-flight proxy-profile warning pinned at the top of the panel (Alert spans the flex column). */
+.proxyWarnBanner {
+  width: 100%;
+}
+
 .hint {
   font-size: 12px;
   line-height: 1.5;

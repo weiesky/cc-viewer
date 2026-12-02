@@ -1,7 +1,7 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -32,15 +32,14 @@ function installFakeSdk() {
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-let injects, cfg, streaming, ptyKind, ptyRunning, skipPerm, injectOk, liveText;
+let injects, cfg, streaming, available, interrupted, replyText, liveText, sendOk;
 function deps() {
   return {
-    writeToPty: () => {},
-    writeToPtySequential: (chunks, cb) => { injects.push(chunks[0]); if (cb) cb(injectOk); },
-    getPtyState: () => ({ running: ptyRunning, exitCode: null }),
-    getPtyKind: () => ptyKind,
-    getPtySkipPermissions: () => skipPerm,
+    sendPrompt: (text, cb) => { injects.push(text); if (cb) cb(sendOk); },
+    interrupt: () => { interrupted++; },
+    isSessionAvailable: () => available,
     isStreaming: () => streaming,
+    getReplyText: () => liveText || replyText,
     getConfig: () => cfg,
     getLiveText: () => liveText,
     resetLiveText: () => { liveText = ''; },
@@ -71,7 +70,7 @@ beforeEach(async () => {
   installFakeSdk();
   injects = [];
   cfg = { enabled: true, botId: 'bot_x', secret: 's', allowUserIds: [], maxChunkChars: 3800 };
-  streaming = false; ptyKind = 'claude'; ptyRunning = true; skipPerm = false; injectOk = true; liveText = '';
+  streaming = false; available = true; interrupted = 0; replyText = ''; liveText = ''; sendOk = true;
   await core.startBridge('wecom', deps());
 });
 
@@ -96,7 +95,7 @@ describe('wecom inbound normalization', () => {
   it('injects a single-chat text message with the ⟦im:wecom⟧ marker', async () => {
     receive({ text: { content: 'look here' } });
     await tick();
-    assert.equal(injects[0], '\x1b[200~⟦im:wecom:zhangsan⟧look here\x1b[201~');
+    assert.equal(injects[0], '⟦im:wecom:zhangsan⟧look here');
   });
 
   it('ignores a non-text (empty text) message', async () => {
@@ -131,24 +130,16 @@ describe('wecom inbound normalization', () => {
     assert.equal(injects.length, 0);
     receive({ userid: 'alice', text: { content: 'ok' } });
     await tick();
-    assert.equal(injects[0], '\x1b[200~⟦im:wecom:alice⟧ok\x1b[201~');
+    assert.equal(injects[0], '⟦im:wecom:alice⟧ok');
   });
 });
 
 describe('wecom outbound', () => {
-  function writeTranscript(text) {
-    const p = join(tmpDir, 'tp-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-    ].join('\n'));
-    return p;
-  }
-
   it('replies to a single chat via sendMessage(userid, markdown)', async () => {
     receive({ userid: 'alice', text: { content: 'hi' } });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('the answer'));
+    replyText = 'the answer';
+    await core.notifyTurnEnd('s', Date.now(), null); // SDK 无 transcriptPath
     const send = rec.sends.at(-1);
     assert.equal(send.receiveId, 'alice');
     assert.equal(send.body.msgtype, 'markdown');
@@ -158,7 +149,8 @@ describe('wecom outbound', () => {
   it('replies to a group chat via sendMessage(chatid, markdown)', async () => {
     receive({ chatType: 'group', chatId: 'wrkgrp1', text: { content: 'hi' } });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('group answer'));
+    replyText = 'group answer';
+    await core.notifyTurnEnd('s', Date.now(), null); // SDK 无 transcriptPath
     assert.equal(rec.sends.at(-1).receiveId, 'wrkgrp1');
   });
 
@@ -166,7 +158,8 @@ describe('wecom outbound', () => {
     sendErrcode = 95000;
     receive({ userid: 'bob', text: { content: 'hi' } });
     await tick();
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('reply'));
+    replyText = 'reply';
+    await core.notifyTurnEnd('s', Date.now(), null); // SDK 无 transcriptPath
     await tick();
     assert.match(core.getBridgeStatus('wecom').lastError || '', /95000/);
   });
@@ -189,16 +182,7 @@ describe('wecom testConnection', () => {
 });
 
 describe('wecom AI 卡片流式 (aiCard)', () => {
-  function writeTranscript(text) {
-    const p = join(tmpDir, 'tp-' + Math.random().toString(36).slice(2) + '.jsonl');
-    writeFileSync(p, [
-      JSON.stringify({ type: 'user', message: { content: 'q' } }),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
-    ].join('\n'));
-    return p;
-  }
-
-  it('开 aiCard：ack 开流(finish=false) → finalize 收尾(finish=true)，streamId 全程一致、末帧为 transcript 全文', async () => {
+  it('开 aiCard：ack 开流(finish=false) → finalize 收尾(finish=true)，streamId 全程一致、末帧为 liveText 全文', async () => {
     cfg = { ...cfg, aiCard: true };
     receive({ userid: 'alice', text: { content: 'hi' } });
     await tick();
@@ -206,7 +190,8 @@ describe('wecom AI 卡片流式 (aiCard)', () => {
     assert.ok(open, 'ack 应以 replyStream finish=false 开流');
     assert.ok(open.frame?.headers?.req_id, '入站帧 req_id 应透传');
     assert.equal(typeof open.content, 'string');
-    await core.notifyTurnEnd('s', Date.now(), writeTranscript('the streamed answer'));
+    liveText = 'the streamed answer'; // 卡片流式文本源；Pi 下无 transcript
+    await core.notifyTurnEnd('s', Date.now(), null);
     await tick();
     const fin = (rec.streams || []).find((s) => s.finish === true);
     assert.ok(fin, 'finalize 应 replyStream finish=true');

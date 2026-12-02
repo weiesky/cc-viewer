@@ -26,7 +26,7 @@ Reverse-proxy base URL (CCV_BASE_URL): [docs/base-url.md](./base-url.md) ([中�
 
 ### Wymagania wstępne
 
-* Upewnij się, że masz zainstalowane Node.js 20.0.0+; [Pobierz i zainstaluj](https://nodejs.org)
+* Upewnij się, że masz zainstalowane Node.js 22.19.0+; [Pobierz i zainstaluj](https://nodejs.org)
 * Upewnij się, że masz zainstalowane Claude Code; [Instrukcja instalacji](https://github.com/anthropics/claude-code)
 
 ### Instalacja ccv

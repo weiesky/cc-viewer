@@ -1,6 +1,6 @@
 // IM 进程管理（父进程侧）—— 由主交互式 ccv 调用，负责把每个启用的 IM 作为 detached 常驻
 // 子进程拉起 / 停止 / 查询状态 / 启动时 reconcile。worker 自身（cli.js runImSdkMode / `--im-sdk`，
-// `--im-pty` 为 legacy PTY 排障口）持有 im.lock；本模块只读锁 + 探活 + spawn/kill。
+// bare `--im` is its alias) holds im.lock; this module only reads the lock + probes liveness + spawn/kill.
 //
 // 设计：detached + unref（主 ccv 关闭后 worker 仍在线）；停止时杀**进程组**清理 worker 的
 // Claude 会话 + proxy 等孙进程；env 用「前缀剥离 + 白名单回填」杜绝 CCV_*/CCVIEWER_* 泄漏。
@@ -9,10 +9,30 @@ import { spawn as nodeSpawn, execSync } from 'node:child_process';
 import { openSync, closeSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listPlatforms, loadConfig } from './im-config.js';
+import { listPlatforms } from './im-config.js';
 import {
   imDir, readImLock, clearImLock, isPidAlive, getImLiveness, defaultProbe,
 } from './im-lock.js';
+
+// ── In-memory runtime start state (per platform) ──
+// The IM start state is intentionally NOT persisted in preferences.json: it follows the main ccv
+// process (a runtime decision, not a stored preference), so a second terminal launching ccv cannot
+// respawn an IM the user stopped elsewhere. The map is the local source of truth for "did THIS
+// process start it"; getImProcessStatus() additionally ADOPTS any detached worker that is already
+// alive (adopt-but-don't-spawn) so status stays truthful across a main-process restart.
+const runtimeRunning = new Map(); // platformId → true
+
+/** Mark a platform's runtime start state (called on successful spawn/stop). */
+export function markImRunning(id, running) {
+  if (running) runtimeRunning.set(id, true);
+  else runtimeRunning.delete(id);
+}
+/** Whether this main process currently considers the IM started (local, pre-adoption). */
+export function isImRunning(id) {
+  return runtimeRunning.get(id) === true;
+}
+/** Test seam: clear all runtime start state. */
+export function __resetImRuntimeForTests() { runtimeRunning.clear(); }
 
 const CLI_JS = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'cli.js');
 
@@ -55,7 +75,7 @@ export function buildChildEnv(id, base = process.env) {
 
 /**
  * 以 detached 子进程拉起一个 IM worker：`node cli.js --im-sdk <id> --no-open`，cwd=IM_<id>/。
- * （SDK worker 是默认形态；cli.js 把裸 `--im` 也映射为 SDK，`--im-pty` 为隐藏排障口。）
+ * (SDK worker is the default form; cli.js maps a bare `--im` to SDK as well.)
  * @param {string} id
  * @param {{ spawnImpl?: Function }} [opts] 测试可注入 spawnImpl
  * @returns {{ pid:number|undefined, dir:string, outLog:string }}
@@ -96,6 +116,7 @@ export function spawnImProcess(id, opts = {}) {
   });
   try { child.unref?.(); } catch { /* noop */ }
   if (fd !== null) { try { closeSync(fd); } catch { /* 子进程已 dup */ } }
+  markImRunning(id, true); // in-memory runtime start state (follows this main process)
   return { pid: child?.pid, dir, outLog };
 }
 
@@ -120,6 +141,7 @@ export async function stopImProcess(id, opts = {}) {
   const lock = readImLock(id);
   if (!lock || !lock.pid || !isAlive(lock.pid)) {
     clearImLock(id);
+    markImRunning(id, false);
     return { stopped: true, alreadyDead: true };
   }
 
@@ -129,12 +151,13 @@ export async function stopImProcess(id, opts = {}) {
   while (Date.now() < deadline) {
     await sleep(pollMs);
     const l = readImLock(id);
-    if (!l || l.pid !== lock.pid) return { stopped: true };   // worker 干净退出已释放锁
-    if (!isAlive(lock.pid)) { clearImLock(id); return { stopped: true }; }
+    if (!l || l.pid !== lock.pid) { markImRunning(id, false); return { stopped: true }; }   // worker 干净退出已释放锁
+    if (!isAlive(lock.pid)) { clearImLock(id); markImRunning(id, false); return { stopped: true }; }
   }
   kill(lock.pid, 'SIGKILL');
   await sleep(pollMs);
   clearImLock(id);
+  markImRunning(id, false);
   return { stopped: true, forced: true };
 }
 
@@ -144,6 +167,10 @@ export async function stopImProcess(id, opts = {}) {
  */
 export async function getImProcessStatus(id, opts = {}) {
   const live = await getImLiveness(id, opts);
+  // Adopt-but-don't-spawn: a detached worker that is alive (e.g. survived a main restart) is still
+  // processing messages, so surface it as running. This keeps status truthful without persisting
+  // any start state. Dead → not running.
+  markImRunning(id, live.state !== 'dead');
   return {
     state: live.state,
     running: live.state === 'ready' || live.state === 'booting' || live.state === 'hung',
@@ -161,22 +188,20 @@ export async function getImProcessStatus(id, opts = {}) {
 }
 
 /**
- * 启动时对账：为每个 enabled 且当前无活进程（state==='dead'）的 IM 拉起 worker。幂等（worker 侧 wx 锁兜底）。
- * @returns {Promise<string[]>} 本次拉起的平台 id 列表
+ * Startup ADOPTION (formerly reconcile). The start state is in-memory, not persisted, so the main
+ * process must NOT auto-spawn IM workers on boot. It only ADOPTS workers that are already alive
+ * (e.g. detached survivors of a previous main process) into the runtime state, so status is
+ * truthful. Never spawns. Idempotent.
+ * @returns {Promise<string[]>} platform ids adopted as running (already alive)
  */
 export async function reconcileImProcesses(opts = {}) {
-  const spawned = [];
+  const adopted = [];
   for (const id of listPlatforms()) {
-    let cfg;
-    try { cfg = loadConfig(id); } catch { continue; }
-    if (!cfg.enabled) continue;
     const live = await getImLiveness(id, opts);
-    if (live.state === 'dead') {
-      try { spawnImProcess(id, opts); spawned.push(id); }
-      catch (e) { console.error(`[CC Viewer] reconcile spawn failed for IM ${id}:`, e?.message || e); }
-    }
+    if (live.state !== 'dead') { markImRunning(id, true); adopted.push(id); }
+    else markImRunning(id, false);
   }
-  return spawned;
+  return adopted;
 }
 
 export { defaultProbe };

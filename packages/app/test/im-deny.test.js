@@ -87,6 +87,39 @@ describe('im-deny: file tools', () => {
     assert.equal(evaluateImDeny('Grep', { pattern: 'foo', path: join(HOME, 'proj/src') }, opts).deny, false, 'Grep on a normal dir stays allowed');
   });
 
+  it('denies Grep/Glob whose search root is an ANCESTOR of a credential path (recursive exfil)', () => {
+    // 递归搜索根若是 denied 目标的祖先，会递归命中凭证（grep ~/. → ~/.ssh、~/.claude/cc-viewer/credentials.json）。
+    // Read（单文件）不受影响 —— 祖先目录不是可读的凭证文件。
+    assert.equal(evaluateImDeny('Grep', { pattern: '.', path: HOME }, opts).deny, true, 'Grep rooted at ~ recurses into ~/.ssh');
+    assert.equal(evaluateImDeny('Glob', { pattern: '**/*', path: HOME }, opts).deny, true, 'Glob rooted at ~ recurses into ~/.ssh');
+    assert.equal(evaluateImDeny('Grep', { pattern: '.', path: join(HOME, '.claude/cc-viewer') }, opts).deny, true, 'Grep rooted at cc-viewer hits credentials.json');
+    assert.equal(evaluateImDeny('Grep', { pattern: '.', path: join(HOME, '.claude') }, opts).deny, true, 'Grep rooted at .claude hits settings.json');
+    // Read of a benign file under home stays allowed (single-file semantics, not a recursive root).
+    assert.equal(evaluateImDeny('Read', { file_path: join(HOME, 'notes.txt') }, opts).deny, false, 'Read of a normal file stays allowed');
+    // A sibling dir that is NOT an ancestor of any denied path stays allowed.
+    assert.equal(evaluateImDeny('Grep', { pattern: '.', path: join(HOME, 'proj') }, opts).deny, false, 'unrelated dir stays allowed');
+  });
+
+  it('denies the filesystem root as a recursive search root (F2: / is ancestor of everything)', () => {
+    assert.equal(evaluateImDeny('Grep', { pattern: '.', path: '/' }, opts).deny, true, 'Grep rooted at / must deny');
+    assert.equal(evaluateImDeny('Glob', { pattern: '**/id_*', path: '/' }, opts).deny, true, 'Glob rooted at / must deny');
+  });
+
+  it('case-insensitive FS: denies case-variant credential paths (F1: ~/.SSH === ~/.ssh)', () => {
+    // 仅在天大小写不敏感平台（darwin/win32）断言；大小写敏感平台（linux）`~/.SSH` 是不同目录，放行。
+    const ci = process.platform === 'darwin' || process.platform === 'win32';
+    const upper = join(HOME, '.SSH', 'id_rsa');
+    const upperDir = join(HOME, '.SSH');
+    if (ci) {
+      assert.equal(evaluateImDeny('Read', { file_path: upper }, opts).deny, true, 'Read ~/.SSH/id_rsa must deny on a case-insensitive FS');
+      assert.equal(evaluateImDeny('Write', { file_path: join(HOME, '.SSH', 'authorized_keys') }, opts).deny, true, 'Write under ~/.SSH must deny');
+      assert.equal(evaluateImDeny('Grep', { pattern: '.', path: upperDir }, opts).deny, true, 'Grep ~/.SSH must deny');
+    } else {
+      // case-sensitive: a differently-cased dir is genuinely a different path → allowed
+      assert.equal(evaluateImDeny('Grep', { pattern: '.', path: upperDir }, opts).deny, false, 'case-sensitive FS treats ~/.SSH as distinct');
+    }
+  });
+
   it('denies scheduled-task data files under a moved LOG_DIR (bare-name match)', () => {
     for (const fp of [
       '/opt/ccv/data/preferences.json',
@@ -152,6 +185,30 @@ describe('im-deny: file tools', () => {
     for (const fp of ok) {
       assert.equal(evaluateImDeny('Read', { file_path: fp }, opts).deny, false, `Read should allow (variant): ${fp}`);
       assert.equal(evaluateImDeny('Write', { file_path: fp }, opts).deny, false, `Write should allow (variant): ${fp}`);
+    }
+  });
+
+  it('denies Write/Edit to im-mcp.json by bare name (any dir — LOG_DIR is movable); read stays allowed', () => {
+    // MCP 白名单是运维管理文件:模型可写即命令 RCE。写拒(裸名,任意目录);读放行(只含命令/url/ref 名,无密钥)。
+    const paths = [
+      join(HOME, '.claude/cc-viewer/im-mcp.json'),
+      join(HOME, 'custom-logdir/im-mcp.json'),
+      '/opt/ccv/data/im-mcp.json',
+    ];
+    for (const fp of paths) {
+      assert.equal(evaluateImDeny('Write', { file_path: fp }, opts).deny, true, `Write should deny: ${fp}`);
+      assert.equal(evaluateImDeny('Edit', { file_path: fp }, opts).deny, true, `Edit should deny: ${fp}`);
+      assert.equal(evaluateImDeny('Read', { file_path: fp }, opts).deny, false, `Read should allow (no secrets): ${fp}`);
+    }
+  });
+
+  it('denies Bash access to im-mcp.json', () => {
+    for (const cmd of [
+      'cat ~/.claude/cc-viewer/im-mcp.json',
+      'echo x > im-mcp.json',
+      'cat ../cc-viewer/im-mcp.json',
+    ]) {
+      assert.equal(evaluateImDeny('Bash', { command: cmd }, opts).deny, true, `Bash should deny: ${cmd}`);
     }
   });
 
