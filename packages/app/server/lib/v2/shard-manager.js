@@ -234,9 +234,12 @@ export function rotateSessionDir(writer, s) {
     return false;
   }
 
-  // Best-effort observation event — lets the live feed re-attach without
-  // suppressing the fresh shard's history.
-  try { writer._onShardRotated && writer._onShardRotated(partDir, s); } catch {}
+  // Best-effort observation event — lets the live feed re-attach the ACTIVE
+  // session dir (s.paths.dir was flipped to the fresh skeleton above) without
+  // suppressing its post-cut history. Pass the ACTIVE dir, NOT partDir: handing
+  // the feed the frozen shard made it replay the whole shard as "live" and
+  // never re-attach the real session dir.
+  try { writer._onShardRotated && writer._onShardRotated(s.paths.dir, s); } catch {}
   return true;
 }
 

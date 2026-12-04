@@ -23,7 +23,7 @@
 // reconstruction and side-events the v1 tail produced.
 
 import { watch, existsSync, readdirSync, readFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename, dirname } from 'node:path';
 import { reportSwallowed } from '../../lib/error-report.js';
 import { createIncrementalReconstructor } from '@ccv/core/delta-reconstructor';
 import { processWatchedEntry, sendEventToClients, sendEventRawToClients } from '../log-watcher.js';
@@ -215,6 +215,31 @@ export class V2LiveFeed {
     this._safetyTimer = null;
     this._startedAt = 0;
     this._active = false;
+    // Optional per-item observers (e.g. the external assistant-text stream).
+    // Lazily allocated: with no listener the feed only pays one null check in
+    // _emitDrained — zero allocation, zero behavior change.
+    this._itemListeners = null;
+  }
+
+  /** Observe every non-suppressed synthesized item as (sessionDir, item).
+   *  Fired in _emitDrained AFTER the suppress/seed early-return, BEFORE the
+   *  JSON round-trip clone — listeners receive the synthesizer's pristine item
+   *  (same shape as SessionSynthesizer output: {ts, sessionId, seq, phase,
+   *  entry, isMain, kind, conv?, evt?, stateRef}). Listener errors are reported
+   *  and never disturb the feed or other listeners.
+   *  @param {(dir: string, item: object) => void} fn
+   *  @returns {() => void} unsubscribe */
+  addItemListener(fn) {
+    if (typeof fn !== 'function') return () => {};
+    if (!this._itemListeners) this._itemListeners = new Set();
+    this._itemListeners.add(fn);
+    return () => { this._itemListeners?.delete(fn); };
+  }
+
+  _notifyItemListeners(dir, item) {
+    for (const fn of [...this._itemListeners]) {
+      try { fn(dir, item); } catch (err) { reportSwallowed('v2-live.item-listener', err); }
+    }
   }
 
   /** Clients this feed's broadcasts should reach right now: the full list, or
@@ -712,6 +737,14 @@ export class V2LiveFeed {
    *  the fresh shard's first post-cut entries as "history". Rebuild WITHOUT
    *  suppression: the fresh skeleton is brand-new content to broadcast. */
   reattachAfterShardRotation(dir) {
+    // Defensive guard: only an ACTIVE session dir may be (re)attached here — a
+    // frozen shard (…/parts/<N>) would be replayed wholesale as "live" and the
+    // real active dir would never be re-attached (the partDir-vs-sessionDir
+    // callback bug this guards against).
+    if (basename(dirname(dir)) === 'parts') {
+      reportSwallowed('v2-live.shard-reattach', new Error(`refusing shard path: ${dir}`));
+      return;
+    }
     const cur = this._sessions.get(dir);
     if (cur) {
       this._closeCursor(cur);
@@ -741,6 +774,7 @@ export class V2LiveFeed {
     }
     let emitted = 0;
     for (const item of items) {
+      if (this._itemListeners) this._notifyItemListeners(cur.dir, item);
       let parsed = null;
       try {
         // JSON round-trip: downstream (reconstructor/enrichers) mutate entries
