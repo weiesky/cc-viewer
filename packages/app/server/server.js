@@ -49,6 +49,7 @@ import { sdkContextRoutes } from './routes/sdk-context.js';
 import { sdkMcpStatusRoutes } from './routes/sdk-mcp-status.js';
 import { proxyStatsRoutes } from './routes/proxy-stats.js';
 import { agentLoopTimingsRoutes } from './routes/agent-loop-timings.js';
+import { remotePromptRoutes } from './routes/remote-prompt.js';
 import { updateRoutes } from './routes/update.js';
 import { UpdateJob } from './lib/update-job.js';
 import { setProxyStatsListener, setSlowUpstreamListener } from './lib/proxy/proxy-stats.js';
@@ -962,6 +963,10 @@ const deps = {
   isCliMode,
   isSdkMode,
   isWorkspaceMode,
+  // Hoisted function declaration — safe to reference at object-literal time. SDK force
+  // sends cancel pending approvals without closing their web modals; routes/remote-prompt.js
+  // rebroadcasts the closes through this.
+  broadcastApprovalCloses: _broadcastApprovalCloses,
   defaultProxyProfiles: _defaultProxyProfiles,
 };
 
@@ -1004,6 +1009,7 @@ const _routes = [
   ...resumeRoutes,
   ...sdkContextRoutes,
   ...sdkMcpStatusRoutes,
+  ...remotePromptRoutes,
 ];
 const dispatch = createDispatcher(_routes);
 

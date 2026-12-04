@@ -1455,6 +1455,9 @@ export function listLivePtys() {
       ptyKind: s.ptyKind || null,
       pid: s.ptyProcess.pid,
       isActive: key === activePtyKey,
+      // The bound claude conversation uuid (sidToKey index source). Exposed so the
+      // remote-prompt route can resolve/echo a sessionId target; null until a session binds.
+      sessionId: s.sessionId || null,
       // forceNew mark (2026-11): routes/events.js reads this to suppress the same-cwd
       // cold-load fallback for a deliberately brand-new instance. Additive; consumers
       // that build their own rows (resume.js) are unaffected.

@@ -76,6 +76,11 @@ export function initChatQueue(deps) {
   _deps = deps;
 }
 
+/** Whether initChatQueue has wired the deps (enqueue() returns null until then). */
+export function isInitialized() {
+  return _deps != null;
+}
+
 function _normalizeScope(anchor) {
   const scope = {};
   if (!anchor || typeof anchor !== 'object') return scope;

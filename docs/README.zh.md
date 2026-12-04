@@ -22,6 +22,8 @@
 
 反向代理公网 URL（CCV_BASE_URL）：[docs/base-url.zh.md](./base-url.zh.md)（[English](./base-url.md)）—— 把 cc-viewer 挂到带路径前缀的公网 URL 下（Host 白名单、WebSocket、分享/二维码链接自动跟随）。
 
+远程 Prompt 注入（POST /api/remote-prompt）：[docs/remote-prompt.zh.md](./remote-prompt.zh.md)（[English](./remote-prompt.md)）—— 让外部脚本/agent 按 project / sessionId / instanceKey 向运行中的会话写入 Prompt，支持排队（btw）与打断（force）两种模式。
+
 ## 使用方法
 
 ### 前提
