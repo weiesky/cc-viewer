@@ -1,0 +1,121 @@
+docs/README.fr.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.ar.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.th.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+scripts/tarball-baseline.json
+  s_7d695be99e8d80::t_16a604f2cb92d5 1544-1545,1585
+docs/README.pt-BR.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.uk.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.zh-TW.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+README.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 223
+packages/app/server/lib/v2/live-feed.js
+  s_7d695be99e8d80::t_853b893cfa2b82 218-242
+  s_7d695be99e8d80::t_4f586163794023 777
+  s_7d695be99e8d80::t_1e612eb638769b 740-747
+  s_7d695be99e8d80::t_5fb1518d85c883 26
+docs/README.es.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.da.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.ko.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/assistant-stream.zh.md
+  s_7d695be99e8d80::t_edd6121eb78c17 1-15,17-24,26-30,32,34-45,47-53,58,61-71,73-79,82-83,85-88,90,92-100
+  s_7d695be99e8d80::t_737bf3b208457e 16,25,31,33
+  s_7d695be99e8d80::t_ce6b5131dc03f9 46,54-57,59-60,72,80-81,84,89
+  s_7d695be99e8d80::t_8cf7de5d7c746c 91,101-102
+docs/README.no.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+.changeset/external-assistant-stream.md
+  s_7d695be99e8d80::t_ad776784d3a2aa 5-7
+  s_7d695be99e8d80::t_14e854f17c9724 9
+  s_7d695be99e8d80::t_17dec4c1048513 1-4,8
+history.md
+  s_7d695be99e8d80::t_c9b6ad55121dd5 6
+  s_7d695be99e8d80::t_7e33462eaf5ff7 7-8
+  s_7d695be99e8d80::t_584a75170f9c44 5
+docs/README.ru.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+packages/app/test/v2-live-feed-item-listeners.test.js
+  s_7d695be99e8d80::t_43f385c877abf8 1-102
+  s_7d695be99e8d80::t_bbc67f7d5a9ca5 103-112
+docs/README.zh.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.ja.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+packages/app/test/v2-assistant-text.test.js
+  s_7d695be99e8d80::t_af56361dcf31cd 1-191
+packages/app/server/server.js
+  s_7d695be99e8d80::t_8689d85caa9327 53
+  s_7d695be99e8d80::t_c4c44f37d8f854 1014
+packages/app/server/lib/v2/assistant-text.js
+  s_7d695be99e8d80::t_416ef50d38fbc1 1-46
+packages/app/server/lib/v2/assistant-history.js
+  s_7d695be99e8d80::t_1d07b261cc0471 1-15,17-20,22-36,42,46-52,54-102,106-107,130-143
+  s_7d695be99e8d80::t_eb96264cf3feb5 103-105,108-129
+  s_7d695be99e8d80::t_d302f1236cd0fc 16,21,37-41,43-45,53
+docs/README.pl.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+packages/app/test/external-assistant-stream-e2e.test.js
+  s_7d695be99e8d80::t_901054d2789647 1-42,44-113
+  s_7d695be99e8d80::t_4e91e6d341b3b1 43
+packages/app/test/external-assistant-stream.test.js
+  s_7d695be99e8d80::t_7f5fd5f217175d 13
+  s_7d695be99e8d80::t_7b3f0dc4901184 130-163
+  s_7d695be99e8d80::t_00915d9edf0828 45,49-50
+  s_7d695be99e8d80::t_f9efe48f5877b7 75-79,81,96-97
+  s_7d695be99e8d80::t_7f83e2f034890c 166,169
+  s_7d695be99e8d80::t_bd2b6575df3158 205,207
+  s_7d695be99e8d80::t_f98b561b3bb88e 208
+  s_7d695be99e8d80::t_79fbd7caafde38 39
+  s_7d695be99e8d80::t_329684fcbc4133 1-12,14-38,40-44,46-48,51-74,80,82-95,98-100,113-129,164-165,167-168,170,179-182,184-185,189,230-231,233-234,242-246,250-251,257-261,271-275,279,281-283
+  s_7d695be99e8d80::t_85946796258459 101-112,171-178,183,186-188,190-196,198-201,206,229,232,235-241,247-249,252-256,262-270,276-278,280
+  s_7d695be99e8d80::t_1485f7e7d2d89f 197,202-204,209-228
+docs/assistant-stream.md
+  s_7d695be99e8d80::t_8d1b0cb8536603 19-20,31,38,40
+  s_7d695be99e8d80::t_1a113831b91f9f 63-67,75-87,101
+  s_7d695be99e8d80::t_6ebef3de129f29 109-110,113,118,120,132-135
+  s_7d695be99e8d80::t_421902bc99ce5b 1-18,21-30,32-37,39,41-62,68-74,88-100,102-108,111-112,114-117,119,121-131
+packages/app/server/lib/v2/shard-manager.js
+  s_7d695be99e8d80::t_523729d8b59ada 237-242
+packages/app/server/routes/external-assistant-stream.js
+  s_7d695be99e8d80::t_60c309a4d55444 1-19,21-24,26-27,29-32,37-45,48-61,69-73,76-81,95-102,107-109,113-114,123-139,141-142,144-151,157-165,177-178,188-196,198-201,203-204,206-207,211,216,218-264,273,276-282,284-289
+  s_7d695be99e8d80::t_e8c5ef352cdaa6 265-272,274-275,283
+  s_7d695be99e8d80::t_c1aa2000aaa432 103-106,110-112
+  s_7d695be99e8d80::t_0da41e010cf69f 46-47,62-68
+  s_7d695be99e8d80::t_1d00a185df1766 74-75
+  s_7d695be99e8d80::t_4b824206be1736 20
+  s_7d695be99e8d80::t_aa0915f158b5b4 140,143,152-156,166-176,197,202,205,208-210,212-215,217
+  s_7d695be99e8d80::t_8ee6790d711094 25,33-36
+  s_7d695be99e8d80::t_f3a06b1ce4c526 179-187
+  s_7d695be99e8d80::t_b8369ddf11f311 82-94,115-122
+  s_7d695be99e8d80::t_1f9b2eb82cb7be 28
+docs/README.tr.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.it.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+docs/README.de.md
+  s_7d695be99e8d80::t_6a25842a5c80b3 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f722c18c6886e407cd330d6888e9a5a4399f33b",
+  "prompts": {},
+  "sessions": {
+    "s_7d695be99e8d80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d86d587d-dd94-4436-8208-c72dcc70d674",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
