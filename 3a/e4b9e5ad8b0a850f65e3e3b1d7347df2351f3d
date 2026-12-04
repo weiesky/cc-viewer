@@ -1,0 +1,130 @@
+packages/app/server/routes/remote-prompt.js
+  s_32a9204a15a1a6::t_20e711268f88b7 1-37,48,50-52,65-170
+  s_32a9204a15a1a6::t_6880ef66bcabe5 38-47,49,53-64
+packages/app/test/api-remote-prompt.test.js
+  s_32a9204a15a1a6::t_da90601c72a555 2,4-7,9-11
+  s_32a9204a15a1a6::t_ca30053a2be637 54-56
+  s_32a9204a15a1a6::t_a651d65c0f04f9 1,3,8,12-53,57-256
+docs/README.da.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_aa28d0bf76566c 26
+packages/app/server/lib/remote-prompt.js
+  s_32a9204a15a1a6::t_bad0db981447ed 48,53
+  s_32a9204a15a1a6::t_f6d38a798a2a8a 1-47,49-52,54-123,125-145,149-154,158,160-208
+  s_32a9204a15a1a6::t_622fb6cde4c64c 146-148,155-157,159
+  s_32a9204a15a1a6::t_d941de824a91fe 124
+packages/app/server/server.js
+  s_32a9204a15a1a6::t_34120fcbab1be7 966-969
+  s_32a9204a15a1a6::t_29626dc3840c44 1012
+  s_32a9204a15a1a6::t_6a6998e755e613 52
+docs/README.zh.md
+  s_32a9204a15a1a6::t_8e38061a727269 25-26
+docs/README.ar.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_54a7cfe8c92c82 26
+packages/app/server/lib/chat-queue.js
+  s_32a9204a15a1a6::t_3831cc03522f24 79-83
+docs/README.es.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_2804b1f991b3f6 26
+scripts/tarball-baseline.json
+  s_32a9204a15a1a6::t_62ca421efe3239 1497,1595
+packages/app/test/api-remote-prompt-http.test.js
+  s_32a9204a15a1a6::t_935f8302228d93 1-88
+docs/remote-prompt.zh.md
+  s_32a9204a15a1a6::t_31130eb88d3f67 114
+  s_32a9204a15a1a6::t_3039c3de735c9f 20
+  s_32a9204a15a1a6::t_285a9198c798b0 135
+  s_32a9204a15a1a6::t_b3a9aefbfc1c2f 180
+  s_32a9204a15a1a6::t_9ad942bae8a44c 1-19,21-81,84-113,115-123,125-134,136-171,173-174,176-179
+  s_32a9204a15a1a6::t_05f657e23aac8b 124
+  s_32a9204a15a1a6::t_3550ae7b6d9e63 172
+  s_32a9204a15a1a6::t_b9a5c44459deb9 175
+  s_32a9204a15a1a6::t_6024825cb91b2e 82-83
+history.md
+  s_32a9204a15a1a6::t_58a8aa982a7094 5
+  s_32a9204a15a1a6::t_74e3b064685c86 6
+packages/app/test/remote-prompt.test.js
+  s_32a9204a15a1a6::t_beda80beb7164c 237-247
+  s_32a9204a15a1a6::t_6437ee26742351 107,109
+  s_32a9204a15a1a6::t_3ae8bbde9fa0b9 1-106,108,110-236,248-267
+docs/README.fr.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_b8ad0b23187809 26
+docs/README.ja.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_63bd6a5b099b41 26
+README.md
+  s_32a9204a15a1a6::t_723db3a6e0f4db 222
+packages/app/test/api-remote-prompt-sdk.test.js
+  s_32a9204a15a1a6::t_343c6ae841b573 97-100,102-103
+  s_32a9204a15a1a6::t_b5d247b99dc665 110-111,118-119
+  s_32a9204a15a1a6::t_26f92db86f00f5 135
+  s_32a9204a15a1a6::t_b1d40ce4ade9b2 1-96,104-109,112-116,120-134,136-164
+  s_32a9204a15a1a6::t_0af0440437f846 101
+  s_32a9204a15a1a6::t_dae6f729320b19 117
+docs/README.pl.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_6d78eb2f43728b 26
+packages/app/server/pty-manager.js
+  s_32a9204a15a1a6::t_e721454af1753f 1458-1460
+docs/README.no.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_2c5961710bfa85 26
+docs/README.ko.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_5a5fb826c249a3 26
+docs/README.uk.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_cb7c5481911334 26
+docs/README.ru.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_42c34133b326d6 24
+docs/README.pt-BR.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_c4eefa77b3cbe0 26
+docs/remote-prompt.md
+  s_32a9204a15a1a6::t_fc09d71aab4189 82-83
+  s_32a9204a15a1a6::t_a696897fe01411 175
+  s_32a9204a15a1a6::t_d795e9a73da62d 172
+  s_32a9204a15a1a6::t_f49ac6a1942929 20
+  s_32a9204a15a1a6::t_ea183d42e6a099 1-19,21-81,84-113,115-123,125-134,136-171,173-174,176-179
+  s_32a9204a15a1a6::t_a2b7e27aaf5661 124
+  s_32a9204a15a1a6::t_ca1931a30be446 135
+  s_32a9204a15a1a6::t_9bd728f387ce02 114
+  s_32a9204a15a1a6::t_061a6d4b0383ba 180
+docs/README.tr.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_19a85c0e76e533 26
+docs/README.de.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_60981a84bb4822 26
+docs/README.it.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_997118b097cb56 26
+docs/README.th.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_f85e680aaf9a14 26
+.changeset/remote-prompt-endpoint.md
+  s_32a9204a15a1a6::t_0193260b6bf1fe 7
+  s_32a9204a15a1a6::t_59bddf2045d51b 1-6
+docs/README.zh-TW.md
+  s_32a9204a15a1a6::t_d5524e1eca28df 25
+  s_32a9204a15a1a6::t_b133b1c68010bb 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ae4b9e5ad8b0a850f65e3e3b1d7347df2351f3d",
+  "prompts": {},
+  "sessions": {
+    "s_32a9204a15a1a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "662c5664-c777-476e-b1c3-54efadd2aaea",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
