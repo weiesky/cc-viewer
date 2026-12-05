@@ -70,6 +70,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
                        # ccv 는 Claude Code 의 모든 시작 인자를 그대로 전달합니다 — 원하는 대로 자유롭게 조합할 수 있습니다
 ```
 
+특정 폴더에서 시작하려면 — 없으면 자동으로 생성됩니다 — `--cwd`를 사용하세요:
+
+```bash
+ccv --cwd my-project     # mkdir -p ./my-project 후 진입하여 시작
+```
+
 프로그래밍 모드로 실행되면 웹 페이지가 자동으로 열립니다.
 
 cc-viewer 는 네이티브 데스크톱 앱도 제공합니다: [다운로드 페이지](https://github.com/weiesky/cc-viewer/releases)

@@ -59,6 +59,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
 
 Once started in programming mode, the web page opens automatically.
 
+To start in a specific folder — created when missing — use `--cwd`:
+
+```bash
+ccv --cwd my-project     # mkdir -p ./my-project, cd into it, then launch
+```
+
 cc-viewer also ships as a native desktop app: [download page](https://github.com/weiesky/cc-viewer/releases)
 
 ### SDK mode (headless, `ccv --sdk`)

@@ -70,6 +70,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
                        # ccv reicht alle Startparameter von Claude Code durch — Sie können sie beliebig kombinieren
 ```
 
+Um in einem bestimmten Ordner zu starten — wird bei Bedarf erstellt — verwenden Sie `--cwd`:
+
+```bash
+ccv --cwd my-project     # mkdir -p ./my-project, hineinwechseln, dann starten
+```
+
 Nach dem Start im Programmiermodus wird automatisch eine Webseite geöffnet.
 
 CC-Viewer wird auch als native Desktop-App ausgeliefert: [Download-Seite](https://github.com/weiesky/cc-viewer/releases)

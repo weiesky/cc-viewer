@@ -70,6 +70,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
                        # ccv は Claude Code のすべての起動引数をパススルーします — お好みで自由に組み合わせてください
 ```
 
+特定のフォルダで起動するには — 存在しなければ自動作成されます — `--cwd` を使います:
+
+```bash
+ccv --cwd my-project     # mkdir -p ./my-project して移動し、起動
+```
+
 プログラミングモードで起動すると、Web ページが自動的に開きます。
 
 cc-viewer はネイティブデスクトップアプリも提供しています：[ダウンロードページ](https://github.com/weiesky/cc-viewer/releases)

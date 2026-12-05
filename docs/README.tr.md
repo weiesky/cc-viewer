@@ -70,6 +70,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
                        # ccv tüm claude code başlatma parametrelerini iletir, istediğiniz gibi birleştirebilirsiniz
 ```
 
+Belirli bir klasörde başlatmak için — yoksa oluşturulur — `--cwd` kullanın:
+
+```bash
+ccv --cwd my-project     # mkdir -p ./my-project, içine gir ve başlat
+```
+
 Programlama modunu başlattıktan sonra web sayfası otomatik olarak açılır.
 
 cc-viewer'ın istemci sürümü de mevcuttur: [İndirme bağlantısı](https://github.com/weiesky/cc-viewer/releases)

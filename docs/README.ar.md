@@ -70,6 +70,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
                        # يمرر ccv جميع معاملات تشغيل claude code، ويمكنك دمجها كما تشاء
 ```
 
+للبدء داخل مجلد محدد — يُنشأ تلقائياً إذا لم يكن موجوداً — استخدم `--cwd`:
+
+```bash
+ccv --cwd my-project     # mkdir -p ./my-project ثم الانتقال إليه والتشغيل
+```
+
 بعد تشغيل وضع البرمجة، ستُفتح صفحة الويب تلقائيًا.
 
 يوفر cc-viewer أيضًا إصدار العميل: [رابط التنزيل](https://github.com/weiesky/cc-viewer/releases)

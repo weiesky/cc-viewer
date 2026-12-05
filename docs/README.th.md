@@ -70,6 +70,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
                        # ccv ส่งต่อพารามิเตอร์เริ่มต้นทั้งหมดของ claude code คุณสามารถผสมผสานใช้ได้ตามใจชอบ
 ```
 
+หากต้องการเริ่มในโฟลเดอร์ที่กำหนด — จะถูกสร้างขึ้นหากยังไม่มี — ใช้ `--cwd`:
+
+```bash
+ccv --cwd my-project     # mkdir -p ./my-project แล้วเข้าไปเริ่มทำงาน
+```
+
 หลังจากเริ่มโหมดเขียนโปรแกรมแล้ว เว็บเพจจะเปิดขึ้นโดยอัตโนมัติ
 
 cc-viewer มีเวอร์ชันไคลเอนต์ให้บริการด้วย: [ลิงก์ดาวน์โหลด](https://github.com/weiesky/cc-viewer/releases)

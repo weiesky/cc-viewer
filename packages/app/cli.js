@@ -6,7 +6,7 @@ if (process.platform === 'win32' && !process.env.UV_THREADPOOL_SIZE) {
 }
 
 import { readFileSync, writeFileSync, existsSync, realpathSync, unlinkSync, mkdirSync, statSync } from 'node:fs';
-import { resolve, isAbsolute, join } from 'node:path';
+import { resolve, isAbsolute, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
@@ -1203,6 +1203,64 @@ async function runSdkMode(extraClaudeArgs = [], cwd, noOpen = false) {
 // === 主逻辑 ===
 
 const args = process.argv.slice(2);
+
+// Extract --cwd <dir>: switch the process working directory BEFORE anything
+// captures process.cwd() (ccvLaunch below, file-access-policy STARTUP_CWD,
+// the runCliMode/runSdkMode dispatch) — every downstream consumer inherits
+// the target dir without further plumbing. Missing dirs are created
+// (recursive), mirroring the documented "create then launch" semantics.
+// Scan stops at the first literal `--`: tokens after it belong to a wrapped
+// `ccv run -- <tool>` command (or are prompt text), never ccv flags — several
+// third-party tools (pnpm/yarn/bun/test runners) take their own `--cwd`.
+const cwdBarrier = args.indexOf('--');
+const cwdIdx = args.slice(0, cwdBarrier === -1 ? args.length : cwdBarrier).indexOf('--cwd');
+if (cwdIdx !== -1) {
+  const cwdVal = args[cwdIdx + 1];
+  if (cwdVal && !cwdVal.startsWith('-')) {
+    const target = resolve(
+      cwdVal === '~' ? homedir()
+        : cwdVal.startsWith('~/') || cwdVal.startsWith('~\\') ? join(homedir(), cwdVal.slice(2))
+        : cwdVal);
+    try {
+      // Reject a filesystem root: it would make the Web file API's project
+      // root "/" (bypassing the sensitive-path denylist via the project
+      // exemption) and register "/" as a persistent workspace allowlist root.
+      if (parse(target).root === target) {
+        console.error(t('cli.cwdRootRejected', { path: target }));
+        process.exit(1);
+      }
+      // Reject an existing non-directory up front: recursive mkdir would just
+      // throw EEXIST on it, and the dedicated message is clearer.
+      if (existsSync(target) && !statSync(target).isDirectory()) {
+        console.error(t('cli.cwdNotDirectory', { path: target }));
+        process.exit(1);
+      }
+      mkdirSync(target, { recursive: true }); // no-op when it already exists
+      process.chdir(target);
+      // Re-check against the canonical cwd: getcwd() resolves symlinks, so a
+      // symlink/junction to "/" passes the lexical root check above yet lands
+      // the process at the root — the same denylist bypass this guard exists
+      // to prevent. Also closes the stat→chdir TOCTOU window.
+      if (parse(process.cwd()).root === process.cwd()) {
+        console.error(t('cli.cwdRootRejected', { path: target }));
+        process.exit(1);
+      }
+      // Keep PWD coherent for children spawned without an explicit cwd
+      // (ccv run payloads, PTY shell fallbacks) — process.chdir does not. PWD
+      // is a shell logical-cwd convention and must keep the symlink spelling
+      // of the dir the user asked for, so use `target`, not process.cwd().
+      if (process.platform !== 'win32') process.env.PWD = target;
+      args.splice(cwdIdx, 2);
+    } catch (err) {
+      console.error(t('cli.cwdFailed', { path: target, error: err.message }));
+      process.exit(1);
+    }
+  } else {
+    console.error(t('cli.cwdRequiresDir'));
+    process.exit(1);
+  }
+}
+
 // Immutable launch description for the user-confirmed updater's restart helper.
 const ccvLaunch = { args: [...args], cwd: process.cwd(), cliPath: fileURLToPath(import.meta.url) };
 

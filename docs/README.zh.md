@@ -70,6 +70,12 @@ ccv -c --d             # == claude --continue --dangerously-skip-permissions
                        # ccv 透传所有claude code 的启动参数，你可以自己任意组合使用
 ```
 
+要在指定文件夹中启动——文件夹不存在时会自动创建——使用 `--cwd`：
+
+```bash
+ccv --cwd my-project     # 先 mkdir -p ./my-project 并进入，再启动
+```
+
 编程模式启动以后，会主动打开web页面。
 
 cc-viewer提供了客户端的版本：[下载地址](https://github.com/weiesky/cc-viewer/releases)
