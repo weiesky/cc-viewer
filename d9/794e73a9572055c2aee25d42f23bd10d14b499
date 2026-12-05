@@ -1,0 +1,149 @@
+docs/README.th.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/README.uk.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/workspace-create.zh.md
+  s_b87ec6b932517d::t_a367fa438d0308 1-120
+packages/app/server/routes/workspace-launch.js
+  s_b87ec6b932517d::t_8d87c21fee9d45 170-174
+  s_b87ec6b932517d::t_0fcc80266454d6 50,69,230
+  s_b87ec6b932517d::t_c831913e62b89d 1-49,51-56,59-68,70-71,73-87,89-90,92-94,97-119,125-135,138-144,147,150-153,155-169,175-178,180-191,193-229,231-233
+  s_b87ec6b932517d::t_eeda9cdd02d970 120-124
+  s_b87ec6b932517d::t_363ebcea9d7a2c 136-137,145-146,148-149
+  s_b87ec6b932517d::t_35e609813b6f8d 57-58,72,88,91,95-96,154,179,192
+docs/README.zh-TW.md
+  s_b87ec6b932517d::t_cf65d012b476a6 27
+docs/README.da.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+scripts/tarball-baseline.json
+  s_b87ec6b932517d::t_1b20da83e03277 1574,1614-1615
+docs/README.fr.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+packages/app/cli.js
+  s_b87ec6b932517d::t_853ca48af73efb 910,912-920
+  s_b87ec6b932517d::t_f6aea26521b38d 492-493,496-504
+docs/workspace-create.md
+  s_b87ec6b932517d::t_29746b44871e64 1-120
+packages/app/server/lib/workspace-create.js
+  s_b87ec6b932517d::t_6d1fd80b0b4a2c 131-135,156,160,166,170,174,180,183,186
+  s_b87ec6b932517d::t_d9afb48671e1e3 1-130,136-155,157-159,161-165,167-169,171-173,175-179,181-182,184-185,187-254
+docs/README.ja.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/README.es.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+packages/app/server/routes/workspaces.js
+  s_b87ec6b932517d::t_467970da71bdda 10
+  s_b87ec6b932517d::t_1209dc525b8d0c 68-71,73
+  s_b87ec6b932517d::t_6807b3b148f086 3
+  s_b87ec6b932517d::t_a44c64031e147d 75-76,104-105
+  s_b87ec6b932517d::t_405e94473c328e 16-22
+docs/README.ko.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+packages/app/test/api-workspace-create-http.test.js
+  s_b87ec6b932517d::t_bb069282e131ef 1-18,24-117
+  s_b87ec6b932517d::t_468bcc23534ee3 19-23
+docs/README.ar.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/README.pl.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+packages/app/server/routes/workspace-create.js
+  s_b87ec6b932517d::t_75602df74f09f8 1-72,78-147,149-173
+  s_b87ec6b932517d::t_2a5cf7d0073d33 73-77
+  s_b87ec6b932517d::t_9b25b3cddd744d 148
+docs/README.zh.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/README.de.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/README.no.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+README.md
+  s_b87ec6b932517d::t_573d561119d677 230
+docs/README.tr.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+packages/app/server/server.js
+  s_b87ec6b932517d::t_d74b243bf7d02d 54
+  s_b87ec6b932517d::t_7492cf1cad5aea 1001
+docs/README.ru.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/README.it.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+docs/README.pt-BR.md
+  s_b87ec6b932517d::t_bb2684a8e053e1 27
+.changeset/workspace-create-endpoint.md
+  s_b87ec6b932517d::t_42336f58d82de2 1-30
+packages/app/server/workspace-registry.js
+  s_b87ec6b932517d::t_4dba3f78b1a7eb 38-44,73-79
+packages/app/test/api-workspace-create.test.js
+  s_b87ec6b932517d::t_7dbc4a8eca1b3e 18
+  s_b87ec6b932517d::t_8b96bdfedc326f 1-17,19-24,31-204,248
+  s_b87ec6b932517d::t_b5adfdfeaf2419 25-30
+  s_b87ec6b932517d::t_77c1c4be3f8be9 221-224
+  s_b87ec6b932517d::t_55a015c6fee149 205-220,225-247
+history.md
+  s_b87ec6b932517d::t_2b23113b67c4bd 5-6
+packages/app/test/workspace-create-lib.test.js
+  s_b87ec6b932517d::t_f4962e950f0c26 1-96,143-188
+  s_b87ec6b932517d::t_4794dd3e135aa3 97-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d9794e73a9572055c2aee25d42f23bd10d14b499",
+  "prompts": {},
+  "sessions": {
+    "s_b87ec6b932517d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "442a1f34-e7d7-451b-bc0f-b25e03f56d6a",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0fcc80266454d6": 16,
+    "t_1209dc525b8d0c": 11,
+    "t_1b20da83e03277": 11,
+    "t_29746b44871e64": 11,
+    "t_2a5cf7d0073d33": 11,
+    "t_2b23113b67c4bd": 11,
+    "t_35e609813b6f8d": 16,
+    "t_363ebcea9d7a2c": 16,
+    "t_405e94473c328e": 16,
+    "t_42336f58d82de2": 11,
+    "t_467970da71bdda": 11,
+    "t_468bcc23534ee3": 11,
+    "t_4794dd3e135aa3": 16,
+    "t_4dba3f78b1a7eb": 11,
+    "t_55a015c6fee149": 16,
+    "t_573d561119d677": 11,
+    "t_6807b3b148f086": 11,
+    "t_6c10c9dc618f94": 11,
+    "t_6d1fd80b0b4a2c": 16,
+    "t_7492cf1cad5aea": 11,
+    "t_75602df74f09f8": 11,
+    "t_77c1c4be3f8be9": 16,
+    "t_7c2b79c4a65076": 16,
+    "t_7dbc4a8eca1b3e": 16,
+    "t_853ca48af73efb": 16,
+    "t_8b96bdfedc326f": 11,
+    "t_8d87c21fee9d45": 11,
+    "t_9b25b3cddd744d": 16,
+    "t_a367fa438d0308": 11,
+    "t_a44c64031e147d": 16,
+    "t_abd1a676be4200": 11,
+    "t_b5adfdfeaf2419": 11,
+    "t_bb069282e131ef": 11,
+    "t_bb2684a8e053e1": 11,
+    "t_c179e0f475e022": 16,
+    "t_c831913e62b89d": 11,
+    "t_cf65d012b476a6": 11,
+    "t_d74b243bf7d02d": 11,
+    "t_d9afb48671e1e3": 11,
+    "t_e23d4ee6baaca8": 16,
+    "t_eeda9cdd02d970": 16,
+    "t_f4962e950f0c26": 11,
+    "t_f6aea26521b38d": 16,
+    "t_fb99dc7606c601": 16
+  }
+}
