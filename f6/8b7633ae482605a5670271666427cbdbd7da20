@@ -1,0 +1,74 @@
+docs/README.fr.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.pt-BR.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+packages/app/test/cli-cwd.test.js
+  s_dcde4adee62fcb::t_061dfccdb1af72 1-4,6-15,18-19,21-78,80,83-84,86-94,148
+  s_dcde4adee62fcb::t_3b6d1f5623d34f 16-17,20
+  s_dcde4adee62fcb::t_b1012f746a1789 5
+  s_dcde4adee62fcb::t_7b5297a135afb4 95-98,102-103,105-122,124-125,129-133,135-136,139-142
+  s_dcde4adee62fcb::t_0b808e04475c73 79,81-82,85
+  s_dcde4adee62fcb::t_c8459df75d6670 99-101,104,123,126-128,134,137-138,143-147
+packages/app/server/i18n.js
+  s_dcde4adee62fcb::t_3615361230304a 3034-3053
+  s_dcde4adee62fcb::t_3288bd3c74aabf 286-288,3014-3033,3054-3093
+docs/README.ar.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+history.md
+  s_dcde4adee62fcb::t_adb0085316fd53 5
+  s_dcde4adee62fcb::t_1fea2316474fb7 6
+docs/README.es.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.ja.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.uk.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.ru.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.zh.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.da.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+packages/app/cli.js
+  s_dcde4adee62fcb::t_b9f58099933973 1212-1216,1220-1223,1225-1231,1240-1242
+  s_dcde4adee62fcb::t_1929b75e47c43d 1206-1211,1217-1219,1224,1235-1237,1239,1243-1253
+  s_dcde4adee62fcb::t_e6e1fd999c671f 9
+  s_dcde4adee62fcb::t_558b9d78adf829 1232-1234,1238
+docs/README.it.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+README.md
+  s_dcde4adee62fcb::t_90bde6ac00eae1 62-67
+docs/README.tr.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.pl.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.th.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.no.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.de.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+docs/README.zh-TW.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+.changeset/cwd-launch-flag.md
+  s_dcde4adee62fcb::t_fdbefabd4e26ee 1-4,6-7
+  s_dcde4adee62fcb::t_0fb7aa744c9973 5
+docs/README.ko.md
+  s_dcde4adee62fcb::t_050077da95ab61 73-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f68b7633ae482605a5670271666427cbdbd7da20",
+  "prompts": {},
+  "sessions": {
+    "s_dcde4adee62fcb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1df54e6-3cd6-4491-92f3-f5c04214d081",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
