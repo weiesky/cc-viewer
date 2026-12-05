@@ -489,9 +489,19 @@ async function runCliMode(extraClaudeArgs = [], cwd, noOpen = false) {
   const workingDir = cwd || process.cwd();
 
   // 注册工作区（IM worker 跳过：避免把 IM_<id>/ 目录塞进工作区选择器）
+  // workspace_limit (MAX_WORKSPACES) 是软错误：注册失败不应阻止启动——工作区
+  // 仍可正常使用，只是不再登记进选择器。其他错误照常向上抛。
   if (!process.env.CCV_IM_PLATFORM) {
     const { registerWorkspace } = await import('./server/workspace-registry.js');
-    await registerWorkspace(workingDir);
+    try {
+      await registerWorkspace(workingDir);
+    } catch (err) {
+      if (err && err.code === 'workspace_limit') {
+        console.warn('[CC Viewer] workspace registry is full, continuing without registering (non-fatal):', err.message);
+      } else {
+        throw err;
+      }
+    }
   }
 
   // 确保 AskUserQuestion hook 已注册到 ~/.claude/settings.json
@@ -897,9 +907,17 @@ async function runSdkMode(extraClaudeArgs = [], cwd, noOpen = false) {
 
   const workingDir = cwd || process.cwd();
 
-  // 注册工作区
+  // 注册工作区（workspace_limit 为软错误，不阻止启动，仅跳过登记）
   const { registerWorkspace } = await import('./server/workspace-registry.js');
-  await registerWorkspace(workingDir);
+  try {
+    await registerWorkspace(workingDir);
+  } catch (err) {
+    if (err && err.code === 'workspace_limit') {
+      console.warn('[CC Viewer] workspace registry is full, continuing without registering (non-fatal):', err.message);
+    } else {
+      throw err;
+    }
+  }
 
   // 不需要 ensureHooks — SDK canUseTool 处理 AskUserQuestion + 权限；
   // 也不向子进程注入 CCVIEWER_PORT，让 CCV 的 settings bridges 保持休眠，避免双通道审批。

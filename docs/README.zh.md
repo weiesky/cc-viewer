@@ -24,6 +24,7 @@
 
 远程 Prompt 注入（POST /api/remote-prompt）：[docs/remote-prompt.zh.md](./remote-prompt.zh.md)（[English](./remote-prompt.md)）—— 让外部脚本/agent 按 project / sessionId / instanceKey 向运行中的会话写入 Prompt，支持排队（btw）与打断（force）两种模式。
 * 外部 assistant 文本订阅流（GET /api/external/assistant-stream）：[docs/assistant-stream.zh.md](./assistant-stream.zh.md)（[English](./assistant-stream.md)）—— 供第三方按 session 或 project 实时订阅 mainAgent 的 assistant 文本（先补发历史再实时推送）。
+* 创建工作区（POST /api/workspaces/create）：[docs/workspace-create.zh.md](./workspace-create.zh.md)（[English](./workspace-create.md)）—— `ccv --cwd` 的 HTTP 镜像：在工作区基准目录（`CCV_WORKSPACES_ROOT`，默认 `~/cc-viewer-workspaces`）下创建 `${projectName}` 文件夹、注册并以其为 cwd spawn 子进程（create+open，广播 `workspace_started`）。
 
 ## 使用方法
 

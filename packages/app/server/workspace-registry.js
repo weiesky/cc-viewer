@@ -35,6 +35,13 @@ function _invalidatePolicyCache() {
     .catch(() => { /* policy 模块可能在某些 entry 下未加载,无副作用即可 */ });
 }
 
+// Cap on registered workspaces (2026-12): every registered path becomes a permanent
+// file-API allowlist root (file-access-policy) and a permanent workspaces.json entry,
+// prunable only by manual DELETE. A leaked-token / cross-site admin caller could loop
+// creates to accumulate unbounded entries AND heavy claude processes. A low ceiling
+// (overridable for tests) turns that into a 409 instead of unbounded growth.
+export const MAX_WORKSPACES = 50;
+
 export async function registerWorkspace(absolutePath) {
   const result = await mutateJson(getWorkspacesFile(), (data) => {
     const resolvedPath = resolve(absolutePath);
@@ -63,6 +70,13 @@ export async function registerWorkspace(absolutePath) {
     };
     list = list.filter(w =>
       w.projectName !== projectName || pathEq(w.path, resolvedPath) || !isGone(w.path));
+    // Cap check AFTER the same-name prune: a full registry of live entries blocks a
+    // genuinely-new workspace, but dead residue must never count toward the ceiling.
+    if (list.length >= MAX_WORKSPACES) {
+      const err = new Error(`workspace limit reached (${MAX_WORKSPACES}); remove an existing workspace first`);
+      err.code = 'workspace_limit';
+      throw err;
+    }
     const now = new Date().toISOString();
     const entry = {
       id: randomBytes(6).toString('hex'),

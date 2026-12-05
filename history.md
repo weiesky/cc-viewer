@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(server): **新增 `POST /api/workspaces/create` 创建工作区端点** — `ccv --cwd` 的 HTTP 镜像：传 `{ projectName }` 即在工作区基准目录下创建该文件夹、注册并以其为 cwd spawn 子进程（create+open：绑定项目并广播 `workspace_started`，与在已存在目录上 `POST /api/workspaces/launch` 一致）。基准为专用 `CCV_WORKSPACES_ROOT`(默认 `~/cc-viewer-workspaces`)，启动时快照校验；`projectName` 为严格单段名（拒绝路径/分隔符/遍历/前导 `.`/`~`/Windows 保留名），canonical 目标必须落在基准内且不触碰敏感前缀（`~/.ssh` 等，含祖先方向，防击穿 file-API denylist)。幂等：重复创建复用而非重复 spawn；`registerWorkspace` 上限 50(409 `workspace_limit`)。文档:`docs/workspace-create.md`(+`.zh.md`)。Coverage: `workspace-create-lib.test.js`, `api-workspace-create.test.js`, `api-workspace-create-http.test.js`。
+
 - feat(cli): **新增 `--cwd <dir>` 启动选项** — 在指定目录启动 ccv（目录不存在时自动递归创建），等效于 `mkdir -p <dir> && cd <dir> && ccv`；支持 `~` 与 `~/` 展开，扫描在 `--` 屏障前停止（不窃取 `ccv run -- <tool>` 自己的 `--cwd`），已有目录权限不被修改，路径已存在但不是目录或为文件系统根时给出明确报错。Coverage: `cli-cwd.test.js`。
 
 - feat(server): **外部 assistant 文本订阅端点 `GET /api/external/assistant-stream`** — 新增独立 SSE 接口，供第三方实时订阅指定 session（`?session=<uuid>`）或指定 project（`?project=<name>`）的 mainAgent assistant 文本。连接后先补发历史（含冻结分片 `parts/<N>/`），再以 `event: text` + `data: {"text":"..."}` 推送新完成轮次；只提取 `type:"text"` 块，teammate 与 subagent 轮次排除。接口独立于 `/events` 与 `deps.clients`；认证沿用全局 decideAuth，并对跨源浏览器请求强制 token。文档：`docs/assistant-stream.md`（+`.zh.md`）。Coverage: `v2-assistant-text.test.js`, `v2-live-feed-item-listeners.test.js`, `external-assistant-stream.test.js`, `external-assistant-stream-e2e.test.js`。
