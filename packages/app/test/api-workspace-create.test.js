@@ -190,12 +190,20 @@ describe('POST /api/workspaces/create', () => {
       ptyMgr.killPty();
     });
 
+    // The fake node-pty seam (_setPtyImportForTests) only stubs the pty.spawn call — it does
+    // NOT stub claudePath resolution. With workspaceClaudePath:null, _spawnClaudeImpl falls
+    // back to resolveNativePath(), which returns null on a host with no claude binary (e.g.
+    // the Linux CI container) and throws "claude not found" → the route maps it to 500
+    // 'internal'. Point workspaceClaudePath at a file that exists on every machine
+    // (process.execPath) so resolution succeeds and only pty.spawn stays faked.
+    const spawnDeps = (overrides = {}) => baseDeps({ workspaceClaudePath: process.execPath, ...overrides });
+
     it('two concurrent creates of one name spawn the child only once', async () => {
       const name = 'concurrent-proj';
       spawnCount = 0;
       const [a, b] = await Promise.all([
-        createCall({ projectName: name }, baseDeps()),
-        createCall({ projectName: name }, baseDeps()),
+        createCall({ projectName: name }, spawnDeps()),
+        createCall({ projectName: name }, spawnDeps()),
       ]);
       assert.equal(a.status, 200, `A 实得: ${JSON.stringify(a.data)}`);
       assert.equal(b.status, 200, `B 实得: ${JSON.stringify(b.data)}`);
@@ -213,14 +221,14 @@ describe('POST /api/workspaces/create', () => {
     it('a second create of the same cwd re-attaches (attached:true) and does not respawn', async () => {
       const name = 'attach-proj';
       spawnCount = 0;
-      const first = await createCall({ projectName: name }, baseDeps());
+      const first = await createCall({ projectName: name }, spawnDeps());
       assert.equal(first.status, 200, `首次 create: ${JSON.stringify(first.data)}`);
       // First create spawns the child — it is a fresh spawn, not an attach.
       assert.equal(first.data.attached, false, '首次 create 应为 fresh spawn(attached:false)');
       assert.equal(spawnCount, 1, '首次 create spawn 一次');
 
       // Second create on the SAME cwd: ensurePtyForCwd finds the live record → attach.
-      const second = await createCall({ projectName: name }, baseDeps());
+      const second = await createCall({ projectName: name }, spawnDeps());
       assert.equal(second.status, 200, `重复 create: ${JSON.stringify(second.data)}`);
       assert.equal(second.data.attached, true, `重复 create 应 re-attach,实得 ${JSON.stringify(second.data)}`);
       assert.equal(spawnCount, 1, `re-attach 不应再 spawn,实得 ${spawnCount}`);
@@ -231,12 +239,12 @@ describe('POST /api/workspaces/create', () => {
     it('forceNew:true spawns a fresh instance (attached:false) on the same cwd', async () => {
       const name = 'forcenew-proj';
       spawnCount = 0;
-      const first = await createCall({ projectName: name }, baseDeps());
+      const first = await createCall({ projectName: name }, spawnDeps());
       assert.equal(first.status, 200);
       assert.equal(first.data.attached, false);
       assert.equal(spawnCount, 1, '首次 spawn 一次');
 
-      const second = await createCall({ projectName: name, forceNew: true }, baseDeps());
+      const second = await createCall({ projectName: name, forceNew: true }, spawnDeps());
       assert.equal(second.status, 200, `forceNew create: ${JSON.stringify(second.data)}`);
       assert.equal(second.data.attached, false, `forceNew 必须 attached:false(新实例),实得 ${JSON.stringify(second.data)}`);
       assert.equal(spawnCount, 2, `forceNew 应再 spawn 一个新实例,实得 ${spawnCount}`);
