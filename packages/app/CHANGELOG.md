@@ -1,5 +1,72 @@
 # cc-viewer
 
+## 1.9.43
+
+### Patch Changes
+
+- f55d67f: feat(cli): add `--cwd <dir>` launch option. ccv now starts inside the given directory — `~/` is expanded (bare `~` included), and missing directories are created recursively before launch (equivalent to `mkdir -p <dir> && cd <dir> && ccv`; other relative-path flags such as `--user-avatar` then resolve against the target, matching the cd-first model). The switch happens before anything captures `process.cwd()`, so the viewer project binding, PTY/SDK spawn cwd, workspace registration, and updater restart all point at the target directory. Flag scanning stops at the first literal `--`, so `ccv run -- <tool> --cwd …` keeps the wrapped tool's own flag. Existing directory permissions are never modified; an existing non-directory path or a filesystem root is rejected with a clear error. Documented in `cli.help` (zh/en/zh-TW; other locales fall back to English) and README.
+  
+  Coverage: `cli-cwd.test.js`.
+- 9f722c1: feat(server): add `GET /api/external/assistant-stream` — a standalone SSE endpoint for third-party consumers to subscribe to mainAgent assistant **text** of one session (`?session=<uuid>`) or one project (`?project=<name>`). It replays the target's existing text first (including frozen `parts/<N>/` shards), then follows live; each completed assistant response yields one `event: text` frame with payload `{"text":"..."}`, plus `ready` / `ping` / `error` control frames. Only `type:"text"` blocks are surfaced (thinking/tool_use/tool_result dropped); teammate and subagent turns are excluded by the `kind==='main' && !meta.leader` gate. The endpoint is deliberately independent of `/events` and `deps.clients`: history is read straight from disk (`assistant-history`), live turns are observed through a new optional per-item listener on the shared `V2LiveFeed` (zero overhead when unused, listener errors isolated). Auth reuses the global decideAuth, and cross-origin browser requests must present a valid token. Bounded queues, backpressure, and a workspace-switch self-heal guard the connection. Documented in `docs/assistant-stream.md` (+ `.zh.md`).
+  
+  fix(server): shard rotation now hands the live feed the ACTIVE session dir, not the frozen `parts/<N>` shard — previously each rotation replayed the whole frozen shard as "live" and the real session dir was never re-attached without suppression (its first post-cut turns could be swallowed). `reattachAfterShardRotation` also defensively rejects shard paths.
+  
+  Coverage: `v2-assistant-text.test.js`, `v2-live-feed-item-listeners.test.js`, `external-assistant-stream.test.js`, `external-assistant-stream-e2e.test.js`.
+- e4b0fa7: fix(server): close the sensitive-dir registration bypass on the legacy workspace routes, and
+  harden the assistant-stream SSE lifecycle.
+  
+  - `POST /api/workspaces/launch` and `POST /api/workspaces/add` now refuse to register a
+    sensitive directory (`~`, `~/.ssh`, a symlink to `/`, an ancestor of a protected path, …) —
+    the same guard the new `/api/workspaces/create` already applied. A registered workspace
+    becomes a file-API allowlist root whose project exemption would otherwise expose secrets the
+    denylist blocks; the new `prepareExistingWorkspaceDir()` in `lib/workspace-create.js` is the
+    shared base-independent check. Rejections surface as `403 sensitive_rejected`/`root_rejected`.
+  - `GET /api/external/assistant-stream`: the history replay loop now has a total byte budget
+    (`HISTORY_REPLAY_MAX_BYTES`, 64 MB) — over budget it stops and tells the caller to narrow to
+    `?session=`, so a stalled client can no longer hold a connection + disk-read loop open
+    indefinitely. The feed listener detach is made defensive (a `null`-safe `unsub` plus an
+    immediate post-attach re-check) so a future `await` in the synchronous attach window cannot
+    leak a listener onto the shared feed.
+  - `workspace-registry`: `MAX_WORKSPACES` gains a `_setMaxWorkspacesForTests()` seam (the comment
+    previously claimed test-overridability that did not exist).
+  - Docs: `docs/remote-prompt.md` (+`.zh.md`) — clarify the auth-prelude error shapes
+    (`host-not-allowed` keeps `ok:false`+`host`) and document that a transient PTY write failure
+    drops the prompt (strict-anchor, no in-queue retry). Translated READMEs: align the
+    assistant-stream / create-workspace advanced-link lines to the section's plain-paragraph
+    style (drop the stray `* ` list markers).
+  
+  Coverage: packages/app/test/workspace-create-lib.test.js, packages/app/test/api-workspace-create.test.js,
+  packages/app/test/external-assistant-stream.test.js.
+- 3ae4b9e: feat(server): add `POST /api/remote-prompt` for external prompt injection. An external caller can write a prompt into a session this process manages, targeted by `project` / `sessionId` / `instanceKey`. `mode:"btw"` (default) queues the prompt for the next turn boundary; `mode:"force"` interrupts the running turn and injects immediately (best-effort). Reuses the existing admin + same-origin guard (loopback is admin; headerless CLI/curl pass; cross-site browsers 403). PTY uses chat-queue enqueue / enqueue+sendNow with rollback; SDK uses sendUserMessage / forceSendUserMessage with a queue-depth precheck and approval-close broadcast. Detached IM/Pi workers are out of scope. Documented in `docs/remote-prompt.md` (+ `.zh.md`).
+  
+  Coverage: `remote-prompt.test.js`, `api-remote-prompt.test.js`, `api-remote-prompt-sdk.test.js`, `api-remote-prompt-http.test.js`.
+- d9794e7: feat(server): add POST /api/workspaces/create to create + open a workspace via HTTP(S) — the
+  HTTP mirror of `ccv --cwd <dir>`. Given `{ projectName }`, the endpoint creates the folder
+  under the workspace base, registers it, and spawns a claude/SDK child with that folder as its
+  cwd (create+open: binds the project and broadcasts `workspace_started`, exactly like
+  `POST /api/workspaces/launch` on an existing dir).
+  
+  - The base is a dedicated `CCV_WORKSPACES_ROOT` (default `~/cc-viewer-workspaces`), snapshotted
+    and validated at first use — never the drifting `CCV_PROJECT_DIR`, never `LOG_DIR` or the
+    home dir. The base must not be a filesystem root or overlap a sensitive path / log dir.
+  - `projectName` is a strict single-segment name (no path, separators, traversal, leading `.`,
+    `~`, or Windows reserved names), and the canonicalized target must stay inside the base and
+    must not touch a sensitive prefix (`~/.ssh`, `~/Library/Keychains`, `/etc`, …) inside OR as
+    an ancestor — otherwise a registered workspace would exempt secrets from the file-API
+    denylist. This hardens ONLY the new route; the same bypass is pre-existing in
+    `/api/workspaces/launch` and `/api/workspaces/add` and is out of scope here.
+  - Idempotent: a repeated create reuses/attaches instead of spawning a duplicate; `forceNew`
+    opts into the sibling semantics of `/api/workspaces/launch`. `registerWorkspace` now caps at
+    50 workspaces (409 `workspace_limit`).
+  - Shared bind/spawn/broadcast extracted to `routes/workspace-launch.js` so `/api/workspaces/launch`
+    and `/api/workspaces/create` drive the same path; the registry cap and the new route are
+    covered by machine error codes, and `server/i18n.js` is unchanged (HTTP route contract).
+  - Docs: `docs/workspace-create.md` + `docs/workspace-create.zh.md`, README (+17 translations),
+    history.md.
+  
+  Coverage: packages/app/test/workspace-create-lib.test.js, packages/app/test/api-workspace-create.test.js,
+  packages/app/test/api-workspace-create-http.test.js.
+
 ## 1.9.42
 
 ### Patch Changes
