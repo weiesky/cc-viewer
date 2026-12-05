@@ -1,0 +1,30 @@
+packages/app/test/api-workspace-create.test.js
+  s_3341a057460ac2::t_ec2a0ce45c1f86 242
+  s_3341a057460ac2::t_ecfbb68e6cb0bb 247
+  s_3341a057460ac2::t_4096c65ad398eb 224
+  s_3341a057460ac2::t_a8fa590b9a78b1 231
+  s_3341a057460ac2::t_85dd940477709a 193-200,205-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d24699eac74082adf31de4a5a0a2cc65ad2fbc09",
+  "prompts": {},
+  "sessions": {
+    "s_3341a057460ac2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "869738c9-2811-4172-962f-faff81cffd96",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_4096c65ad398eb": 12,
+    "t_85dd940477709a": 12,
+    "t_a8fa590b9a78b1": 12,
+    "t_ec2a0ce45c1f86": 12,
+    "t_ecfbb68e6cb0bb": 12
+  }
+}
