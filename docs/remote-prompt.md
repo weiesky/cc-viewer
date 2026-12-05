@@ -81,6 +81,7 @@ Precedence when several fields are supplied: **`instanceKey` → `sessionId` →
 
 - **`btw`** goes onto the session's busy queue and is injected when the current turn ends. If the queue was parked by a Stop, a `btw` message waits until a new turn; a `force` send injects ahead of the parked queue but does not un-park it (the queue re-arms only on a new turn).
 - **`force`** interrupts the current turn, waits briefly for the session to become idle, then injects. On the PTY engine this idle window is short (~2 s); if it times out, the prompt is restored to the queue and delivered at the next turn boundary — i.e. force **degrades to btw** rather than failing. On the SDK engine, `force` also cancels any pending approval modals (the web UI is notified); PTY `force` instead waits through an open approval, again only up to the ~2 s idle window before degrading to queued.
+- **Transient PTY write failure drops the prompt (no retry).** Both `btw` and `force` inject through the chat queue with a strict anchor, so a momentary PTY write error (EAGAIN, a write race) is treated as target-gone and the item is discarded rather than re-queued — the same strict semantics as the scheduled-task writers (it guards against writing into the wrong session). The rejection is surfaced via the `target-gone` broadcast, not silently. For best-effort delivery, have the caller retry on a `target-gone`/failure signal rather than relying on in-queue retry.
 
 ## 7. Responses & acknowledgement
 
@@ -111,7 +112,7 @@ The HTTP response is an **acknowledgement of acceptance into the delivery pipeli
 
 ## 8. Error codes
 
-Error body: `{ "ok": false, "error": "<code>", "detail"?: "...", "candidates"?: [...] }`. (The 401/403 auth-prelude rejections returned before routing — `Unauthorized`, `Forbidden: invalid token` — use a bare `{ "error": "..." }` shape with no `ok` field.)
+Error body: `{ "ok": false, "error": "<code>", "detail"?: "...", "candidates"?: [...] }`. (Of the auth-prelude rejections returned before routing, `401 Unauthorized` and `403 Forbidden: invalid token` use a bare `{ "error": "..." }` shape with no `ok` field; `403 host-not-allowed` still carries `ok: false` and a `host` field.)
 
 | HTTP | `error` | When |
 |---|---|---|

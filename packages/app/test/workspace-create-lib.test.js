@@ -10,8 +10,8 @@
 import { describe, it, before, after } from 'node:test';
 import { describeCli } from './_helpers/cli-tier.mjs';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync, existsSync, statSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync, existsSync, statSync, realpathSync } from 'node:fs';
+import { resolve, join, parse } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -30,7 +30,7 @@ process.env.CLAUDE_CONFIG_DIR = join(home, '.claude');
 delete process.env.CCV_ELECTRON_MULTITAB;
 
 const {
-  validateProjectName, resolveWorkspacesBase, prepareWorkspaceTarget, ERR,
+  validateProjectName, resolveWorkspacesBase, prepareWorkspaceTarget, prepareExistingWorkspaceDir, ERR,
   _resetWorkspacesBaseForTests,
 } = await import('../server/lib/workspace-create.js');
 
@@ -184,5 +184,115 @@ describeCli('workspace-create lib: validation', () => {
     // Restore the base for subsequent tests.
     process.env.CCV_WORKSPACES_ROOT = base;
     _resetWorkspacesBaseForTests();
+  });
+});
+
+// ── prepareExistingWorkspaceDir (the launch/add sensitive-dir guard) ─────────
+// NOT CLI-gated: prepareExistingWorkspaceDir is a pure L1 fs validator (no PTY / no
+// registry), so these run in the default `pnpm run test` loop. The env set at the top of
+// this file (HOME → temp, LOG_DIR/CLAUDE_CONFIG_DIR → temp) is what makes the sensitive
+// refusal deterministic: SENSITIVE_PATH_PREFIXES was spelled against the temp HOME at
+// module load, so a real ~/.ssh exists to match.
+describe('workspace-create lib: prepareExistingWorkspaceDir', () => {
+  const work = mkdtempSync(join(tmpdir(), 'ccv-ped-'));
+  after(() => { rmSync(work, { recursive: true, force: true }); });
+
+  it('rejects a non-string / empty path as invalid_name', () => {
+    for (const bad of [undefined, null, '', 42, ['x']]) {
+      const r = prepareExistingWorkspaceDir(bad);
+      assert.equal(r.ok, false, `应拒绝 ${JSON.stringify(bad)}`);
+      assert.equal(r.code, ERR.INVALID_NAME);
+    }
+  });
+
+  it('rejects a relative path as invalid_name', () => {
+    const r = prepareExistingWorkspaceDir('some/relative/dir');
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.INVALID_NAME);
+  });
+
+  it('rejects a non-existent absolute path as not_a_directory', () => {
+    const r = prepareExistingWorkspaceDir(join(work, 'no-such-dir'));
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.NOT_A_DIRECTORY);
+  });
+
+  it('rejects a regular file (not a directory) as not_a_directory', () => {
+    const f = join(work, 'a-file.txt');
+    writeFileSync(f, 'x');
+    const r = prepareExistingWorkspaceDir(f);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.NOT_A_DIRECTORY);
+  });
+
+  it('rejects the filesystem root as root_rejected', () => {
+    const r = prepareExistingWorkspaceDir(parse(process.cwd()).root);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.ROOT_REJECTED);
+  });
+
+  it('rejects a symlink (even to a harmless dir) as sensitive_rejected', { skip: process.platform === 'win32' }, () => {
+    const target = join(work, 'real-dir');
+    mkdirSync(target);
+    const link = join(work, 'link-dir');
+    symlinkSync(target, link);
+    const r = prepareExistingWorkspaceDir(link);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.SENSITIVE_REJECTED);
+  });
+
+  it('rejects a symlink pointing at a sensitive dir (~/.ssh)', { skip: process.platform === 'win32' }, () => {
+    const ssh = join(home, '.ssh');
+    mkdirSync(ssh, { recursive: true });
+    const link = join(work, 'ssh-link');
+    symlinkSync(ssh, link);
+    const r = prepareExistingWorkspaceDir(link);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.SENSITIVE_REJECTED);
+  });
+
+  it('rejects a sensitive prefix itself (~/.ssh) as sensitive_rejected', { skip: process.platform === 'win32' }, () => {
+    const ssh = join(home, '.ssh');
+    mkdirSync(ssh, { recursive: true });
+    const r = prepareExistingWorkspaceDir(ssh);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.SENSITIVE_REJECTED);
+  });
+
+  it('rejects a path inside a sensitive prefix (~/.ssh/inner) as sensitive_rejected', { skip: process.platform === 'win32' }, () => {
+    const inner = join(home, '.ssh', 'inner');
+    mkdirSync(inner, { recursive: true });
+    const r = prepareExistingWorkspaceDir(inner);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.SENSITIVE_REJECTED);
+  });
+
+  it('rejects an ANCESTOR of a sensitive prefix ($HOME contains ~/.ssh) as sensitive_rejected', { skip: process.platform === 'win32' }, () => {
+    // The dangerous direction: a workspace at $HOME would exempt ~/.ssh via the file-API
+    // project exemption, so the ancestor check must refuse it.
+    mkdirSync(join(home, '.ssh'), { recursive: true });
+    const r = prepareExistingWorkspaceDir(home);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, ERR.SENSITIVE_REJECTED);
+  });
+
+  it('rejects the LOG_DIR as sensitive_rejected', () => {
+    // The CLI-gated suite's after() rmdir's the shared logDir temp; re-create it so the
+    // lstat exists-check passes and the sensitive-prefix arm (not not_a_directory) fires.
+    mkdirSync(logDir, { recursive: true });
+    const r = prepareExistingWorkspaceDir(logDir);
+    assert.equal(r.ok, false, `LOG_DIR 不应被接受,实得: ${JSON.stringify(r)}`);
+    assert.equal(r.code, ERR.SENSITIVE_REJECTED);
+  });
+
+  it('ACCEPTS a normal existing temp directory and returns its canonical real path', () => {
+    const good = join(work, 'normal-proj');
+    mkdirSync(good);
+    const r = prepareExistingWorkspaceDir(good);
+    assert.equal(r.ok, true, `普通目录应通过,实得: ${JSON.stringify(r)}`);
+    assert.equal(typeof r.real, 'string');
+    assert.ok(statSync(r.real).isDirectory());
+    // The returned path is canonical (realpath) — on macOS /var → /private/var.
+    assert.equal(r.real, realpathSync(good));
   });
 });

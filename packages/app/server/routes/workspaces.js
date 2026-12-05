@@ -8,6 +8,7 @@ import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
 import { unwatchAllWorkflows } from '../lib/workflow-watcher.js';
 import { sseWrite } from '../lib/wire-compress.js';
 import { launchRegisteredWorkspace } from './workspace-launch.js';
+import { prepareExistingWorkspaceDir, ERR as WS_ERR } from '../lib/workspace-create.js';
 
 // Re-exported for the existing test import surface; the implementation lives in
 // lib/continuation-args.js (shared with the Electron main process).
@@ -19,6 +20,15 @@ export { stripContinuationArgs };
 // surface it consistently.
 function _workspaceErrorStatus(err) {
   return err && err.code === 'workspace_limit' ? 409 : 500;
+}
+
+// Sensitive-dir rejection → 403 (an admin caller asked to register a protected path);
+// everything else from prepareExistingWorkspaceDir is a client bad-request. This mirrors
+// the create route's mapping so launch/add/create all answer consistently.
+function _dirCheckError(res, check) {
+  const status = check.code === WS_ERR.SENSITIVE_REJECTED || check.code === WS_ERR.ROOT_REJECTED ? 403 : 400;
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: check.code, detail: check.error }));
 }
 
 function workspacesList(req, res, parsedUrl, isLocal, deps) {
@@ -65,10 +75,16 @@ function workspacesLaunch(req, res, parsedUrl, isLocal, deps) {
         return;
       }
 
+      // Refuse registering a sensitive dir ("~", "~/.ssh", a symlink to "/", …): a registered
+      // workspace becomes a file-API allowlist root whose project exemption would otherwise
+      // expose secrets the denylist blocks. Same guard as /api/workspaces/create.
+      const dirCheck = prepareExistingWorkspaceDir(wsPath);
+      if (!dirCheck.ok) { _dirCheckError(res, dirCheck); return; }
+
       // Bind/spawn/broadcast is shared with /api/workspaces/create via
       // launchRegisteredWorkspace (routes/workspace-launch.js); this handler only
       // validates the path and shapes the HTTP response.
-      const result = await launchRegisteredWorkspace({ wsPath, extraArgs: Array.isArray(launchExtraArgs) ? launchExtraArgs : [], forceNew, deps });
+      const result = await launchRegisteredWorkspace({ wsPath: dirCheck.real, extraArgs: Array.isArray(launchExtraArgs) ? launchExtraArgs : [], forceNew, deps });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, projectName: result.projectName, ...(result.instanceKey ? { instanceKey: result.instanceKey } : {}) }));
     } catch (err) {
@@ -96,8 +112,12 @@ function workspacesAdd(req, res, parsedUrl, isLocal, deps) {
         res.end(JSON.stringify({ error: 'Invalid directory path' }));
         return;
       }
+      // Same sensitive-dir guard as launch: registering a protected path would expose it
+      // through the file-API project exemption.
+      const dirCheck = prepareExistingWorkspaceDir(wsPath);
+      if (!dirCheck.ok) { _dirCheckError(res, dirCheck); return; }
       const { registerWorkspace } = await import('../workspace-registry.js');
-      const entry = await registerWorkspace(wsPath);
+      const entry = await registerWorkspace(dirCheck.real);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, workspace: entry }));
     } catch (err) {

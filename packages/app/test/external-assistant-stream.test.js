@@ -7,7 +7,7 @@
  * fake feed (captured item listener), plus a real on-disk v2 fixture for the
  * history side — no network, no PTY.
  */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -109,6 +109,8 @@ async function waitFor(cond, what = 'condition') {
 
 const textsOf = (res) => frames(res).filter((f) => f.event === 'text').map((f) => f.data.text);
 const readySeen = (res) => frames(res).some((f) => f.event === 'ready');
+// The terminal `event: error` frame closeWithError writes before wireEnd/dispose.
+const errorOf = (res) => frames(res).find((f) => f.event === 'error')?.data?.error;
 
 describe('external assistant-stream route — validation', () => {
   it('400 when neither or both of session/project given', async () => {
@@ -279,5 +281,79 @@ describe('external assistant-stream route — streaming', () => {
     res.emit('close');
     await waitFor(() => feed.unsubCalls === 1, 'unsubscribed');
     assert.equal(feed.listener, null);
+  });
+});
+
+// Backpressure / self-heal terminal paths. Each closeWithError writes a terminal
+// `event: error` frame then wireEnd()s the connection (res.destroyed → true).
+describe('external assistant-stream route — backpressure & self-heal', () => {
+  it('live queue over the 8MB cap → "client too slow" + connection destroyed', async () => {
+    const feed = fakeFeed();
+    const res = makeRes(); // write() returns true: the frame itself flushes; only the queue overflows
+    const url = `/api/external/assistant-stream?project=${PROJECT}`;
+    void handler(makeReq(url), res, parseUrl(url), true, depsFor(feed));
+    await waitFor(() => readySeen(res), 'ready frame (live path active)');
+    // One live text larger than LIVE_QUEUE_MAX_BYTES (8MB): liveQueueBytes + text.length
+    // crosses the cap → closeWithError('client too slow') rather than dropping the text.
+    const big = 'x'.repeat(8 * 1024 * 1024 + 1);
+    feed.emitItem('/nonexistent', mainItem(SID, 900, big));
+    await waitFor(() => res.destroyed, 'connection destroyed after overflow');
+    assert.equal(errorOf(res), 'client too slow');
+    assert.equal(res.destroyed, true);
+  });
+
+  it('ping self-check detects a swapped feed → "live feed replaced"', async () => {
+    // Workspace stop replaces every V2LiveFeed instance but only notifies deps.clients —
+    // this connection would sit on a dead feed. The ping self-check must detect the swap
+    // (ensureProjectFeed now returns a DIFFERENT instance) and close so the client reconnects.
+    const feedA = fakeFeed();
+    const feedB = fakeFeed();
+    let current = feedA;
+    const res = makeRes();
+    const url = `/api/external/assistant-stream?project=${PROJECT}`;
+    const deps = { ensureProjectFeed: () => current, SSE_BACKPRESSURE_TIMEOUT_MS: 1000 };
+    // Mock setInterval so the 30s ping fires deterministically.
+    mock.timers.enable({ apis: ['setInterval'] });
+    try {
+      void handler(makeReq(url), res, parseUrl(url), true, deps);
+      await waitFor(() => readySeen(res), 'ready frame');
+      assert.equal(res.destroyed, false, 'connection open before the swap is detected');
+      current = feedB; // simulate the feed replacement a workspace stop would cause
+      mock.timers.tick(30_000); // fire the ping self-check
+      // closeWithError → async writeFrame.finally → wireEnd: flush the microtask queue.
+      await waitFor(() => res.destroyed, 'connection destroyed after feed swap detected');
+      assert.equal(errorOf(res), 'live feed replaced');
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it('history replay over the 64MB budget → "history too large; narrow scope with ?session="', async () => {
+    // HISTORY_REPLAY_MAX_BYTES (64MB) is a module const, not injectable — the smallest real
+    // path is a single session whose replayed text exceeds 64MB. One 64MB+1 string is the
+    // cheapest way to cross it (native repeat + one JSON round-trip), and it trips the budget
+    // on the FIRST replayed record, so the test stays fast and deterministic.
+    const BIG_SID = '33333333-4444-5555-6666-777777777777';
+    const dir = join(LOG_DIR, PROJECT, 'sessions', `20260101140000_${BIG_SID}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ wireFormat: 2, sessionId: BIG_SID, startTs: '2026-01-01T14:00:00Z' }));
+    writeFileSync(join(dir, 'journal.jsonl'),
+      JSON.stringify({ ph: 'meta', wireFormat: 2 }) + '\n' +
+      JSON.stringify({ ph: 'req', seq: 1, kind: 'main', ts: '2026-01-01T14:00:01Z' }) + '\n');
+    const bigText = 'y'.repeat(64 * 1024 * 1024 + 1); // 64MB + 1 byte → over budget
+    writeFileSync(join(dir, 'responses.jsonl'),
+      JSON.stringify({ seq: 1, body: { type: 'message', role: 'assistant', content: [{ type: 'text', text: bigText }] } }) + '\n');
+    try {
+      const feed = fakeFeed();
+      const res = makeRes();
+      const url = `/api/external/assistant-stream?session=${BIG_SID}`;
+      void handler(makeReq(url), res, parseUrl(url), true, depsFor(feed));
+      await waitFor(() => res.destroyed, 'connection destroyed after history budget exceeded');
+      assert.equal(errorOf(res), 'history too large; narrow scope with ?session=');
+      // The replay is aborted before ready: no ready frame is emitted.
+      assert.equal(readySeen(res), false, 'no ready frame once the budget is exceeded');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

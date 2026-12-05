@@ -38,9 +38,14 @@ function _invalidatePolicyCache() {
 // Cap on registered workspaces (2026-12): every registered path becomes a permanent
 // file-API allowlist root (file-access-policy) and a permanent workspaces.json entry,
 // prunable only by manual DELETE. A leaked-token / cross-site admin caller could loop
-// creates to accumulate unbounded entries AND heavy claude processes. A low ceiling
-// (overridable for tests) turns that into a 409 instead of unbounded growth.
-export const MAX_WORKSPACES = 50;
+// creates to accumulate unbounded entries AND heavy claude processes. A low ceiling turns
+// that into a 409 instead of unbounded growth. `_setMaxWorkspacesForTests` is the test seam.
+export let MAX_WORKSPACES = 50;
+
+/** Test seam: temporarily override the workspace cap so suites can trigger the 409 cheaply. */
+export function _setMaxWorkspacesForTests(n) {
+  MAX_WORKSPACES = (typeof n === 'number' && Number.isFinite(n) && n > 0) ? Math.floor(n) : 50;
+}
 
 export async function registerWorkspace(absolutePath) {
   const result = await mutateJson(getWorkspacesFile(), (data) => {

@@ -15,7 +15,7 @@
 import { describe, it, after, afterEach, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -31,7 +31,12 @@ delete process.env.CCV_PROXY_PORT;       // skip the PTY spawn branch
 delete process.env.CCV_ELECTRON_MULTITAB; // exercise the in-process SDK branch
 delete process.env.CCV_CLAUDE_CONTINUE;
 
-const wsDir = join(tmpDir, 'sibling-project');
+// The workspace cwd lives in a SEPARATE realpath'd root, NOT under tmpDir (= LOG_DIR): the
+// launch route now runs prepareExistingWorkspaceDir, which refuses any path inside LOG_DIR.
+// wsRoot is realpath'd up front (macOS /var → /private/var) so the route's dirCheck.real
+// EQUALS the spelled wsDir — the deterministic boot key (path.resolve(cwd)) matches below.
+const wsRoot = realpathSync(mkdtempSync(join(tmpdir(), 'ccv-sdk-ms-cwd-')));
+const wsDir = join(wsRoot, 'sibling-project');
 mkdirSync(wsDir, { recursive: true });
 const bootKey = `ccv-${createHash('sha256').update(pathResolve(wsDir)).digest('hex').slice(0, 32)}`;
 
@@ -89,7 +94,7 @@ function makeQuery() {
 }
 
 before(() => { sdk.__setQueryForTests(makeQuery()); });
-after(() => { try { sdk.stopSession(); } catch {} try { rmSync(tmpDir, { recursive: true, force: true }); } catch {} });
+after(() => { try { sdk.stopSession(); } catch {} try { rmSync(tmpDir, { recursive: true, force: true }); } catch {} try { rmSync(wsRoot, { recursive: true, force: true }); } catch {} });
 afterEach(() => { sdk.stopSession(); });
 
 describe('SDK same-cwd sibling sessions — launch + live-processes routes', () => {

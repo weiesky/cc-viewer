@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(server): **关闭旧工作区端点的敏感目录注册绕过 + assistant-stream 生命周期加固** — `POST /api/workspaces/launch` 与 `/api/workspaces/add` 现在拒绝注册敏感目录（`~`、`~/.ssh`、指向 `/` 的 symlink、受保护路径的祖先等），与新 `/api/workspaces/create` 同一道校验（共享 `lib/workspace-create.js` 的 base 无关 `prepareExistingWorkspaceDir()`）；注册即成为 file-API allowlist root，其 project 豁免原本会让 denylist 拦截的密钥被读出，拒绝返回 `403 sensitive_rejected`/`root_rejected`。`GET /api/external/assistant-stream` 历史回放增加总字节预算（64 MB），超预算即停并提示改用 `?session=` 收窄；feed 监听器摘除改为防御式（判空 + 挂载后复查），避免同步窗口内未来插入 `await` 时泄漏。`MAX_WORKSPACES` 增加测试 seam。文档更正 remote-prompt 认证前奏错误形态与 PTY 瞬时写失败语义；各翻译版 README 对齐条目段落风格。Coverage: `workspace-create-lib.test.js`, `api-workspace-create.test.js`, `external-assistant-stream.test.js`。
+
 - feat(server): **新增 `POST /api/workspaces/create` 创建工作区端点** — `ccv --cwd` 的 HTTP 镜像：传 `{ projectName }` 即在工作区基准目录下创建该文件夹、注册并以其为 cwd spawn 子进程（create+open：绑定项目并广播 `workspace_started`，与在已存在目录上 `POST /api/workspaces/launch` 一致）。基准为专用 `CCV_WORKSPACES_ROOT`(默认 `~/cc-viewer-workspaces`)，启动时快照校验；`projectName` 为严格单段名（拒绝路径/分隔符/遍历/前导 `.`/`~`/Windows 保留名），canonical 目标必须落在基准内且不触碰敏感前缀（`~/.ssh` 等，含祖先方向，防击穿 file-API denylist)。幂等：重复创建复用而非重复 spawn；`registerWorkspace` 上限 50(409 `workspace_limit`)。文档:`docs/workspace-create.md`(+`.zh.md`)。Coverage: `workspace-create-lib.test.js`, `api-workspace-create.test.js`, `api-workspace-create-http.test.js`。
 
 - feat(cli): **新增 `--cwd <dir>` 启动选项** — 在指定目录启动 ccv（目录不存在时自动递归创建），等效于 `mkdir -p <dir> && cd <dir> && ccv`；支持 `~` 与 `~/` 展开，扫描在 `--` 屏障前停止（不窃取 `ccv run -- <tool>` 自己的 `--cwd`），已有目录权限不被修改，路径已存在但不是目录或为文件系统根时给出明确报错。Coverage: `cli-cwd.test.js`。

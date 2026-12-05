@@ -81,6 +81,7 @@
 
 - **`btw`** 进入会话的忙碌队列，在当前 turn 结束时注入。若队列被 Stop 挂起，`btw` 消息会等到新 turn；`force` 发送会插队注入，但不会解除挂起（队列只在新 turn 才重新启用）。
 - **`force`** 打断当前 turn，短暂等待会话转为空闲后注入。PTY 引擎下该空闲窗口很短（约 2 s）；若超时，Prompt 会被放回队列、在下一个 turn 边界投递 —— 即 force **降级为 btw** 而非失败。SDK 引擎下 `force` 还会取消任何待处理的审批弹窗（Web UI 会被通知）；PTY 的 `force` 则会等待审批处理，同样只在约 2 s 空闲窗口内等待，超时即降级为排队。
+- **PTY 瞬时写失败会丢弃该条 Prompt（不重试）。** `btw` 与 `force` 都经 chat queue 以严格锚点注入，因此一次瞬时 PTY 写错误（EAGAIN、写竞争）会被判为 target-gone 并丢弃该项，而非重新入队 —— 这与 scheduled-task 写入器的严格语义一致（防止写错会话）。该拒绝会通过 `target-gone` 广播暴露，并非静默。若需尽力投递，请让调用方在收到 `target-gone`/失败信号后自行重试，而不是依赖队列内重试。
 
 ## 7. 响应与确认语义
 
@@ -111,7 +112,7 @@ HTTP 响应表示**已被接纳入投递管线 —— 不代表模型已收到�
 
 ## 8. 错误码
 
-错误体：`{ "ok": false, "error": "<code>", "detail"?: "...", "candidates"?: [...] }`。（路由之前返回的 401/403 认证前奏错误 —— `Unauthorized`、`Forbidden: invalid token` —— 使用裸 `{ "error": "..." }` 形态，无 `ok` 字段。）
+错误体：`{ "ok": false, "error": "<code>", "detail"?: "...", "candidates"?: [...] }`。（路由之前返回的认证前奏错误里，`401 Unauthorized` 与 `403 Forbidden: invalid token` 使用裸 `{ "error": "..." }` 形态、无 `ok` 字段；而 `403 host-not-allowed` 仍含 `ok: false` 与 `host` 字段。）
 
 | HTTP | `error` | 场景 |
 |---|---|---|

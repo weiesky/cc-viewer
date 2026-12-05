@@ -34,6 +34,11 @@ const PING_MS = 30_000;
 // enqueue, so a single oversized text can push the total past the cap and the
 // NEXT text drops the connection.
 const LIVE_QUEUE_MAX_BYTES = 8 * 1024 * 1024;
+// Byte cap on the history REPLAY loop itself. The live/replay buffers are capped, but the
+// replay loop previously had no total budget, so a stalled client (never closes, never
+// drains) could hold the connection + a disk-read loop alive indefinitely. Over budget we
+// stop replaying and tell the client to narrow scope. Generous so legitimate projects replay.
+const HISTORY_REPLAY_MAX_BYTES = 64 * 1024 * 1024;
 const YIELD_EVERY_WRITES = 20;
 
 function sendJson(res, status, obj) {
@@ -144,6 +149,7 @@ async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {
   let liveQueue = [];           // post-ready texts awaiting the pump
   let liveQueueBytes = 0;
   let pumping = false;
+  let unsub = null;             // assigned once the feed listener is attached
 
   const frame = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
@@ -160,7 +166,7 @@ async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {
     if (closed) return;
     closed = true;
     clearInterval(pingTimer);
-    try { unsub(); } catch { /* already gone */ }
+    try { unsub && unsub(); } catch { /* already gone */ }
   }
 
   /** Terminal close: best-effort error frame, then end + dispose. Synchronous
@@ -234,7 +240,7 @@ async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {
   }
 
   // 1) SUBSCRIBE FIRST (time L) — nothing live can be missed from here on.
-  const unsub = feed.addItemListener((dir, item) => {
+  unsub = feed.addItemListener((dir, item) => {
     if (closed) return;
     if (targetDirResolved && resolve(dir) !== targetDirResolved) return; // other session in this project
     if (item.isMain !== true) return;
@@ -242,6 +248,10 @@ async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {
     if (!text) return;
     acceptText(item.sessionId, item.seq, item.ts, text);
   });
+  // Defense: if the client disconnected between the close-handler registration and this
+  // synchronous attach (unreachable today — no await in between — but a future `await` would
+  // open a leak), drop the just-attached listener instead of leaving it on the shared feed.
+  if (closed) { try { unsub && unsub(); } catch { /* gone */ } return; }
 
   try {
     // 2) THEN read history (time H > L). Bytes the feed emitted before L are
@@ -249,6 +259,7 @@ async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {
     //    buffer is absorbed by the (sessionId, seq) dedupe in acceptText.
     let count = 0;
     let writes = 0;
+    let historyBytes = 0;
     const source = targetDir
       ? iterateSessionAssistantTexts(targetDir)
       : iterateProjectAssistantTexts(projectDir);
@@ -257,6 +268,14 @@ async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {
       const key = `${rec.sessionId}:${rec.seq}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      historyBytes += rec.text.length;
+      if (historyBytes > HISTORY_REPLAY_MAX_BYTES) {
+        // History is larger than the replay budget: stop here and tell the caller to
+        // narrow to a single session, rather than stream unbounded bytes to a possibly
+        // stalled client.
+        closeWithError('history too large; narrow scope with ?session=');
+        return;
+      }
       await writeFrame('text', { text: rec.text });
       count++;
       if (++writes % YIELD_EVERY_WRITES === 0) await new Promise((r) => setImmediate(r));
@@ -277,6 +296,10 @@ async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {
       count++;
     }
     historyDone = true;
+    // Note: `seen` is intentionally NOT cleared here. Keys claimed during history replay must
+    // stay claimed — the live branch of acceptText still consults `seen` and would otherwise
+    // re-emit a text that the replay already wrote (caught by the replay/live seam test). The
+    // set grows by one entry per turn; bounded by turn count, acceptable for a dev viewer.
     await writeFrame('ready', { count });
   } catch (err) {
     reportSwallowed('ext-assistant.stream', err);

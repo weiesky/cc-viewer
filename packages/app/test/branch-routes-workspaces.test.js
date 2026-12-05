@@ -15,7 +15,7 @@ import './_shims/register.mjs';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -27,16 +27,21 @@ process.env.CCV_CLI_MODE = '0';
 delete process.env.CCV_PROXY_PORT;
 delete process.env.CCV_ELECTRON_MULTITAB;
 
+// Workspace cwd fixtures live in a SEPARATE realpath'd root, NOT under tmpDir (= LOG_DIR):
+// the launch/add routes now run prepareExistingWorkspaceDir, which refuses any path inside
+// LOG_DIR. wsRoot is realpath'd up front (macOS /var → /private/var) so the route's
+// canonicalized dirCheck.real EQUALS the spelled wsDir — assertions below compare verbatim.
+const wsRoot = realpathSync(mkdtempSync(join(tmpdir(), 'ccv-branch-ws-cwd-')));
 // 合法 workspace 目录
-const wsDir = join(tmpDir, 'branch-proj');
+const wsDir = join(wsRoot, 'branch-proj');
 mkdirSync(wsDir, { recursive: true });
 // Each launch case uses its OWN cwd so a prior case's still-live fake PTY (the
 // injected fake never fires onExit) is not re-spawned/killed by the next case's
 // same-cwd launch.
-const wsDir2 = join(tmpDir, 'branch-proj-2');
+const wsDir2 = join(wsRoot, 'branch-proj-2');
 mkdirSync(wsDir2, { recursive: true });
 // forceNew cases get their own cwd (see the still-live-fake-PTY note above).
-const wsDir3 = join(tmpDir, 'branch-proj-3');
+const wsDir3 = join(wsRoot, 'branch-proj-3');
 mkdirSync(wsDir3, { recursive: true });
 // 一个“假 claude”脚本路径（实际不会被执行，spawn 被假 pty 拦截）
 const fakeClaudePath = join(tmpDir, 'fake-claude.js');
@@ -336,7 +341,7 @@ describe('workspacesLaunch — 广播时 client.write 抛错被各 catch {} 吞�
     // wire-v2: a fresh workspace launch reload streams getLiveLogSource() — an
     // empty stream (no v2 session yet), so only the workspace_started /
     // load_start / load_end write catches are reachable here.
-    const seededWs = join(tmpDir, 'seeded-throw');
+    const seededWs = join(wsRoot, 'seeded-throw');
     mkdirSync(seededWs, { recursive: true });
 
     // 所有 write 都抛错 → 命中全部可达 catch {}
@@ -359,4 +364,5 @@ describe('workspacesLaunch — 广播时 client.write 抛错被各 catch {} 吞�
 
 after(() => {
   rmSync(tmpDir, { recursive: true, force: true });
+  rmSync(wsRoot, { recursive: true, force: true });
 });

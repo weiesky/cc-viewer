@@ -348,6 +348,55 @@ describe('rotation recovery + seeding', () => {
   });
 });
 
+// ─── rotation callback receives the ACTIVE dir, not the frozen partDir ────────
+// Regression for the shard-rotation fix point (shard-manager.js): the observation event must
+// hand the live feed the ACTIVE session dir (s.paths.dir, the freshly recreated skeleton) so
+// it re-attaches the real session. Passing the frozen parts/<N>/ partDir instead made the
+// feed replay the whole shard as "live" and never re-attach.
+describe('onShardRotated callback', () => {
+  it('is invoked with the ACTIVE session dir, never the frozen partDir', async () => {
+    const w = newWriter();
+    const seen = [];
+    w.setOnShardRotated((dir) => { seen.push(dir); });
+
+    const msgs = [textMsg('user', 'u1')];
+    fire(w, mainEntry([...msgs]));
+    await fireTurns(w, SHARD_PROMPTS, msgs); // crosses the threshold → rotation fires
+    await w.flush();
+    await new Promise((r) => setImmediate(r));
+    await w.flush();
+
+    const sd = sessionDirOf(SID);
+    assert.ok(seen.length >= 1, 'rotation callback fired at least once');
+    for (const dir of seen) {
+      assert.equal(dir, sd, 'callback receives the ACTIVE session dir');
+      assert.ok(!dir.includes(`${join('parts')}`), 'callback must NOT receive a parts/<N> frozen partDir');
+      assert.notEqual(dir, shardPartDir(sd, 1), 'never the frozen partDir');
+    }
+  });
+
+  it('the ACTIVE dir arg still holds the live journal after rotation (re-attach target)', async () => {
+    const w = newWriter();
+    let activeDir = null;
+    w.setOnShardRotated((dir) => { activeDir = dir; });
+
+    const msgs = [textMsg('user', 'u1')];
+    fire(w, mainEntry([...msgs]));
+    await fireTurns(w, SHARD_PROMPTS, msgs); // rotation
+    // One more prompt AFTER the cut lands in the fresh active dir.
+    msgs.push(textMsg('assistant', 'aX'), textMsg('user', 'u-after-cut'));
+    fire(w, mainEntry([...msgs]));
+    await w.flush();
+    await new Promise((r) => setImmediate(r));
+    await w.flush();
+
+    assert.equal(activeDir, sessionDirOf(SID), 'callback arg is the active session dir');
+    // The active dir the callback pointed at is where the post-cut req landed.
+    const active = readSession(join(dir, 'proj'), basename(activeDir));
+    assert.ok([...active.reqs.keys()].length > 0, 'active dir keeps receiving live writes');
+  });
+});
+
 describe('SHARD_PROMPT_THRESHOLD default', () => {
   it('is 2000 and the writer falls back to it without the seam', async () => {
     const { SHARD_PROMPT_THRESHOLD } = await import('../server/lib/v2/shard-manager.js');

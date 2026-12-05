@@ -21,7 +21,15 @@ process.env.CCV_CLI_MODE = '0';
 const SYS = [{ type: 'text', text: 'You are Claude Code test system.' }];
 const textMsg = (role, text) => ({ role, content: [{ type: 'text', text }] });
 const tick = () => new Promise((r) => setImmediate(r));
-async function until(cond, ms = 10000) { const t0 = Date.now(); while (!cond() && Date.now() - t0 < ms) await tick(); }
+// Throw on timeout (matching the waitFor contract in external-assistant-stream.test.js):
+// silently returning would let a stuck assertion pass as a false green.
+async function until(cond, ms = 10000, what = 'condition') {
+  const t0 = Date.now();
+  while (!cond()) {
+    if (Date.now() - t0 >= ms) throw new Error(`timeout waiting for ${what}`);
+    await tick();
+  }
+}
 
 function makeRes() {
   const res = new EventEmitter();
@@ -94,7 +102,7 @@ describe('external assistant-stream — real writer + feed + handler', () => {
     });
 
     // History replay of turn 1, then the ready boundary.
-    await until(() => frames(res, 'ready').length === 1);
+    await until(() => frames(res, 'ready').length === 1, 10000, 'ready frame (history replay)');
     assert.deepEqual(frames(res, 'text').map((f) => f.text), ['first-reply']);
     assert.equal(frames(res, 'ready')[0].count, 1);
 
@@ -102,7 +110,7 @@ describe('external assistant-stream — real writer + feed + handler', () => {
     fire(1, [textMsg('user', 'turn 1'), textMsg('assistant', 'first-reply'), textMsg('user', 'turn 2')], 'second-reply');
     await w.flush();
     feed.tick(sessionDir);
-    await until(() => frames(res, 'text').some((f) => f.text === 'second-reply'));
+    await until(() => frames(res, 'text').some((f) => f.text === 'second-reply'), 10000, 'live second-reply text');
 
     assert.deepEqual(frames(res, 'text').map((f) => f.text), ['first-reply', 'second-reply']);
 

@@ -12,10 +12,10 @@
  * `GET /api/file-content` read secrets that the denylist normally blocks. This module is the
  * chokepoint that refuses such names/targets BEFORE they are registered or spawned.
  *
- * Scope note: this hardens ONLY the new /api/workspaces/create route. The same bypass is
- * already reachable through the pre-existing /api/workspaces/launch and /api/workspaces/add
- * routes (any admin-supplied existing directory); closing that is a separate, deliberate
- * decision and is intentionally NOT done here.
+ * Scope note: this hardens the new /api/workspaces/create route, and — via the exported
+ * prepareExistingWorkspaceDir() — the pre-existing /api/workspaces/launch and
+ * /api/workspaces/add routes too, which accept an arbitrary absolute path and would
+ * otherwise leave the same bypass reachable.
  */
 
 import { existsSync, lstatSync, mkdirSync, statSync, realpathSync } from 'node:fs';
@@ -189,6 +189,45 @@ export function resolveWorkspacesBase() {
 
 /** Test seam: clear the memoized base so each suite can vary CCV_WORKSPACES_ROOT. */
 export function _resetWorkspacesBaseForTests() { _baseMemo = null; }
+
+/**
+ * Validate + canonicalize an ALREADY-EXISTING absolute workspace directory chosen by the
+ * caller — the base-independent sibling of prepareWorkspaceTarget, used by the pre-existing
+ * /api/workspaces/launch and /api/workspaces/add routes (routes/workspaces.js), which take an
+ * arbitrary absolute `path` rather than a name under the managed base. Without this those two
+ * routes let an admin caller register "~" / "~/.ssh" / a symlink to "/" and then read secrets
+ * through the file-API project exemption (see the module docblock threat model).
+ *
+ * Checks: absolute → exists → is a real directory → not a symlink → realpath → not a
+ * filesystem root → not equal to / inside / an ancestor of a sensitive prefix or LOG_DIR /
+ * Claude config / backup root. Unlike prepareWorkspaceTarget there is no base-containment
+ * check (the caller supplies the full path) and no mkdir (the dir must already exist).
+ *
+ * @param {unknown} rawPath - the caller-supplied absolute path (may be non-normalized).
+ * @returns {{ok:true, real:string} | {ok:false, code:string, error?:string}}
+ */
+export function prepareExistingWorkspaceDir(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath || !parse(rawPath).root) {
+    return { ok: false, code: ERR.INVALID_NAME, error: 'path must be an absolute path' };
+  }
+  try {
+    let lst;
+    try { lst = lstatSync(rawPath); } catch (e) { if (e && e.code === 'ENOENT') lst = null; else throw e; }
+    if (lst == null) return { ok: false, code: ERR.NOT_A_DIRECTORY, error: 'path does not exist' };
+    // A symlink is refused (it could point at "/" or a sensitive dir); a regular file realpaths
+    // fine but is not a workspace.
+    if (lst.isSymbolicLink()) return { ok: false, code: ERR.SENSITIVE_REJECTED, error: 'path is a symlink' };
+    if (!lst.isDirectory()) return { ok: false, code: ERR.NOT_A_DIRECTORY, error: 'not a directory' };
+
+    const real = realpathSync(rawPath);
+    if (parse(real).root === real) return { ok: false, code: ERR.ROOT_REJECTED };
+    const hit = _touchesForbidden(real);
+    if (hit) return { ok: false, code: ERR.SENSITIVE_REJECTED, error: `path overlaps a protected path: ${hit}` };
+    return { ok: true, real };
+  } catch (err) {
+    return { ok: false, code: ERR.INTERNAL, error: err.message };
+  }
+}
 
 /**
  * Validate + canonicalize a workspace target under the (already-validated) base. Performs the

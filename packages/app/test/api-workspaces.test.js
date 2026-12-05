@@ -14,8 +14,8 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
+import { join, basename, parse } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const tmpDir = mkdtempSync(join(tmpdir(), 'ccv-api-workspaces-test-'));
@@ -29,11 +29,18 @@ delete process.env.CCV_ELECTRON_MULTITAB;
 // isContinuedLaunch() 会在裸导入时即为真 → 本套件的 pristine 断言被环境耦合击穿。
 delete process.env.CCV_CLAUDE_CONTINUE;
 
+// Workspace cwd fixtures live in a SEPARATE root, NOT under tmpDir: tmpDir is the LOG_DIR,
+// and the launch/add routes now run prepareExistingWorkspaceDir, which refuses any path
+// inside LOG_DIR (it would otherwise become a file-API allowlist root exposing the logs).
+// Keeping the workspaces outside the log tree is also the realistic layout. The root is
+// realpath'd up front (macOS /var → /private/var) so the route's canonicalized dirCheck.real
+// EQUALS the spelled wsDir — existing assertions compare against the spelled path verbatim.
+const wsRoot = realpathSync(mkdtempSync(join(tmpdir(), 'ccv-api-ws-cwd-')));
 // 一个真实存在的目录，用作合法 workspace 路径
-const wsDir = join(tmpDir, 'my-project');
+const wsDir = join(wsRoot, 'my-project');
 mkdirSync(wsDir, { recursive: true });
-// 一个文件（非目录），用于触发 "Invalid directory path"
-const aFile = join(tmpDir, 'a-file.txt');
+// 一个文件（非目录），用于触发 "Invalid directory path"（放在 wsRoot,与 sensitive 无关）
+const aFile = join(wsRoot, 'a-file.txt');
 writeFileSync(aFile, 'x');
 
 const { workspacesRoutes } = await import('../server/routes/workspaces.js');
@@ -224,6 +231,71 @@ describe('POST /api/workspaces/add', () => {
   });
 });
 
+// ── prepareExistingWorkspaceDir guard on the launch/add routes ──────────────
+// routes/workspaces.js now runs prepareExistingWorkspaceDir on the caller-supplied path
+// BEFORE registering/spawning: a sensitive dir (LOG_DIR, ~/.ssh, a symlink to one) or the
+// filesystem root is refused with 403 (sensitive_rejected / root_rejected), other failures
+// with 400. tmpDir IS the LOG_DIR here (CCV_LOG_DIR = tmpDir at the top of this file), so a
+// launch/add of tmpDir itself exercises the sensitive arm against a real, existing dir.
+describe('POST /api/workspaces/{launch,add} — sensitive-dir guard', () => {
+  function post(routePath, body) {
+    return new Promise((resolve) => {
+      const handler = routeFor('POST', routePath);
+      const req = new EventEmitter();
+      let status = 0;
+      const res = { writeHead(c) { status = c; }, end(b) { resolve({ status, data: JSON.parse(b || '{}') }); } };
+      // isLocal=true + no Origin header → admin + same-origin, so we reach the dir check.
+      handler(req, res, { pathname: routePath }, true, baseDeps());
+      req.emit('data', typeof body === 'string' ? body : JSON.stringify(body));
+      req.emit('end');
+    });
+  }
+
+  it('403 sensitive_rejected when the path IS the LOG_DIR (launch + add)', async () => {
+    for (const routePath of ['/api/workspaces/launch', '/api/workspaces/add']) {
+      const { status, data } = await post(routePath, { path: tmpDir });
+      assert.equal(status, 403, `${routePath} 应 403,实得 ${status} ${JSON.stringify(data)}`);
+      assert.equal(data.error, 'sensitive_rejected');
+    }
+  });
+
+  it('403 root_rejected for the filesystem root (launch + add)', async () => {
+    const fsRoot = parse(tmpDir).root;
+    for (const routePath of ['/api/workspaces/launch', '/api/workspaces/add']) {
+      const { status, data } = await post(routePath, { path: fsRoot });
+      assert.equal(status, 403, `${routePath} 应 403,实得 ${status} ${JSON.stringify(data)}`);
+      assert.equal(data.error, 'root_rejected');
+    }
+  });
+
+  it('403 sensitive_rejected for a symlink to a sensitive dir (launch + add)', { skip: process.platform === 'win32' }, async () => {
+    const { symlinkSync } = await import('node:fs');
+    const link = join(tmpDir, 'log-symlink');
+    try { symlinkSync(tmpDir, link); } catch { return; } // best-effort if symlink perms deny
+    for (const routePath of ['/api/workspaces/launch', '/api/workspaces/add']) {
+      const { status, data } = await post(routePath, { path: link });
+      assert.equal(status, 403, `${routePath} 应 403,实得 ${status} ${JSON.stringify(data)}`);
+      assert.equal(data.error, 'sensitive_rejected');
+    }
+  });
+
+  it('400 (not 403) for a non-existent absolute path — existsSync short-circuit', async () => {
+    // A missing dir trips the route's own existsSync/isDirectory check first → 400, never
+    // reaching prepareExistingWorkspaceDir. Pins the 400-vs-403 mapping boundary.
+    const { status, data } = await post('/api/workspaces/launch', { path: join(tmpDir, 'no-such-dir') });
+    assert.equal(status, 400);
+    assert.equal(data.error, 'Invalid directory path');
+  });
+
+  it('a normal workspace dir still passes the guard (control, no false positive)', async () => {
+    // wsDir is a plain temp dir (not the LOG_DIR, not sensitive): the guard must let it
+    // through. (Launch would proceed to spawn — CCV_PROXY_PORT is unset so no PTY — and the
+    // add path registers it. Either is fine; assert only that we did NOT get 400/403.)
+    const { status } = await post('/api/workspaces/add', { path: wsDir });
+    assert.equal(status, 200, `普通目录不应被误伤,实得 ${status}`);
+  });
+});
+
 describe('GET /api/workspaces reflects added entries', () => {
 
   it('lists the previously added workspace with logCount/totalSize enrichment', async () => {
@@ -253,7 +325,7 @@ describe('DELETE /api/workspaces/:id', () => {
   it('removes an existing workspace and returns ok:true', async () => {
     // 先加一个拿到 id
     const addHandler = routeFor('POST', '/api/workspaces/add');
-    const subDir = join(tmpDir, 'to-delete');
+    const subDir = join(wsRoot, 'to-delete');
     mkdirSync(subDir, { recursive: true });
     const entry = await new Promise((resolve) => {
       const req = new EventEmitter();
@@ -442,7 +514,7 @@ describe('POST /api/workspaces/launch — web/CLI branch (no PTY)', () => {
     // Seed a project dir + a recent v1 .jsonl: 1.7.0 launch streams from
     // getLiveLogSource() (no v2 session yet for a fresh workspace), so the
     // legacy file is IGNORED — load_start total 0, no load_chunk.
-    const seededWs = join(tmpDir, 'seeded-proj');
+    const seededWs = join(wsRoot, 'seeded-proj');
     mkdirSync(seededWs, { recursive: true });
     const logSubdir = join(tmpDir, basename(seededWs));
     mkdirSync(logSubdir, { recursive: true });
@@ -469,7 +541,7 @@ describe('POST /api/workspaces/launch — web/CLI branch (no PTY)', () => {
     // NOTE: markContinuedLaunch is sticky for the process — this test must run
     // AFTER any assertions that need isContinuedLaunch() === false.
     assert.equal(isContinuedLaunch(), false, 'pristine before the -c launch');
-    const contWs = join(tmpDir, 'cont-proj');
+    const contWs = join(wsRoot, 'cont-proj');
     mkdirSync(contWs, { recursive: true });
     const { status } = await launch({ path: contWs, extraArgs: ['-c'] }, baseDeps());
     assert.equal(status, 200);
@@ -527,4 +599,5 @@ describe('POST /api/workspaces/stop', () => {
 
 after(() => {
   rmSync(tmpDir, { recursive: true, force: true });
+  rmSync(wsRoot, { recursive: true, force: true });
 });

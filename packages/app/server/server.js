@@ -652,11 +652,10 @@ function startLogWatch() {
     const feed = _feedForSessionDir(dir);
     if (feed) feed.tick(dir);
   });
-  // Shard rotation (2026-11): after a rotation the dir's journal was rebuilt
-  // small at the SAME path — the feed's shrink→rebuild heuristic would re-attach
-  // with suppressExisting:true and swallow the fresh shard's first post-cut
-  // entries. Re-attach it explicitly WITHOUT suppression (the fresh shard is new
-  // content, not cold-load history).
+  // Shard rotation (2026-11): a rotation hands the ACTIVE session dir (s.paths.dir), not the
+  // frozen parts/<N> shard (shard-manager.js / live-feed.js:739). Re-attach that active dir
+  // explicitly WITHOUT suppressExisting — the fresh shard's first post-cut entries are new
+  // content, not cold-load history, so a suppressExisting re-attach would swallow them.
   _v2Writer.setOnShardRotated((dir) => {
     try {
       const feed = _feedForSessionDir(dir);

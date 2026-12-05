@@ -33,6 +33,9 @@ process.env.CCV_CLI_MODE = '0';
 process.env.CCV_WORKSPACES_ROOT = baseDir;
 delete process.env.CCV_ELECTRON_MULTITAB;
 delete process.env.CCV_CLAUDE_CONTINUE;
+// Snapshot CCV_PROJECT_DIR so after() can restore it: the create route sets it on every
+// successful create, and we must not leak the test's workspace path past this file.
+const _prevProjectDir = process.env.CCV_PROJECT_DIR;
 delete process.env.CCV_PROJECT_DIR;
 
 const { workspaceCreateRoutes } = await import('../server/routes/workspace-create.js');
@@ -94,6 +97,9 @@ describe('POST /api/workspaces/create', () => {
     _resetWorkspacesBaseForTests();
   });
   after(() => {
+    // Restore the pre-test CCV_PROJECT_DIR (the create route overwrote it during the run).
+    if (_prevProjectDir === undefined) delete process.env.CCV_PROJECT_DIR;
+    else process.env.CCV_PROJECT_DIR = _prevProjectDir;
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -200,6 +206,42 @@ describe('POST /api/workspaces/create', () => {
       assert.ok(spawnCount <= 1, `child 最多 spawn 一次,实得 ${spawnCount}`);
       // The reused caller must NOT have spawned a second process.
       assert.equal(spawnCount, 1, `child 应恰好 spawn 一次,实得 ${spawnCount}`);
+    });
+
+    // attached semantics: a repeated create on a cwd whose claude is still live must
+    // RE-ATTACH (attached:true) and not spawn a duplicate process.
+    it('a second create of the same cwd re-attaches (attached:true) and does not respawn', async () => {
+      const name = 'attach-proj';
+      spawnCount = 0;
+      const first = await createCall({ projectName: name }, baseDeps());
+      assert.equal(first.status, 200, `首次 create: ${JSON.stringify(first.data)}`);
+      // First create spawns the child — it is a fresh spawn, not an attach.
+      assert.equal(first.data.attached, false, '首次 create 应为 fresh spawn(attached:false)');
+      assert.equal(spawnCount, 1, '首次 create spawn 一次');
+
+      // Second create on the SAME cwd: ensurePtyForCwd finds the live record → attach.
+      const second = await createCall({ projectName: name }, baseDeps());
+      assert.equal(second.status, 200, `重复 create: ${JSON.stringify(second.data)}`);
+      assert.equal(second.data.attached, true, `重复 create 应 re-attach,实得 ${JSON.stringify(second.data)}`);
+      assert.equal(spawnCount, 1, `re-attach 不应再 spawn,实得 ${spawnCount}`);
+    });
+
+    // forceNew semantics: opts OUT of re-attach — a brand-new instance is spawned on the
+    // same cwd (attached:false), so a second process IS minted.
+    it('forceNew:true spawns a fresh instance (attached:false) on the same cwd', async () => {
+      const name = 'forcenew-proj';
+      spawnCount = 0;
+      const first = await createCall({ projectName: name }, baseDeps());
+      assert.equal(first.status, 200);
+      assert.equal(first.data.attached, false);
+      assert.equal(spawnCount, 1, '首次 spawn 一次');
+
+      const second = await createCall({ projectName: name, forceNew: true }, baseDeps());
+      assert.equal(second.status, 200, `forceNew create: ${JSON.stringify(second.data)}`);
+      assert.equal(second.data.attached, false, `forceNew 必须 attached:false(新实例),实得 ${JSON.stringify(second.data)}`);
+      assert.equal(spawnCount, 2, `forceNew 应再 spawn 一个新实例,实得 ${spawnCount}`);
+      // A forceNew spawn pins the new instance key for the client.
+      assert.ok(second.data.instanceKey, 'forceNew 应返回新实例的 instanceKey');
     });
   });
 
