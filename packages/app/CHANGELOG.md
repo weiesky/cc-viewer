@@ -1,5 +1,11 @@
 # cc-viewer
 
+## 1.9.45
+
+### Patch Changes
+
+- - test(server): point workspaceClaudePath at process.execPath in spawn-once create tests
+
 ## 1.9.44
 
 ### Patch Changes
