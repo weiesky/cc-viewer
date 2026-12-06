@@ -1,0 +1,155 @@
+packages/app/server/routes/resume.js
+  s_e80922f8acd20a::t_dfd7992c35f228 41
+  s_e80922f8acd20a::t_108407438fdb78 42,44-45,57-61
+  s_e80922f8acd20a::t_a4d12bf50264ac 407,419
+packages/app/test/api-preferences.test.js
+  s_e80922f8acd20a::t_bcab7f34ac46b2 285-299
+  s_e80922f8acd20a::t_dcc57e43f17532 14-18
+  s_e80922f8acd20a::t_05c200bf3f868e 176-202,204-205,207-213,230-284,300-340
+  s_e80922f8acd20a::t_5686c69454299f 59-62
+  s_e80922f8acd20a::t_929626594b116b 203,206,214-229
+packages/app/test/workspace-create-lib.test.js
+  s_e80922f8acd20a::t_0caf642b872c34 337-341,346-347,351-352
+  s_e80922f8acd20a::t_2bd26b25f2fd69 14
+  s_e80922f8acd20a::t_2f47cacd6ae696 34-35,37
+  s_e80922f8acd20a::t_f2c76603838b23 301-336,342-345,348-350,353-400
+apps/web/src/components/dashboard/AppHeader.jsx
+  s_e80922f8acd20a::t_d50f6a39f44061 2615-2635
+  s_e80922f8acd20a::t_73682388f75edc 2014
+  s_e80922f8acd20a::t_cbbee7761515dc 487
+  s_e80922f8acd20a::t_8cf98c673568c1 2613-2614
+docs/workspace-create.zh.md
+  s_e80922f8acd20a::t_b6937ce76d6508 44,46-49
+packages/app/test/branch-routes-workspaces.test.js
+  s_e80922f8acd20a::t_a2f080aad95c6a 146-150
+packages/app/server/routes/preferences.js
+  s_e80922f8acd20a::t_ed51374ca5823f 25
+  s_e80922f8acd20a::t_cb58544e31c8b5 2-3
+  s_e80922f8acd20a::t_0d1650211c959d 195,200,205
+  s_e80922f8acd20a::t_825facfca7f049 99-100,102-104
+  s_e80922f8acd20a::t_b0d60d83c01366 173-194,196-199,201-204,206-218
+  s_e80922f8acd20a::t_ab3cd93b998d9a 314-316
+  s_e80922f8acd20a::t_ec0edbaf51c4b5 317
+  s_e80922f8acd20a::t_0bc91bec4ee22b 37-51
+  s_e80922f8acd20a::t_17731fcc888577 101,105
+  s_e80922f8acd20a::t_a02d7ac92a89be 262-265
+docs/workspace-create.md
+  s_e80922f8acd20a::t_b891910a2f2ef5 44,46-49
+packages/app/test/live-processes-close.test.js
+  s_e80922f8acd20a::t_45e3401d8acb5e 627-664
+apps/web/src/App.jsx
+  s_e80922f8acd20a::t_459646e421df81 654-656
+packages/app/server/routes/workspaces.js
+  s_e80922f8acd20a::t_dab96a9e3bb33e 145-193,195-240
+  s_e80922f8acd20a::t_517d7379514655 11
+apps/web/src/AppBase.jsx
+  s_e80922f8acd20a::t_e4f2284de86989 4866-4874,4883-4889
+  s_e80922f8acd20a::t_0bf7d000a5887b 4875-4882
+  s_e80922f8acd20a::t_a81bbda8b613b3 256-261
+  s_e80922f8acd20a::t_1227c97d72c1a2 571-578
+packages/app/test/api-workspaces.test.js
+  s_e80922f8acd20a::t_df06262fab745b 628-738
+  s_e80922f8acd20a::t_a8d693615c47cc 14
+  s_e80922f8acd20a::t_be98f70e1bbd2a 625,739-769
+  s_e80922f8acd20a::t_ca31f97f81274a 47-51
+  s_e80922f8acd20a::t_585288c96d4c4c 575-578,582,585-586,590,608-624
+  s_e80922f8acd20a::t_c9f638bafab66e 626-627
+packages/app/server/lib/workspace-create.js
+  s_e80922f8acd20a::t_807bf107741b73 27
+  s_e80922f8acd20a::t_fff7343c7697cd 46-51
+  s_e80922f8acd20a::t_0c3f94d793ba7f 154,176-178
+  s_e80922f8acd20a::t_c58938063c4f6b 158-165,168,170,174,186-238,253
+  s_e80922f8acd20a::t_e58479ae6b5d1f 145-148
+packages/app/server/routes/workspace-close.js
+  s_e80922f8acd20a::t_e5ef1b25771907 1-220,231-321
+  s_e80922f8acd20a::t_531bebb8473552 221-230
+apps/web/src/i18n.js
+  s_e80922f8acd20a::t_e65d739f8ac55d 8852-8879
+  s_e80922f8acd20a::t_c9d5cc2710e155 8880-8890
+.changeset/workspace-base-and-targeted-stop.md
+  s_e80922f8acd20a::t_45b30fed35bf7e 1-6
+scripts/tarball-baseline.json
+  s_e80922f8acd20a::t_31f47046bc3506 1614
+history.md
+  s_e80922f8acd20a::t_85c0e27f5b9d20 5
+  s_e80922f8acd20a::t_de247d35b60c30 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ec103dbd9f870167e76266ebf178e5085a86a0ed",
+  "prompts": {},
+  "sessions": {
+    "s_e80922f8acd20a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66decb62-e582-4ee0-a85c-06f27890524c",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_05c200bf3f868e": 2,
+    "t_0bc91bec4ee22b": 10,
+    "t_0bd56a78559868": 2,
+    "t_0bf7d000a5887b": 10,
+    "t_0c3f94d793ba7f": 8,
+    "t_0caf642b872c34": 2,
+    "t_0cc1c5710f0230": 8,
+    "t_0d1650211c959d": 2,
+    "t_108407438fdb78": 2,
+    "t_1227c97d72c1a2": 2,
+    "t_13a4b0eb2c0d3b": 10,
+    "t_17731fcc888577": 10,
+    "t_2bd26b25f2fd69": 2,
+    "t_2f47cacd6ae696": 2,
+    "t_31f47046bc3506": 2,
+    "t_3dcec41488d913": 7,
+    "t_459646e421df81": 2,
+    "t_45b30fed35bf7e": 2,
+    "t_45e3401d8acb5e": 10,
+    "t_517d7379514655": 10,
+    "t_531bebb8473552": 10,
+    "t_5686c69454299f": 7,
+    "t_585288c96d4c4c": 2,
+    "t_58ee5dc121f321": 7,
+    "t_5e4b5d03f3db2a": 2,
+    "t_73682388f75edc": 2,
+    "t_807bf107741b73": 2,
+    "t_825facfca7f049": 2,
+    "t_85c0e27f5b9d20": 10,
+    "t_929626594b116b": 7,
+    "t_a02d7ac92a89be": 2,
+    "t_a2f080aad95c6a": 2,
+    "t_a4d12bf50264ac": 2,
+    "t_a81bbda8b613b3": 2,
+    "t_a8d693615c47cc": 2,
+    "t_ab3cd93b998d9a": 2,
+    "t_b0d60d83c01366": 2,
+    "t_b6937ce76d6508": 2,
+    "t_b891910a2f2ef5": 2,
+    "t_bcab7f34ac46b2": 10,
+    "t_be98f70e1bbd2a": 7,
+    "t_c58938063c4f6b": 2,
+    "t_c9d5cc2710e155": 10,
+    "t_ca31f97f81274a": 2,
+    "t_caaad418928413": 8,
+    "t_cb58544e31c8b5": 2,
+    "t_cbbee7761515dc": 2,
+    "t_d50f6a39f44061": 2,
+    "t_dab96a9e3bb33e": 2,
+    "t_dcc57e43f17532": 7,
+    "t_de247d35b60c30": 2,
+    "t_df06262fab745b": 2,
+    "t_dfd7992c35f228": 2,
+    "t_e4f2284de86989": 2,
+    "t_e58479ae6b5d1f": 2,
+    "t_e5ef1b25771907": 2,
+    "t_e65d739f8ac55d": 2,
+    "t_ec0edbaf51c4b5": 10,
+    "t_ed51374ca5823f": 2,
+    "t_f2c76603838b23": 2,
+    "t_fff7343c7697cd": 2
+  }
+}
