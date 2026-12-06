@@ -41,9 +41,12 @@ A management / remote-control surface, guarded exactly like `/api/workspaces/lau
 
 The workspace **base** is the directory new folders are created under.
 
-| Env var | Default | Rules |
+| Source | Default | Rules |
 |---|---|---|
-| `CCV_WORKSPACES_ROOT` | `~/cc-viewer-workspaces` | Absolute path. The default is created `0700` on first use; an explicit override must already exist (it is **not** auto-created, to avoid masking typos). `~` is **not** expanded. |
+| `CCV_WORKSPACES_ROOT` env | `~/cc-viewer-workspaces` | Absolute path. The default is created `0700` on first use; an explicit override must already exist (it is **not** auto-created, to avoid masking typos). `~` is **not** expanded. |
+| `workspacesRoot` preference (Global Settings) | _(unset)_ | Machine-global override persisted to `preferences.json`, editable from the web UI's **Global Settings → Workspace launch directory**. Validated identically to the env override (existing absolute dir, never a filesystem root or a sensitive directory); the override must already exist. |
+
+Precedence is **`CCV_WORKSPACES_ROOT` env > `workspacesRoot` pref > `~/cc-viewer-workspaces`**: when the env var is set it wins outright and the pref is ignored. Clearing the pref restores the env-or-default resolution. A changed pref takes effect on the next create (the memoized base is invalidated on write).
 
 The base is **snapshotted and validated at first use** (memoized), never re-read per request. It must **not**:
 

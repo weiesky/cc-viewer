@@ -24,6 +24,7 @@ import { homedir, platform } from 'node:os';
 import { SENSITIVE_PATH_PREFIXES } from './file-access-policy.js';
 import { LOG_DIR, getClaudeConfigDir } from '../../findcc.js';
 import { getBackupRoot } from './config-backup.js';
+import { readPrefsRaw, getPrefsFile } from './prefs-store.js';
 
 const isWin = platform() === 'win32';
 const norm = (p) => (isWin ? p.toLowerCase() : p);
@@ -41,6 +42,12 @@ export const ERR = {
   WORKSPACE_LIMIT: 'workspace_limit',
   INTERNAL: 'internal',
 };
+
+// The preferences.json key that overrides the workspace base from Global Settings
+// (routes/preferences.js POST validates + persists it; GET surfaces the effective
+// value). Precedence is env (CCV_WORKSPACES_ROOT) > this pref > the default
+// ~/cc-viewer-workspaces. Machine-global, so a non-admin client may never set it.
+export const WORKSPACES_ROOT_PREF_KEY = 'workspacesRoot';
 
 // Windows reserved device names. STRONGER than server.js's lowercase bare-name regex: here
 // we match case-insensitively and strip a trailing extension, so `Con`, `NUL`, and
@@ -135,30 +142,40 @@ function _touchesForbidden(candidate) {
  * restart. Non-throwing contract: returns {ok:true, base} or {ok:false, code, error}.
  *
  * Base precedence: `CCV_WORKSPACES_ROOT` env (absolute, ~ NOT expanded — the input is a
- * directory path, and per the design doc we reject ~ to keep it deterministic), else
- * `~/cc-viewer-workspaces`. The default is created 0700 on first use; an overridden env path
- * must already exist (we do not auto-create an explicit root, to avoid masking typos).
+ * directory path, and per the design doc we reject ~ to keep it deterministic) > the
+ * `workspacesRoot` preference (Global Settings override, same rules as the env) >
+ * `~/cc-viewer-workspaces`. The default is created 0700 on first use; an override (env
+ * or pref) must already exist (we do not auto-create it, to avoid masking typos).
  * Validation: not a filesystem root; not inside / an ancestor of a sensitive prefix or
  * LOG_DIR / Claude config / backup root; on POSIX it must be user-owned and not
  * group/world-writable.
  */
 let _baseMemo = null;
-export function resolveWorkspacesBase() {
+export function resolveWorkspacesBase({ createDefault = true } = {}) {
   if (_baseMemo) return _baseMemo;
   const envRaw = (typeof process.env.CCV_WORKSPACES_ROOT === 'string' && process.env.CCV_WORKSPACES_ROOT.trim())
     ? process.env.CCV_WORKSPACES_ROOT.trim() : null;
-  const explicit = envRaw != null;
-  const spelled = explicit ? envRaw : join(homedir(), 'cc-viewer-workspaces');
+  // Precedence: env > Global Settings pref > default. The pref is read from
+  // preferences.json (machine-global). When the env var is set it wins outright and the
+  // pref is ignored (an explicit env override is the stronger signal and keeps CI/dev
+  // deterministic regardless of the saved pref).
+  const prefRaw = envRaw == null ? _readWorkspacesRootPref() : null;
+  const overrideRaw = envRaw != null ? envRaw : prefRaw;
+  const explicit = overrideRaw != null;
+  const spelled = explicit ? overrideRaw : join(homedir(), 'cc-viewer-workspaces');
 
   try {
-    if (explicit && (envRaw.startsWith('~') || !parse(envRaw).root)) {
+    if (explicit && (overrideRaw.startsWith('~') || !parse(overrideRaw).root)) {
       // reject ~ and relative override values outright — the base must be an absolute dir
-      return { ok: false, code: ERR.INVALID_BASE, error: 'CCV_WORKSPACES_ROOT must be an absolute path' };
+      return { ok: false, code: ERR.INVALID_BASE, error: `${explicitSourceLabel(envRaw)} must be an absolute path` };
     }
     if (!existsSync(spelled)) {
       if (explicit) {
-        return { ok: false, code: ERR.INVALID_BASE, error: 'CCV_WORKSPACES_ROOT does not exist' };
+        return { ok: false, code: ERR.INVALID_BASE, error: `${explicitSourceLabel(envRaw)} does not exist` };
       }
+      // createDefault=false (the preferences GET display path): report the would-be default
+      // WITHOUT mkdir'ing it — reading prefs must not create a directory on disk.
+      if (!createDefault) return { ok: true, base: spelled };
       mkdirSync(spelled, { recursive: true, mode: 0o700 }); // create the default base
     }
     const stat = statSync(spelled);
@@ -166,6 +183,59 @@ export function resolveWorkspacesBase() {
       return { ok: false, code: ERR.INVALID_BASE, error: 'base is not a directory' };
     }
     const base = realpathSync(spelled);
+    const valid = validateWorkspacesBaseCandidate(base);
+    if (!valid.ok) return valid;
+    _baseMemo = { ok: true, base }; // memoize only a successful resolution (see docblock)
+    return _baseMemo;
+  } catch (err) {
+    return { ok: false, code: ERR.INVALID_BASE, error: err.message };
+  }
+}
+
+/** Label the override source in error messages so a stored pref reads differently from the env var. */
+function explicitSourceLabel(envRaw) {
+  return envRaw != null ? 'CCV_WORKSPACES_ROOT' : 'the workspacesRoot preference';
+}
+
+/**
+ * Read the Global Settings workspace-base override from preferences.json. Returns the
+ * trimmed string when it is a non-empty string, else null. Read defensively ({} on a
+ * missing/corrupt file) so a damaged prefs file degrades to the default base rather than
+ * throwing inside resolveWorkspacesBase.
+ */
+function _readWorkspacesRootPref() {
+  try {
+    const v = readPrefsRaw(getPrefsFile())[WORKSPACES_ROOT_PREF_KEY];
+    return (typeof v === 'string' && v.trim()) ? v.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Test seam: clear the memoized base so each suite can vary CCV_WORKSPACES_ROOT. */
+export function _resetWorkspacesBaseForTests() { _resetWorkspacesBaseMemo(); }
+
+/**
+ * Clear the memoized base after the Global Settings override (or CCV_WORKSPACES_ROOT)
+ * changed, so the NEXT /api/workspaces/create resolves against the new value. Called by
+ * the preferences route after a successful workspacesRoot write; also driven by the test
+ * seam above.
+ */
+export function _resetWorkspacesBaseMemo() { _baseMemo = null; }
+
+/**
+ * Validate an ALREADY-realpath'd absolute base directory against the safety rules —
+ * the shared tail of resolveWorkspacesBase, split out so the preferences route can run
+ * the SAME checks at save time (without memoization or mkdir) before persisting the
+ * Global Settings override. Non-throwing: returns {ok:true} or {ok:false, code, error}.
+ *
+ * Checks: not a filesystem root; not equal to / inside / an ancestor of a sensitive
+ * prefix or LOG_DIR / Claude config / backup root; on POSIX it must be user-owned and
+ * not group/world-writable.
+ */
+export function validateWorkspacesBaseCandidate(base) {
+  try {
+    if (typeof base !== 'string' || !base) return { ok: false, code: ERR.INVALID_BASE, error: 'base must be an absolute path' };
     if (parse(base).root === base) {
       return { ok: false, code: ERR.INVALID_BASE, error: 'base must not be a filesystem root' };
     }
@@ -180,15 +250,11 @@ export function resolveWorkspacesBase() {
         return { ok: false, code: ERR.INVALID_BASE, error: 'base must be user-owned and not group/world-writable' };
       }
     }
-    _baseMemo = { ok: true, base }; // memoize only a successful resolution (see docblock)
-    return _baseMemo;
+    return { ok: true };
   } catch (err) {
     return { ok: false, code: ERR.INVALID_BASE, error: err.message };
   }
 }
-
-/** Test seam: clear the memoized base so each suite can vary CCV_WORKSPACES_ROOT. */
-export function _resetWorkspacesBaseForTests() { _baseMemo = null; }
 
 /**
  * Validate + canonicalize an ALREADY-EXISTING absolute workspace directory chosen by the

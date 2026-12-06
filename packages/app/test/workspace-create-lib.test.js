@@ -11,7 +11,7 @@ import { describe, it, before, after } from 'node:test';
 import { describeCli } from './_helpers/cli-tier.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync, existsSync, statSync, realpathSync } from 'node:fs';
-import { resolve, join, parse } from 'node:path';
+import { resolve, join, parse, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -31,8 +31,10 @@ delete process.env.CCV_ELECTRON_MULTITAB;
 
 const {
   validateProjectName, resolveWorkspacesBase, prepareWorkspaceTarget, prepareExistingWorkspaceDir, ERR,
-  _resetWorkspacesBaseForTests,
+  validateWorkspacesBaseCandidate, WORKSPACES_ROOT_PREF_KEY,
+  _resetWorkspacesBaseForTests, _resetWorkspacesBaseMemo,
 } = await import('../server/lib/workspace-create.js');
+const { getPrefsFile } = await import('../server/lib/prefs-store.js');
 
 describeCli('workspace-create lib: validation', () => {
   before(() => {
@@ -294,5 +296,105 @@ describe('workspace-create lib: prepareExistingWorkspaceDir', () => {
     assert.ok(statSync(r.real).isDirectory());
     // The returned path is canonical (realpath) — on macOS /var → /private/var.
     assert.equal(r.real, realpathSync(good));
+  });
+});
+
+// ── workspacesRoot preference override + validateWorkspacesBaseCandidate ──────
+// Pure L1 (fs + prefs file) — NOT CLI-gated. Each case clears the memo and restores the
+// env var so the rest of the file keeps its explicit-base baseline.
+describe('workspace-create lib: workspacesRoot pref precedence', () => {
+  const prefBase = mkdtempSync(join(tmpdir(), 'ccv-wsc-prefbase-'));
+  after(() => { rmSync(prefBase, { recursive: true, force: true }); });
+
+  // Write a preferences.json at the canonical prefs path with the given workspacesRoot,
+  // or clear the override by writing a file without the key.
+  function writePref(value) {
+    const file = getPrefsFile();
+    mkdirSync(dirname(file), { recursive: true });
+    const obj = value === undefined ? {} : { [WORKSPACES_ROOT_PREF_KEY]: value };
+    writeFileSync(file, JSON.stringify(obj));
+  }
+  function clearPref() {
+    try { rmSync(getPrefsFile(), { force: true }); } catch {}
+  }
+
+  it('pref override is used when the env var is UNSET (env > pref > default)', () => {
+    delete process.env.CCV_WORKSPACES_ROOT;
+    _resetWorkspacesBaseMemo();
+    writePref(prefBase);
+    try {
+      const r = resolveWorkspacesBase();
+      assert.equal(r.ok, true, `pref override 应生效,实得: ${JSON.stringify(r)}`);
+      assert.equal(r.base, realpathSync(prefBase), 'pref override 应作为 base');
+    } finally {
+      clearPref();
+      process.env.CCV_WORKSPACES_ROOT = base;
+      _resetWorkspacesBaseMemo();
+    }
+  });
+
+  it('env var WINS over the stored pref (deterministic override)', () => {
+    // Use a dedicated existing dir for the env value: the shared `base` temp dir is
+    // removed by the CLI-gated suite's after() before this plain describe runs, so an
+    // env pointing at it would fail as missing — not the precedence being tested.
+    const envBase = mkdtempSync(join(tmpdir(), 'ccv-wsc-envbase-'));
+    process.env.CCV_WORKSPACES_ROOT = envBase;
+    _resetWorkspacesBaseMemo();
+    writePref(prefBase);
+    try {
+      const r = resolveWorkspacesBase();
+      assert.equal(r.ok, true, `env override 应生效,实得: ${JSON.stringify(r)}`);
+      assert.equal(r.base, realpathSync(envBase), 'env 应优先于 pref');
+      assert.notEqual(r.base, realpathSync(prefBase));
+    } finally {
+      clearPref();
+      rmSync(envBase, { recursive: true, force: true });
+      process.env.CCV_WORKSPACES_ROOT = base;
+      _resetWorkspacesBaseMemo();
+    }
+  });
+
+  it('a stale/missing pref path is invalid_base (no silent fallback to default)', () => {
+    delete process.env.CCV_WORKSPACES_ROOT;
+    _resetWorkspacesBaseMemo();
+    writePref(join(tmpdir(), `ccv-wsc-prefgone-${process.pid}`));
+    try {
+      const r = resolveWorkspacesBase();
+      assert.equal(r.ok, false, '失效的 pref 路径应 invalid_base,不应悄悄回落默认');
+      assert.equal(r.code, ERR.INVALID_BASE);
+    } finally {
+      clearPref();
+      process.env.CCV_WORKSPACES_ROOT = base;
+      _resetWorkspacesBaseMemo();
+    }
+  });
+
+  it('a `~`/relative pref value is invalid_base', () => {
+    delete process.env.CCV_WORKSPACES_ROOT;
+    _resetWorkspacesBaseMemo();
+    try {
+      for (const bad of ['~/somewhere', 'some/relative']) {
+        writePref(bad);
+        _resetWorkspacesBaseMemo();
+        const r = resolveWorkspacesBase();
+        assert.equal(r.ok, false, `应拒绝 ${bad}`);
+        assert.equal(r.code, ERR.INVALID_BASE);
+      }
+    } finally {
+      clearPref();
+      process.env.CCV_WORKSPACES_ROOT = base;
+      _resetWorkspacesBaseMemo();
+    }
+  });
+
+  it('validateWorkspacesBaseCandidate: accepts a normal dir, rejects root + sensitive overlap', () => {
+    assert.equal(validateWorkspacesBaseCandidate(realpathSync(prefBase)).ok, true, '普通目录应通过');
+    const fsRoot = parse(prefBase).root;
+    assert.equal(validateWorkspacesBaseCandidate(fsRoot).ok, false, '文件系统根应被拒绝');
+    // logDir 是受保护路径之一(已存在,驱动 inside/ancestor 判定)。
+    mkdirSync(logDir, { recursive: true });
+    const hit = validateWorkspacesBaseCandidate(realpathSync(logDir));
+    assert.equal(hit.ok, false, 'LOG_DIR 应被拒绝');
+    assert.equal(hit.code, ERR.INVALID_BASE);
   });
 });

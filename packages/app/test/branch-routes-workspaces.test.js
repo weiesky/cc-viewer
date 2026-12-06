@@ -143,7 +143,11 @@ describe('workspacesStop — Promise.all 成功回调内 res 抛错 → catch �
     const handler = routeFor('POST', '/api/workspaces/stop');
     const { status, data } = await new Promise((resolve) => {
       const res = throwOnceRes(resolve);
-      handler(new EventEmitter(), res, { pathname: '/api/workspaces/stop' }, true, baseDeps());
+      const req = new EventEmitter();
+      handler(req, res, { pathname: '/api/workspaces/stop' }, true, baseDeps());
+      // The handler now reads a request body (targeted close vs close-all), so emit an
+      // empty one (close-all branch) before expecting the response.
+      process.nextTick(() => { req.emit('data', ''); req.emit('end'); });
     });
     assert.equal(status, 500);
     assert.equal(data.error, 'first-end-boom');

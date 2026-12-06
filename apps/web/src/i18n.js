@@ -8849,6 +8849,45 @@ const i18nData = {
     "no": "Automatisk valg", "pt-BR": "Seleção automática", "th": "เลือกอัตโนมัติ",
     "tr": "Otomatik seçim", "uk": "Автовибір"
   },
+  "ui.workspacesRoot.title": {
+    "zh": "默认工作区启动路径", "en": "Workspace launch directory", "zh-TW": "預設工作區啟動路徑",
+    "ko": "기본 작업 영역 시작 경로", "ja": "デフォルトワークスペース起動パス", "de": "Workspace-Startverzeichnis",
+    "es": "Directorio de inicio de workspaces", "fr": "Répertoire de démarrage des workspaces", "it": "Directory di avvio dei workspace",
+    "da": "Standard startmappe for workspaces", "pl": "Katalog startowy workspace", "ru": "Стартовый каталог workspace",
+    "ar": "دليل بدء مساحات العمل", "no": "Standard oppstartskatalog for workspaces", "pt-BR": "Diretório de início dos workspaces",
+    "th": "ไดเรกทอรีเริ่มต้น workspace", "tr": "Varsayılan workspace başlangıç dizini", "uk": "Стартовий каталог workspace"
+  },
+  "ui.workspacesRoot.help": {
+    "zh": "创建工作区(POST /api/workspaces/create)时在其下创建子文件夹的根目录。机器全局设置；必须填写已存在的绝对路径（不会自动创建），并通过与 CCV_WORKSPACES_ROOT 相同的安全校验（不能是文件系统根或敏感目录）。设置 CCV_WORKSPACES_ROOT 环境变量时优先生效；清空则恢复默认 ~/cc-viewer-workspaces。",
+    "en": "Root directory under which POST /api/workspaces/create creates workspace folders. Machine-global; must point at an existing absolute path (it is not auto-created) and passes the same safety checks as CCV_WORKSPACES_ROOT (never a filesystem root or a sensitive directory). The CCV_WORKSPACES_ROOT env var, when set, takes precedence. Clear to restore the default ~/cc-viewer-workspaces.",
+    "zh-TW": "建立工作區(POST /api/workspaces/create)時在其下建立子資料夾的根目錄。機器全域設定；必須填寫已存在的絕對路徑（不會自動建立），並通過與 CCV_WORKSPACES_ROOT 相同的安全校驗（不能是檔案系統根或敏感目錄）。設定 CCV_WORKSPACES_ROOT 環境變數時優先生效；清空則恢復預設 ~/cc-viewer-workspaces。",
+    "ko": "워크스페이스 생성(POST /api/workspaces/create) 시 하위 폴더를 만드는 루트 디렉터리입니다. 머신 전역 설정이며, 존재하는 절대 경로를 가리켜야 합니다(자동 생성되지 않음). CCV_WORKSPACES_ROOT 환경 변수가 설정되면 우선 적용됩니다. 비우면 기본 ~/cc-viewer-workspaces로 복원됩니다.",
+    "ja": "ワークスペース作成(POST /api/workspaces/create)時にサブフォルダを作成するルートディレクトリ。マシン全体の設定で、既存の絶対パスを指定する必要があります(自動作成されません)。CCV_WORKSPACES_ROOT 環境変数が設定されている場合はそちらが優先されます。空にするとデフォルトの ~/cc-viewer-workspaces に戻ります。",
+    "de": "Wurzelverzeichnis, unter dem POST /api/workspaces/create Workspace-Ordner erstellt. Maschinenweit; muss auf einen vorhandenen absoluten Pfad zeigen (wird nicht automatisch erstellt). Die Umgebungsvariable CCV_WORKSPACES_ROOT hat Vorrang. Leeren stellt ~/cc-viewer-workspaces wieder her.",
+    "es": "Directorio raíz bajo el que POST /api/workspaces/create crea las carpetas de workspace. Configuración global de la máquina; debe apuntar a una ruta absoluta existente (no se crea automáticamente). La variable de entorno CCV_WORKSPACES_ROOT tiene prioridad. Vacía para restaurar ~/cc-viewer-workspaces.",
+    "fr": "Répertoire racine sous lequel POST /api/workspaces/create crée les dossiers de workspace. Paramètre global à la machine ; doit pointer vers un chemin absolu existant (non créé automatiquement). La variable d'environnement CCV_WORKSPACES_ROOT est prioritaire. Videz pour rétablir ~/cc-viewer-workspaces.",
+    "it": "Directory radice in cui POST /api/workspaces/create crea le cartelle dei workspace. Impostazione globale della macchina; deve puntare a un percorso assoluto esistente (non creato automaticamente). La variabile d'ambiente CCV_WORKSPACES_ROOT ha la precedenza. Svuota per ripristinare ~/cc-viewer-workspaces.",
+    "da": "Rodmappe, som POST /api/workspaces/create opretter workspace-mapper under. Maskin-global; skal pege på en eksisterende absolut sti (oprettes ikke automatisk). Miljøvariablen CCV_WORKSPACES_ROOT har forrang. Ryd for at gendanne ~/cc-viewer-workspaces.",
+    "pl": "Katalog główny, w którym POST /api/workspaces/create tworzy foldery workspace. Ustawienie globalne maszyny; musi wskazywać istniejącą ścieżkę bezwzględną (nie jest tworzona automatycznie). Zmienna środowiskowa CCV_WORKSPACES_ROOT ma pierwszeństwo. Wyczyść, aby przywrócić ~/cc-viewer-workspaces.",
+    "ru": "Корневой каталог, в котором POST /api/workspaces/create создаёт папки workspace. Машино-глобальная настройка; должен указывать на существующий абсолютный путь (не создаётся автоматически). Переменная окружения CCV_WORKSPACES_ROOT имеет приоритет. Очистите, чтобы вернуть ~/cc-viewer-workspaces.",
+    "ar": "الدليل الجذري الذي ينشئ تحته POST /api/workspaces/create مجلدات مساحات العمل. إعداد على مستوى الجهاز؛ يجب أن يشير إلى مسار مطلق موجود (لا يُنشأ تلقائيًا). متغير البيئة CCV_WORKSPACES_ROOT له الأولوية. امسح للاستعادة إلى ~/cc-viewer-workspaces.",
+    "no": "Rotmappe som POST /api/workspaces/create oppretter workspace-mapper under. Maskin-global; må peke til en eksisterende absolutt sti (opprettes ikke automatisk). Miljøvariabelen CCV_WORKSPACES_ROOT har forrang. Tøm for å gjenopprette ~/cc-viewer-workspaces.",
+    "pt-BR": "Diretório raiz sob o qual POST /api/workspaces/create cria as pastas dos workspaces. Configuração global da máquina; deve apontar para um caminho absoluto existente (não é criado automaticamente). A variável de ambiente CCV_WORKSPACES_ROOT tem precedência. Limpe para restaurar ~/cc-viewer-workspaces.",
+    "th": "ไดเรกทอรีรูทที่ POST /api/workspaces/create สร้างโฟลเดอร์ workspace ใต้ การตั้งค่าระดับเครื่อง; ต้องชี้ไปยังพาธสัมบูรณ์ที่มีอยู่ (ไม่สร้างอัตโนมัติ) ตัวแปรสภาพแวดล้อม CCV_WORKSPACES_ROOT มีความสำคัญกว่า ล้างเพื่อคืนค่า ~/cc-viewer-workspaces",
+    "tr": "POST /api/workspaces/create'in workspace klasörleri oluşturduğu kök dizin. Makine genelinde; var olan mutlak bir yolu göstermelidir (otomatik oluşturulmaz). CCV_WORKSPACES_ROOT ortam değişkeni önceliklidir. Varsayılan ~/cc-viewer-workspaces'e dönmek için temizleyin.",
+    "uk": "Кореневий каталог, у якому POST /api/workspaces/create створює папки workspace. Машинно-глобальне налаштування; має вказувати на існуючий абсолютний шлях (не створюється автоматично). Змінна середовища CCV_WORKSPACES_ROOT має пріоритет. Очистіть, щоб повернути ~/cc-viewer-workspaces."
+  },
+  "ui.workspacesRoot.saveFailed": {
+    "zh": "工作区启动路径保存失败（路径须为已存在的绝对目录）", "en": "Failed to save the workspace launch directory (must be an existing absolute directory)",
+    "zh-TW": "工作區啟動路徑儲存失敗（路徑須為已存在的絕對目錄）", "ko": "워크스페이스 시작 경로 저장 실패(존재하는 절대 디렉터리여야 함)",
+    "ja": "ワークスペース起動パスの保存に失敗(既存の絶対ディレクトリである必要があります)", "de": "Workspace-Startverzeichnis konnte nicht gespeichert werden (muss ein vorhandenes absolutes Verzeichnis sein)",
+    "es": "Error al guardar el directorio de inicio de workspaces (debe ser un directorio absoluto existente)", "fr": "Échec de l'enregistrement du répertoire de démarrage (doit être un répertoire absolu existant)",
+    "it": "Impossibile salvare la directory di avvio (deve essere una directory assoluta esistente)", "da": "Kunne ikke gemme workspace-startmappen (skal være en eksisterende absolut mappe)",
+    "pl": "Nie udało się zapisać katalogu startowego workspace (musi być istniejącym katalogiem bezwzględnym)", "ru": "Не удалось сохранить стартовый каталог workspace (должен быть существующим абсолютным каталогом)",
+    "ar": "فشل حفظ دليل بدء مساحات العمل (يجب أن يكون دليلاً مطلقاً موجوداً)", "no": "Kunne ikke lagre oppstartskatalogen (må være en eksisterende absolutt mappe)",
+    "pt-BR": "Falha ao salvar o diretório de início dos workspaces (deve ser um diretório absoluto existente)", "th": "บันทึกไดเรกทอรีเริ่มต้น workspace ไม่สำเร็จ(ต้องเป็นไดเรกทอรีสัมบูรณ์ที่มีอยู่)",
+    "tr": "Workspace başlangıç dizini kaydedilemedi (var olan mutlak bir dizin olmalıdır)", "uk": "Не вдалося зберегти стартовий каталог workspace (має бути існуючим абсолютним каталогом)"
+  },
   "ui.claudeExecutable.saved": {
     "zh": "Claude 路径已保存，下次启动生效", "en": "Claude path saved; it takes effect on the next launch"
   },

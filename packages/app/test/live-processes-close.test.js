@@ -624,4 +624,42 @@ describe('POST /api/live-processes/close — SDK sessions', () => {
     assert.ok(sdk.listSdkSessions().some((s) => s.cwd === sameA));
     assert.equal(ptyMgr.listLivePtys().length, before, 'an SDK key must not kill the same-name PTY');
   });
+
+  it('closing the bound SDK session rebinds to a PTY survivor (cross-backend fallback)', async () => {
+    // P2 regression: when an SDK close's survivor list (SDK sessions only) is empty, the
+    // rebind must fall back to the PTY registry — otherwise the bound identity stays on the
+    // dead SDK project even though a live PTY exists at another dir.
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(fakePtyImport);
+    sdk.stopSession();
+    sdk.__setQueryForTests(() => { throw new Error('query should stay lazy'); });
+    const dirSdk = join(tmpDir, 'cbBoundSdk');
+    const dirPty = join(tmpDir, 'cbSurvivorPty');
+    mkdirSync(dirSdk, { recursive: true });
+    mkdirSync(dirPty, { recursive: true });
+    interceptor.initForWorkspace(dirSdk, { forceNew: true });
+    const savedDir = process.env.CCV_PROJECT_DIR;
+    try {
+      process.env.CCV_PROJECT_DIR = dirSdk;
+      sdk.initSdkSession(dirSdk, projectKeyForCwd(dirSdk), {});
+      sdk.setActiveSdkSession(dirSdk);
+      await ptyMgr.spawnClaude(9999, dirPty, [], 'claude');
+      const target = sdk.listSdkSessions().find((s) => s.cwd === dirSdk);
+      assert.ok(target, 'sdk session registered');
+      const client = makeSseClient();
+      const deps = reboundDeps({ clients: [client] });
+      const { status, body } = await callClose({ body: JSON.stringify({ project: projectKeyForCwd(dirSdk), instanceKey: target.instanceKey }), deps });
+      assert.equal(status, 200);
+      assert.equal(body.ok, true);
+      assert.ok(body.rebound, 'rebinds to the PTY survivor');
+      assert.equal(body.rebound.cwd, dirPty, 'survivor is the PTY dir');
+      assert.equal(process.env.CCV_PROJECT_DIR, dirPty, 'CCV_PROJECT_DIR follows the PTY survivor');
+      assert.equal(interceptor._projectName, projectKeyForCwd(dirPty), 'bound name follows the survivor');
+      assert.ok(client.frames.join('').includes('event: workspace_started'), 'rebound broadcast sent');
+      assert.equal(sdk.listSdkSessions().length, 0, 'sdk session closed');
+      assert.equal(ptyMgr.listLivePtys().length, 1, 'the PTY survivor remains live');
+    } finally {
+      if (savedDir === undefined) delete process.env.CCV_PROJECT_DIR; else process.env.CCV_PROJECT_DIR = savedDir;
+    }
+  });
 });

@@ -651,6 +651,9 @@ class App extends AppBase {
               onFilterIrrelevantChange={this.handleFilterIrrelevantChange}
               logDir={this.state.logDir}
               onLogDirChange={this.handleLogDirChange}
+              workspacesRoot={this.state.workspacesRoot}
+              workspacesRootEffective={this.state.workspacesRootEffective}
+              onWorkspacesRootChange={this.handleWorkspacesRootChange}
               cliMode={this.state.cliMode}
               sdkMode={this.state.sdkMode}
               sdkModel={this.state.sdkModel}

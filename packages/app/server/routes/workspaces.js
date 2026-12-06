@@ -8,6 +8,7 @@ import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
 import { unwatchAllWorkflows } from '../lib/workflow-watcher.js';
 import { sseWrite } from '../lib/wire-compress.js';
 import { launchRegisteredWorkspace } from './workspace-launch.js';
+import { closeWorkspaceInstance } from './workspace-close.js';
 import { prepareExistingWorkspaceDir, ERR as WS_ERR } from '../lib/workspace-create.js';
 
 // Re-exported for the existing test import surface; the implementation lives in
@@ -141,47 +142,102 @@ function workspacesDelete(req, res, parsedUrl) {
 }
 
 function workspacesStop(req, res, parsedUrl, isLocal, deps) {
-  Promise.all([
-    // killAllMain (not killPty): a cross-project /resume takeover can leave a background
-    // project's PTY alive; stop must reap every main PTY, not just the active one, or the
-    // old project's claude leaks past the workspace session.
-    import('../pty-manager.js').then(({ killAllMain }) => killAllMain()),
-    import('../scratch-pty-manager.js').then(({ killAllScratch }) => killAllScratch()).catch(() => {}),
-    // SDK multi-session (2026-10-12): returning to the workspace list must also stop every
-    // resident SDK session, or they (and their child claude processes) accumulate for the
-    // whole process lifetime.
-    deps.isSdkMode
-      ? import('../lib/sdk-manager.js').then((m) => m.stopSession()).catch((err) => reportSwallowed('workspaces.sdk-stop', err))
-      : Promise.resolve(),
-  ]).then(() => {
-    // 接续原有清理流程
+  // Destructive (it kills host processes), so it takes the SAME two gates the other
+  // destructive routes stack (admin identity + same-origin browser context) — before
+  // this it was ungated, so any cross-site page / unauthenticated LAN client could
+  // kill every workspace through the user's browser. Headerless curl passes the
+  // same-origin check (no Origin header), so local scripting is unaffected.
+  if (!isAdminReq(req, isLocal) || !isSameOriginBrowserRequest(req, parsedUrl)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'forbidden' }));
+    return;
+  }
+  let body = '';
+  req.on('data', chunk => { body += chunk; if (body.length > deps.MAX_POST_BODY) req.destroy(); });
+  req.on('end', async () => {
+    let project = '';
+    let instanceKey = '';
+    try {
+      const parsed = JSON.parse(body || '{}');
+      project = typeof parsed.project === 'string' ? parsed.project : '';
+      instanceKey = typeof parsed.instanceKey === 'string' ? parsed.instanceKey : '';
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad-json' }));
+      return;
+    }
+    try {
+      // Targeted close (2026-12): a body carrying `project` and/or `instanceKey` closes
+      // ONLY that matching workspace's process — NOT every workspace. This fixes the bug
+      // where POSTing to /api/workspaces/stop to end one workspace instead killed all of
+      // them. It reuses the exact close + rebound machinery shared with
+      // /api/live-processes/close (routes/workspace-close.js), including the survivor
+      // rebind, scope/scratch cleanup, and the multi-instance ambiguity guard. No
+      // workspace_stopped broadcast here — that frame means "return to the workspace
+      // list" (close-all) and a targeted close leaves the other workspaces running.
+      if (project || instanceKey) {
+        const r = await closeWorkspaceInstance({ project, instanceKey, deps });
+        if (!r.ok) {
+          if (r.reason === 'ambiguous') {
+            res.writeHead(409, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'ambiguous', candidates: r.candidates || [] }));
+            return;
+          }
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: r.reason || 'not-found' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, project, instanceKey: r.instanceKey || instanceKey || null, killedActive: r.killedActive === true, rebound: r.rebound }));
+        return;
+      }
 
-    // 停止日志监听（v1 tail + v2 live feed）
-    deps.stopLogWatch();
-    unwatchAllWorkflows();
+      // Close-all (back-compat): no project/instanceKey → the web frontend's "return to
+      // workspace list" posts an EMPTY body and must still reap EVERY workspace, exactly
+      // as before this change.
+      await Promise.all([
+        // killAllMain (not killPty): a cross-project /resume takeover can leave a background
+        // project's PTY alive; stop must reap every main PTY, not just the active one, or the
+        // old project's claude leaks past the workspace session.
+        import('../pty-manager.js').then(({ killAllMain }) => killAllMain()),
+        import('../scratch-pty-manager.js').then(({ killAllScratch }) => killAllScratch()).catch(() => {}),
+        // SDK multi-session (2026-10-12): returning to the workspace list must also stop every
+        // resident SDK session, or they (and their child claude processes) accumulate for the
+        // whole process lifetime.
+        deps.isSdkMode
+          ? import('../lib/sdk-manager.js').then((m) => m.stopSession()).catch((err) => reportSwallowed('workspaces.sdk-stop', err))
+          : Promise.resolve(),
+      ]);
 
-    // 重置 interceptor 状态
-    resetWorkspace();
-    deps.setWorkspaceLaunched(false);
-    // Per-workspace: tear down every scope's streaming/turn buckets AND the
-    // server-side per-scope maps (session tags, streaming edges) — a PTY
-    // killed here fires no Stop POST, so without this the killed workspaces'
-    // buckets stay `active` forever and a stale session tag rejects the fresh
-    // session's first UserPromptSubmit on a same-name relaunch.
-    try { (deps.resetScopeRuntime ? deps.resetScopeRuntime() : clearScopeState()); } catch { /* best-effort */ }
+      // 接续原有清理流程
 
-    // 通知所有 SSE 客户端
-    deps.clients.forEach(client => {
-      try {
-        sseWrite(client, `event: workspace_stopped\ndata: {}\n\n`);
-      } catch {}
-    });
+      // 停止日志监听（v1 tail + v2 live feed）
+      deps.stopLogWatch();
+      unwatchAllWorkflows();
 
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true }));
-  }).catch(err => {
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: err.message }));
+      // 重置 interceptor 状态
+      resetWorkspace();
+      deps.setWorkspaceLaunched(false);
+      // Per-workspace: tear down every scope's streaming/turn buckets AND the
+      // server-side per-scope maps (session tags, streaming edges) — a PTY
+      // killed here fires no Stop POST, so without this the killed workspaces'
+      // buckets stay `active` forever and a stale session tag rejects the fresh
+      // session's first UserPromptSubmit on a same-name relaunch.
+      try { (deps.resetScopeRuntime ? deps.resetScopeRuntime() : clearScopeState()); } catch { /* best-effort */ }
+
+      // 通知所有 SSE 客户端
+      deps.clients.forEach(client => {
+        try {
+          sseWrite(client, `event: workspace_stopped\ndata: {}\n\n`);
+        } catch {}
+      });
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
   });
 }
 

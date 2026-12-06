@@ -253,6 +253,12 @@ class AppBase extends React.Component {
       resumeRememberChoice: false,
       autoApproveSeconds: -1, // 自动审批倒计时秒数；默认免审批（0=关闭 / N=N 秒后自动批准 / -1=免审批 / -2=完全免审批）
       logDir: '',
+      // Global Settings "Workspace launch directory" (machine-global override persisted to
+      // preferences.json). workspacesRoot = the configured override ('' when unset);
+      // workspacesRootEffective = the currently-effective base (env > pref > default) shown
+      // as the input's placeholder/hint. Both are admin-gated by the server.
+      workspacesRoot: '',
+      workspacesRootEffective: '',
       themeColor: /Windows/i.test(navigator.userAgent) ? 'dark' : 'light',
       displayScale: 100, // 整体显示缩放百分比(100=原始大小),仅 Electron 桌面经 webFrame.setZoomFactor 原生缩放;浏览器交由原生快捷键
 
@@ -561,6 +567,14 @@ class AppBase extends React.Component {
     this.setState({ showAll: !filterIrrelevant });
     if (data.logDir) {
       this.setState({ logDir: data.logDir });
+    }
+    // Workspace launch directory override + effective (admin-gated server-side; both absent
+    // for non-admin callers). Seed both so the Global Settings row shows the configured value.
+    if (data.workspacesRoot != null || data.workspacesRootEffective != null) {
+      this.setState({
+        workspacesRoot: typeof data.workspacesRoot === 'string' ? data.workspacesRoot : '',
+        workspacesRootEffective: typeof data.workspacesRootEffective === 'string' ? data.workspacesRootEffective : '',
+      });
     }
     // URL 参数覆盖主题（白名单校验防 XSS）。一次性覆盖，不写回 prefs，但同步 localStorage。
     const urlTheme = new URLSearchParams(window.location.search).get('theme');
@@ -4846,6 +4860,30 @@ class AppBase extends React.Component {
     // logDir 服务端可能 normalize 后回写,read response.logDir 覆盖本地
     this.context.updatePreferences({ logDir: trimmed }).then(data => {
       if (data && data.logDir) this.setState({ logDir: data.logDir });
+    });
+  };
+
+  // Global Settings "Workspace launch directory": an empty input CLEARS the override (server
+  // reverts to CCV_WORKSPACES_ROOT env or the default ~/cc-viewer-workspaces); a non-empty path
+  // must already exist and passes the same sensitive/root/ownership validation server-side.
+  // The server canonicalizes (realpath) and may reject with a validation error — the echoed
+  // workspacesRoot/workspacesRootEffective are the source of truth, so read them back.
+  handleWorkspacesRootChange = (value) => {
+    const trimmed = (typeof value === 'string' ? value : '').trim();
+    this.setState({ workspacesRoot: trimmed });
+    this.context.updatePreferences({ workspacesRoot: trimmed ? trimmed : null }).then(data => {
+      if (!data) {
+        // Server rejected the path (422 — non-existent / not absolute / sensitive). Surface
+        // the failure and re-sync the input to the server's value instead of leaving the
+        // rejected path displayed as if configured (mirrors _saveClaudeExecutable).
+        message.error(t('ui.workspacesRoot.saveFailed'));
+        this.context.refreshPreferences?.();
+        return;
+      }
+      this.setState({
+        workspacesRoot: typeof data.workspacesRoot === 'string' ? data.workspacesRoot : '',
+        workspacesRootEffective: typeof data.workspacesRootEffective === 'string' ? data.workspacesRootEffective : '',
+      });
     });
   };
 

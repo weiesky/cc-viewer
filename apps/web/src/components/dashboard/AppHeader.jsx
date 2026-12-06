@@ -484,7 +484,7 @@ class AppHeader extends React.Component {
 
   constructor(props, context) {
     super(props);
-    this.state = { countdownText: '', settingsDrawerVisible: false, globalSettingsVisible: false, projectStatsVisible: false, projectStats: null, projectStatsLoading: false, localUrl: '', pluginModalVisible: false, processModalVisible: false, logoDropdownOpen: false, electronMenuOpen: false, electronMenuBar: null, cacheHighlightIdx: null, cacheHighlightFading: false, calibrationModel: readCalibrationModel(CALIBRATION_MODELS), proxyModalVisible: false, systemTextModalVisible: false, messagingModalVisible: false, messagingInitialTool: null, imRecordVisible: false, imRecordPlatform: null, logDirDraft: null, claudeExecutableDraft: null, claudeExecutableCandidates: [], claudeExecutableEffective: null, claudeExecutablesLoading: false, qrPopoverOpen: false, electronQrOpen: false, electronQrAnchor: null, projectPrefsModalOpen: false, pluginPanels: [], activePluginPanel: null, pluginPanelAttempt: 0, _skillsModal: { open: false, loading: false, skills: [], error: null, toggling: new Set() },
+    this.state = { countdownText: '', settingsDrawerVisible: false, globalSettingsVisible: false, projectStatsVisible: false, projectStats: null, projectStatsLoading: false, localUrl: '', pluginModalVisible: false, processModalVisible: false, logoDropdownOpen: false, electronMenuOpen: false, electronMenuBar: null, cacheHighlightIdx: null, cacheHighlightFading: false, calibrationModel: readCalibrationModel(CALIBRATION_MODELS), proxyModalVisible: false, systemTextModalVisible: false, messagingModalVisible: false, messagingInitialTool: null, imRecordVisible: false, imRecordPlatform: null, logDirDraft: null, workspacesRootDraft: null, claudeExecutableDraft: null, claudeExecutableCandidates: [], claudeExecutableEffective: null, claudeExecutablesLoading: false, qrPopoverOpen: false, electronQrOpen: false, electronQrAnchor: null, projectPrefsModalOpen: false, pluginPanels: [], activePluginPanel: null, pluginPanelAttempt: 0, _skillsModal: { open: false, loading: false, skills: [], error: null, toggling: new Set() },
       // 文件系统权威的 skill 列表（/api/skills 返回）；live-tail 下作为 popover chip 和管理弹窗的共享数据源。
       // null=未加载 / false=失败 / [] 或 Array=加载结果。workspace 切换由 componentDidUpdate + seq 控制。
       _fsSkills: null,
@@ -2011,7 +2011,7 @@ class AppHeader extends React.Component {
   }
 
   render() {
-    const { requestCount, requests = [], viewMode, cacheType, onToggleViewMode, onImportLocalLogs, onLangChange, isLocalLog, localLogFile, projectName, filterIrrelevant, onFilterIrrelevantChange, logDir, onLogDirChange, cliMode, terminalVisible, onToggleTerminal, proxyStatsVisible, onToggleProxyStats, contextWindow, contextBarOptimistic, serverCachedContent, themeColor, onThemeColorChange, displayScale, onDisplayScaleChange, autoApproveSeconds, onAutoApproveChange } = this.props;
+    const { requestCount, requests = [], viewMode, cacheType, onToggleViewMode, onImportLocalLogs, onLangChange, isLocalLog, localLogFile, projectName, filterIrrelevant, onFilterIrrelevantChange, logDir, onLogDirChange, workspacesRoot, workspacesRootEffective, onWorkspacesRootChange, cliMode, terminalVisible, onToggleTerminal, proxyStatsVisible, onToggleProxyStats, contextWindow, contextBarOptimistic, serverCachedContent, themeColor, onThemeColorChange, displayScale, onDisplayScaleChange, autoApproveSeconds, onAutoApproveChange } = this.props;
     const { countdownText } = this.state;
     // 这 4 个偏好的唯一真相源是 SettingsContext（P0③）。AppHeader 已绑 SettingsContext，
     // 直接派生消费 + 调 updatePreferences，不再经 App 的 prop drilling。默认值与 AppBase._prefValues() 一致。
@@ -2610,6 +2610,29 @@ class AppHeader extends React.Component {
           />
           {_prefs._isAdmin === true && (
             <>
+              <div className={styles.settingsDivider} />
+              <div className={styles.settingsLabel}>
+                {t('ui.workspacesRoot.title')}
+                <Tooltip title={t('ui.workspacesRoot.help')}>
+                  <QuestionCircleOutlined className={styles.settingsHelpIcon} />
+                </Tooltip>
+              </div>
+              <Input
+                className={styles.logDirInput}
+                value={this.state.workspacesRootDraft ?? workspacesRoot}
+                onChange={(e) => this.setState({ workspacesRootDraft: e.target.value })}
+                onBlur={() => {
+                  const val = this.state.workspacesRootDraft;
+                  if (val != null && val !== workspacesRoot) onWorkspacesRootChange?.(val);
+                  this.setState({ workspacesRootDraft: null });
+                }}
+                onPressEnter={() => {
+                  const val = this.state.workspacesRootDraft;
+                  if (val != null && val !== workspacesRoot) onWorkspacesRootChange?.(val);
+                  this.setState({ workspacesRootDraft: null });
+                }}
+                placeholder={workspacesRootEffective || '~/cc-viewer-workspaces'}
+              />
               <div className={styles.settingsDivider} />
               <div className={styles.settingsLabel}>
                 {t('ui.claudeExecutable.title')}

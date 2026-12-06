@@ -1611,6 +1611,7 @@
   "server/routes/v2.js",
   "server/routes/voice-pack.js",
   "server/routes/workflow-journal.js",
+  "server/routes/workspace-close.js",
   "server/routes/workspace-create.js",
   "server/routes/workspace-launch.js",
   "server/routes/workspaces.js",

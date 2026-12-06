@@ -11,7 +11,7 @@
 // stopLogWatch seams (no watchLogFile timers to unwatch), and the launch reload streams from
 // getLiveLogSource() — an EMPTY stream for a fresh workspace (v1 log files are never reused).
 
-import { describe, it, before, after, beforeEach } from 'node:test';
+import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -44,6 +44,11 @@ const aFile = join(wsRoot, 'a-file.txt');
 writeFileSync(aFile, 'x');
 
 const { workspacesRoutes } = await import('../server/routes/workspaces.js');
+// Targeted-close fixtures (the "stop — targeted close" describe below): pty-manager is
+// imported once at module top so the describe body can use the synchronous PTY seam.
+const ptyMgr = await import('../server/pty-manager.js');
+const interceptor = await import('../server/interceptor.js');
+const { projectKeyForCwd } = await import('../server/lib/system-prompt-snapshots.js');
 
 function routeFor(method, path) {
   const r = workspacesRoutes.find((x) => x.method === method && x.path === path);
@@ -567,17 +572,22 @@ describe('POST /api/workspaces/launch — web/CLI branch (no PTY)', () => {
 
 describe('POST /api/workspaces/stop', () => {
 
-  function stop(deps) {
+  // The handler now reads a request body (targeted close vs close-all), so the
+  // helper must emit data/end before expecting a response. No body ('' → {} with
+  // neither key) exercises the close-all back-compat branch the web frontend uses.
+  function stop(deps, body = '', { headers, isLocal = true } = {}) {
     return new Promise((resolve) => {
       const handler = routeFor('POST', '/api/workspaces/stop');
       const req = new EventEmitter();
+      req.headers = headers || {};
       let status = 0;
       const res = { writeHead(c) { status = c; }, end(b) { resolve({ status, data: JSON.parse(b || '{}') }); } };
-      handler(req, res, { pathname: '/api/workspaces/stop' }, true, deps);
+      handler(req, res, { pathname: '/api/workspaces/stop' }, isLocal, deps);
+      process.nextTick(() => { req.emit('data', body); req.emit('end'); });
     });
   }
 
-  it('kills PTYs, unwatches, resets, broadcasts workspace_stopped, returns ok:true', async () => {
+  it('kills PTYs, unwatches, resets, broadcasts workspace_stopped, returns ok:true (empty body = close-all)', async () => {
     const client = makeClient();
     let launchedSet = null;
     const deps = baseDeps({ clients: [client], setWorkspaceLaunched: (v) => { launchedSet = v; } });
@@ -594,6 +604,168 @@ describe('POST /api/workspaces/stop', () => {
     const { status, data } = await stop(deps);
     assert.equal(status, 200);
     assert.equal(data.ok, true);
+  });
+
+  it('400 bad-json on a malformed body', async () => {
+    const { status, data } = await stop(baseDeps(), '{not json');
+    assert.equal(status, 400);
+    assert.equal(data.error, 'bad-json');
+  });
+
+  it('403 for a non-admin remote caller (gate added; previously ungated)', async () => {
+    const { status, data } = await stop(baseDeps(), '', { isLocal: false });
+    assert.equal(status, 403);
+    assert.equal(data.error, 'forbidden');
+  });
+
+  it('403 for a cross-site browser request even from an admin (same-origin gate)', async () => {
+    const { status, data } = await stop(baseDeps(), '', { headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' } });
+    assert.equal(status, 403);
+    assert.equal(data.error, 'forbidden');
+  });
+});
+
+// Targeted close (2026-12): POST /api/workspaces/stop with a {project,instanceKey} body
+// closes ONLY the matching workspace's process (fixing the "stop closed ALL workspaces"
+// bug), while an empty body keeps the close-all back-compat the frontend relies on. Fake
+// PTYs are injected via pty-manager's _setPtyImportForTests seam (same posture as
+// live-processes-close.test.js) — no real child process is ever spawned.
+describe('POST /api/workspaces/stop — targeted close', () => {
+  const dirT1 = join(wsRoot, 'stopT1');
+  const dirT2 = join(wsRoot, 'stopT2');
+  mkdirSync(dirT1, { recursive: true });
+  mkdirSync(dirT2, { recursive: true });
+  const projT1 = projectKeyForCwd(dirT1);
+  const projT2 = projectKeyForCwd(dirT2);
+
+  const fakes = [];
+  function makeFakePty(pid) {
+    const p = { pid, killed: false, onData() {}, onExit() {}, resize() {}, write() {}, kill() { p.killed = true; } };
+    return p;
+  }
+  function fakePtyImport() {
+    return { spawn: () => { const p = makeFakePty(50000 + fakes.length); fakes.push(p); return p; } };
+  }
+
+  function stopBody(body, { headers, isLocal = true, deps } = {}) {
+    return new Promise((resolve) => {
+      const handler = routeFor('POST', '/api/workspaces/stop');
+      const req = new EventEmitter();
+      req.headers = headers || {};
+      let status = 0;
+      const res = { writeHead(c) { status = c; }, end(b) { resolve({ status, data: JSON.parse(b || '{}') }); } };
+      handler(req, res, { pathname: '/api/workspaces/stop' }, isLocal, deps || baseDeps());
+      process.nextTick(() => { req.emit('data', body); req.emit('end'); });
+    });
+  }
+
+  beforeEach(async () => {
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(fakePtyImport);
+    fakes.length = 0;
+    await ptyMgr.spawnClaude(9999, dirT1, [], 'claude');
+    await ptyMgr.spawnClaude(9999, dirT2, [], 'claude');
+  });
+  afterEach(() => {
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(null);
+  });
+
+  it('closes ONLY the named workspace (instanceKey): the other PTY survives, no workspace_stopped broadcast', async () => {
+    const key1 = ptyMgr.listLivePtys().find((p) => p.cwd === dirT1)?.instanceKey;
+    assert.ok(key1, 'dirT1 instanceKey resolves');
+    const client = makeClient();
+    const { status, data } = await stopBody(JSON.stringify({ project: projT1, instanceKey: key1 }), { deps: baseDeps({ clients: [client] }) });
+    assert.equal(status, 200);
+    assert.equal(data.ok, true);
+    assert.equal(data.instanceKey, key1);
+    // The targeted fix: dirT2's process is NOT killed.
+    const live = ptyMgr.listLivePtys();
+    assert.equal(live.length, 1, 'only dirT2 survives');
+    assert.equal(live[0].cwd, dirT2);
+    // No "return to workspace list" broadcast — that's the close-all signal.
+    assert.doesNotMatch(client._writes.join(''), /event: workspace_stopped/, 'targeted close must not broadcast workspace_stopped');
+  });
+
+  it('closes by project NAME alone (single live match), leaving the other project running', async () => {
+    const { status, data } = await stopBody(JSON.stringify({ project: projT1 }));
+    assert.equal(status, 200);
+    assert.equal(data.ok, true);
+    const live = ptyMgr.listLivePtys();
+    assert.equal(live.length, 1);
+    assert.equal(live[0].cwd, dirT2);
+  });
+
+  it('409 ambiguous for a project-name-only close with two live same-basename instances', async () => {
+    const pA = join(wsRoot, 'twinA', 'sameproj');
+    const pB = join(wsRoot, 'twinB', 'sameproj');
+    mkdirSync(pA, { recursive: true });
+    mkdirSync(pB, { recursive: true });
+    await ptyMgr.spawnClaude(9999, pA, [], 'claude');
+    await ptyMgr.spawnClaude(9999, pB, [], 'claude');
+    const { status, data } = await stopBody(JSON.stringify({ project: 'sameproj' }));
+    assert.equal(status, 409);
+    assert.equal(data.error, 'ambiguous');
+    assert.ok(Array.isArray(data.candidates) && data.candidates.length >= 2, 'live candidates surfaced');
+  });
+
+  it('404 not-found for an unknown project', async () => {
+    const { status, data } = await stopBody(JSON.stringify({ project: 'no-such-workspace' }));
+    assert.equal(status, 404);
+    assert.equal(data.error, 'not-found');
+    assert.equal(ptyMgr.listLivePtys().length, 2, 'nothing killed');
+  });
+
+  it('closing the BOUND project rebinds to the survivor and broadcasts workspace_started(rebound)', async () => {
+    const savedDir = process.env.CCV_PROJECT_DIR;
+    try {
+      interceptor.initForWorkspace(dirT1, { forceNew: true });
+      process.env.CCV_PROJECT_DIR = dirT1;
+      const key1 = ptyMgr.listLivePtys().find((p) => p.cwd === dirT1)?.instanceKey;
+      const client = makeClient();
+      const { status, data } = await stopBody(JSON.stringify({ project: projT1, instanceKey: key1 }), { deps: baseDeps({ clients: [client] }) });
+      assert.equal(status, 200);
+      assert.ok(data.rebound, 'rebound reported for the bound-project close');
+      assert.equal(data.rebound.cwd, dirT2);
+      const joined = client._writes.join('');
+      assert.match(joined, /event: workspace_started/);
+      assert.match(joined, /"rebound":true/);
+      assert.doesNotMatch(joined, /event: workspace_stopped/, 'still no close-all broadcast');
+      assert.equal(process.env.CCV_PROJECT_DIR, dirT2, 'CCV_PROJECT_DIR follows the survivor');
+    } finally {
+      if (savedDir === undefined) delete process.env.CCV_PROJECT_DIR; else process.env.CCV_PROJECT_DIR = savedDir;
+    }
+  });
+
+  it('closes an SDK-backed instance through this route (findSdkSessionByInstance → closeSdkSession branch)', async () => {
+    // Covers the SDK branch of closeWorkspaceInstance via POST /api/workspaces/stop (review
+    // P3): the PTY-only tests above never exercise findSdkSessionByInstance/closeSdkSession.
+    const sdk = await import('../server/lib/sdk-manager.js');
+    sdk.stopSession();
+    sdk.__setQueryForTests(() => { throw new Error('query must stay lazy'); });
+    try {
+      const sdkDir = join(wsRoot, 'stopSdk');
+      mkdirSync(sdkDir, { recursive: true });
+      interceptor.initForWorkspace(sdkDir, { forceNew: true });
+      const savedDir = process.env.CCV_PROJECT_DIR;
+      try {
+        process.env.CCV_PROJECT_DIR = sdkDir;
+        sdk.initSdkSession(sdkDir, projectKeyForCwd(sdkDir), {});
+        const target = sdk.listSdkSessions().find((s) => s.cwd === sdkDir);
+        assert.ok(target, 'sdk session registered');
+        const { status, data } = await stopBody(JSON.stringify({ project: projectKeyForCwd(sdkDir), instanceKey: target.instanceKey }));
+        assert.equal(status, 200);
+        assert.equal(data.ok, true);
+        assert.equal(data.instanceKey, target.instanceKey, 'closed the exact SDK instance');
+        assert.equal(sdk.listSdkSessions().some((s) => s.cwd === sdkDir), false, 'SDK session closed');
+        assert.equal(ptyMgr.listLivePtys().length, 2, 'the two PTY fixtures are untouched');
+      } finally {
+        if (savedDir === undefined) delete process.env.CCV_PROJECT_DIR; else process.env.CCV_PROJECT_DIR = savedDir;
+      }
+    } finally {
+      sdk.stopSession();
+      sdk.__setQueryForTests(undefined);
+    }
   });
 });
 

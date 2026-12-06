@@ -1,6 +1,6 @@
 // Preferences, Claude settings, and proxy-profile routes (moved verbatim from server.js).
-import { existsSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, unlinkSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, unlinkSync, statSync, realpathSync } from 'node:fs';
+import { join, dirname, parse } from 'node:path';
 import { homedir } from 'node:os';
 import { LOG_DIR, setLogDir, getClaudeConfigDir, discoverClaudeExecutables, resolveExplicitClaudePath, CLAUDE_EXECUTABLE_PREF_KEY } from '../../findcc.js';
 import { PROFILE_PATH, _defaultConfig, getActiveProfileId, getStoredRoles, isOfficialDefaultEndpoint, setActiveProfileForWorkspace, _loadProxyProfile, getGlobalDefaultProfileId, hydrateProfilesWithApiKeys, RETRY_CONFIG_PATH, _retryConfigState, _loadRetryConfigState } from '../interceptor.js';
@@ -22,6 +22,7 @@ import { mutateJsonSync } from '../lib/json-store.js';
 import { persistProfilesApiKeys } from '../lib/credential-access.js';
 import { isAdminReq } from '../lib/is-admin.js';
 import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
+import { resolveWorkspacesBase, validateWorkspacesBaseCandidate, WORKSPACES_ROOT_PREF_KEY, _resetWorkspacesBaseMemo } from '../lib/workspace-create.js';
 import {
   getCurrentProjectKey, getCurrentProjectName, hasFork, listForks, resolveScoped,
 } from '../lib/project-prefs.js';
@@ -31,6 +32,21 @@ import {
 // key from any /api/preferences read/write so an authorized LAN client can never see or set them.
 function stripImConfigs(obj) {
   if (obj) for (const id of listPlatforms()) delete obj[id];
+}
+
+// Echo the workspace base onto a prefs response, or strip it. Single-source for the GET and
+// POST echo (they must stay in lockstep — a host path must not leak on one path but not the
+// other). Admin+same-origin sees workspacesRootEffective (the currently-effective base);
+// everyone else gets neither key. createDefault:false so the read never mkdir's the default
+// base on disk.
+function _echoWorkspacesRoot(prefs, req, parsedUrl, isLocal) {
+  if (isAdminReq(req, isLocal) && isSameOriginBrowserRequest(req, parsedUrl)) {
+    const wb = resolveWorkspacesBase({ createDefault: false });
+    prefs.workspacesRootEffective = wb.ok ? wb.base : null;
+  } else {
+    delete prefs[WORKSPACES_ROOT_PREF_KEY];
+    delete prefs.workspacesRootEffective;
+  }
 }
 
 // /theme 选择器特征：选项文案高特异、不太可能出现在普通生成输出里（ESC 兜底的门控签名）
@@ -80,6 +96,13 @@ function preferencesGet(req, res, parsedUrl, isLocal, deps) {
     stripImConfigs(prefs);
   }
   prefs.logDir = LOG_DIR; // 始终返回当前运行时的日志目录
+  // Surface the workspace base (Global Settings "Workspace launch directory") so the UI
+  // shows the configured override and the currently-effective value. Machine-global like
+  // claudeExecutable/logDir, so it is admin-gated the same way (see the helper).
+  // workspacesRootEffective resolves env > pref > default; null when the effective base
+  // is invalid (e.g. a stored override whose path was later deleted) — the UI renders it
+  // as "not set / invalid" rather than silently pointing at the default.
+  _echoWorkspacesRoot(prefs, req, parsedUrl, isLocal);
   // 日志设置出厂默认"继承"：键缺失（从未设置过）才注入；显式关闭持久化的是 null（键存在），不覆盖。
   // 虚拟默认 —— 仅注入回包不落盘（GET 不写文件），直接读 preferences.json 的代码看不到该默认。
   // home-friendly 展示形态：设了 CLAUDE_CONFIG_DIR 的用户看到真实路径，默认用户看到 "~/.claude"
@@ -147,6 +170,52 @@ function preferencesPost(req, res, parsedUrl, isLocal, deps) {
           incoming[CLAUDE_EXECUTABLE_PREF_KEY] = null;
         }
       }
+      // Workspace base override (Global Settings "Workspace launch directory"). It controls
+      // where POST /api/workspaces/create creates folders on the host — machine-global like
+      // logDir/claudeExecutable, so a non-admin may never set it (strip), and it must pass
+      // the same sensitive/root/ownership validation as the CCV_WORKSPACES_ROOT env override
+      // (routes/workspace-create.js). A non-string/clearing value removes the override (revert
+      // to the env var or the default ~/cc-viewer-workspaces). CCV_WORKSPACES_ROOT, when set,
+      // always wins over this pref (resolveWorkspacesBase precedence env > pref > default).
+      let changedWorkspacesRoot = false;
+      if (!isAdminReq(req, isLocal)) {
+        delete incoming[WORKSPACES_ROOT_PREF_KEY];
+      } else if (Object.prototype.hasOwnProperty.call(incoming, WORKSPACES_ROOT_PREF_KEY)) {
+        const value = incoming[WORKSPACES_ROOT_PREF_KEY];
+        if (!isSameOriginBrowserRequest(req, parsedUrl)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Same-origin request required' }));
+          return;
+        }
+        if (typeof value === 'string' && value.trim()) {
+          // Validate against the SAME rules the create route enforces (must be an existing
+          // absolute dir, not a fs root / sensitive overlap / non-owned writable) — without
+          // auto-creating or memoizing. Reject ~ and relative spellings outright.
+          const trimmed = value.trim().slice(0, 4096);
+          if (trimmed.startsWith('~') || !parse(trimmed).root) {
+            res.writeHead(422, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'workspacesRoot must be an absolute path' }));
+            return;
+          }
+          if (!existsSync(trimmed) || !statSync(trimmed).isDirectory()) {
+            res.writeHead(422, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'workspacesRoot does not exist or is not a directory' }));
+            return;
+          }
+          const real = realpathSync(trimmed);
+          const valid = validateWorkspacesBaseCandidate(real);
+          if (!valid.ok) {
+            res.writeHead(422, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'workspacesRoot is not a valid workspace base', detail: valid.error }));
+            return;
+          }
+          incoming[WORKSPACES_ROOT_PREF_KEY] = real;
+          changedWorkspacesRoot = true;
+        } else {
+          incoming[WORKSPACES_ROOT_PREF_KEY] = null;
+          changedWorkspacesRoot = true;
+        }
+      }
       // prefsByProject(项目独立配置 fork)只能经 admin-only 的 /api/project-prefs/* 修改；元字段
       // (_isLocal/_projectScoped/…)仅 GET 回包，绝不让它们经 /api/preferences 落盘污染。
       delete incoming.prefsByProject;
@@ -190,6 +259,10 @@ function preferencesPost(req, res, parsedUrl, isLocal, deps) {
         if (carried) for (const k of Object.keys(carried)) if (!(k in p)) p[k] = carried[k];
         applyPrefsPatch(p, incoming, { logDir: LOG_DIR });
       }, targetFile);
+      // The workspace base is memoized at first use (resolveWorkspacesBase). A successful
+      // override write must invalidate it or the NEXT /api/workspaces/create keeps creating
+      // under the OLD base until restart.
+      if (changedWorkspacesRoot) _resetWorkspacesBaseMemo();
       // UI 切语言时同步服务端 i18n currentLang，让 DingTalk 桥接等服务端 t() 立即跟随。
       // setLang 自带 locale 校验，非法值回落 en。
       if (incoming.lang) setLang(incoming.lang);
@@ -238,6 +311,10 @@ function preferencesPost(req, res, parsedUrl, isLocal, deps) {
       if (!isAdminReq(req, isLocal) || !isSameOriginBrowserRequest(req, parsedUrl)) {
         delete prefs[CLAUDE_EXECUTABLE_PREF_KEY];
       }
+      // Same admin gate for the workspace base: echo the effective value to admins, and
+      // strip the stored override + effective path from non-admin / non-same-origin
+      // callers (a host filesystem path must not leak to a LAN client) — mirrors the GET.
+      _echoWorkspacesRoot(prefs, req, parsedUrl, isLocal);
       stripImConfigs(prefs);
       // logDir 切换时把旧根的定时任务运行历史一并搬到新根(任务定义已随 carried 进新 prefs;
       // 历史不带过去会让既有任务的运行记录凭空消失)。best-effort:失败仅留痕,不影响主流程。

@@ -38,11 +38,11 @@
 // The aggregation itself lives in lib/v2/resume-list.js (pure, unit-tested);
 // this handler is a thin HTTP wrapper.
 
-import { realpathSync, readFileSync, existsSync } from 'node:fs';
-import { join, dirname, basename } from 'node:path';
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { LOG_DIR } from '../../findcc.js';
-import { _projectName, _v2Writer, initForWorkspace, retireInstance, releaseInstance } from '../interceptor.js';
-// Static import (not the route-local dynamic import) so the close-rebind helper
+import { _projectName, _v2Writer } from '../interceptor.js';
+// Static import (not the route-local dynamic import) so the twin-ownership guard
 // can call listLivePtys synchronously — a static import keeps the single shared
 // module instance, and module state is shared either way.
 import { listLivePtys } from '../pty-manager.js';
@@ -50,13 +50,15 @@ import { listResumeSessions } from '../lib/v2/resume-list.js';
 import { sanitizePathComponent } from '../lib/v2/layout.js';
 import { resolveSessionDirName } from '../lib/v2/session-select.js';
 import { projectKeyForCwd } from '../lib/system-prompt-snapshots.js';
-import { readClaudeProjectModel } from '../lib/context-watcher.js';
-import { bumpWorkspacesVersion } from '../lib/file-access-policy.js';
 import { isAdminReq } from '../lib/is-admin.js';
 import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
-import { sseWrite } from '../lib/wire-compress.js';
 import { reportSwallowed } from '../lib/error-report.js';
 import { findSdkSessionByInstance, listSdkSessionInstances } from '../lib/sdk-session-index.js';
+// The targeted close + rebound + active-owner registry now live in
+// routes/workspace-close.js (shared with /api/workspaces/stop). Import the
+// shared _activeOwners Map so the twin-resume guard below reads the SAME
+// instance the close path mutates — two copies would break the guard.
+import { closeWorkspaceInstance, _activeOwners } from './workspace-close.js';
 
 function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -68,20 +70,6 @@ function sendJson(res, code, obj) {
 // let two same-cwd instances share one journal). A sessionUuid is reserved synchronously at
 // the guard and released in a finally; a second resume of an already-reserved uuid is refused.
 const _inflightResumes = new Set();
-
-// Active ownership registry (2026-11, in-memory): uuid → instanceKey of the instance that
-// most recently resumed/bound that conversation. meta.json's `meta.instance` is
-// first-write-wins (never rewritten on resume), so after a resume it names a possibly-DEAD
-// prior owner — not the live writer. This registry is the live source of truth for "who is
-// writing this uuid NOW"; it lets the guard (a) refuse a SECOND resume of a conversation a
-// live sibling already holds (journal sharing), and (b) allow resuming a session whose
-// recorded owner is alive but NOT currently writing it (the deterministic boot key is
-// re-created every launch, so "owner live" alone would wrongly block every history resume).
-// Populated on successful resume (route). An entry is authoritative while its owner instance
-// is live AND still on this conversation (checked against the SDK session's own sessionId —
-// generation-scoped, cleared on teardown/rebuild); a dead-owner or moved-on entry is dropped.
-// Entries are also dropped on the owning instance's close.
-const _activeOwners = new Map(); // uuid → instanceKey
 
 // The set of LIVE claude-owned instance keys: live claude PTYs UNION live SDK sessions
 // (2026-11 — SDK sessions are not PTYs, so listLivePtys alone can never see them; without
@@ -416,22 +404,7 @@ function postLiveProcessCloseHandler(req, res, parsedUrl, isLocal, deps) {
       return;
     }
     try {
-      const sdkByInstance = instanceKey ? findSdkSessionByInstance(instanceKey) : null;
-      let r;
-      let survivorRecords = null;
-      if (sdkByInstance) {
-        const sdk = await import('../lib/sdk-manager.js');
-        r = sdk.closeSdkSession({ instanceKey });
-        survivorRecords = listSdkSessionInstances().map((s) => ({ key: s.instanceKey, cwd: s.cwd, isActive: s.active === true }));
-      } else {
-        const { killPtyFor } = await import('../pty-manager.js');
-        r = killPtyFor({ project: project || undefined, instanceKey: instanceKey || undefined });
-        if (!r.ok && r.reason === 'not-found' && listSdkSessionInstances().length) {
-          const sdk = await import('../lib/sdk-manager.js');
-          r = sdk.closeSdkSession({ project: project || undefined, instanceKey: instanceKey || undefined });
-          if (r.ok) survivorRecords = listSdkSessionInstances().map((s) => ({ key: s.instanceKey, cwd: s.cwd, isActive: s.active === true }));
-        }
-      }
+      const r = await closeWorkspaceInstance({ project, instanceKey, deps });
       if (!r.ok) {
         // Multi-instance: an ambiguous project-name-only close (2+ live same-basename
         // instances) is a 409 with the live candidates, so the client re-issues with an
@@ -443,232 +416,12 @@ function postLiveProcessCloseHandler(req, res, parsedUrl, isLocal, deps) {
         sendJson(res, 404, { ok: false, reason: r.reason || 'not-found' });
         return;
       }
-      // Bound-project rebound (2026-10): when the closed PTY WAS the server's bound
-      // project, the binding (projectName / CCV_PROJECT_DIR / log dir) would otherwise
-      // keep pointing at a dead project — the "当前项目" label stays on the just-closed
-      // name while the survivor is left as a mere chip. Rebind to a survivor and
-      // broadcast workspace_started so every client (including the closing tab) lands
-      // on the survivor. Judgment is by the killed record's ORIGINAL cwd vs
-      // CCV_PROJECT_DIR — never by basename, or a same-name twin close would false-hit.
-      let rebound = null;
-      try {
-        rebound = _maybeRebindAfterClose(r, deps, survivorRecords);
-      } catch (err) { reportSwallowed('resume-route.close-rebind', err); }
-      // Retire/release the closed SDK session's writer routing (M4): a closed RANDOM
-      // (fresh) key is retired so its draining traffic can't move the live pointers back;
-      // a DETERMINISTIC cwd key is only RELEASED (cleared), never retired — a later normal
-      // relaunch re-creates that key, and retiring it would permanently freeze the
-      // legitimate rebuilt session. SDK close only (r.wasFreshKey is set by closeSdkSession;
-      // PTY kills carry no wasFreshKey and are never retired here).
-      if (r.wasFreshKey === true && r.instanceKey) {
-        try { retireInstance(r.instanceKey); } catch (err) { reportSwallowed('resume-route.close-retire', err); }
-      } else if (r.wasFreshKey === false && r.instanceKey) {
-        try { releaseInstance(r.instanceKey); } catch (err) { reportSwallowed('resume-route.close-release', err); }
-      }
-      // Drop the closed instance's active-owner entries so a conversation it held becomes
-      // resumable by the survivor (the owner is no longer live).
-      if (r.instanceKey) {
-        for (const [uuid, owner] of _activeOwners) { if (owner === r.instanceKey) _activeOwners.delete(uuid); }
-      }
-      // A same-cwd SURVIVOR (PTY or SDK) still owns this project's scope bucket + scratch
-      // shells — do NOT reap them, or the surviving sibling loses its spinner/turn state and
-      // its mini-terminals. Compute once, guard both cleanups below.
-      const survivorSharesCwd = _hasSurvivorSharingCwd(r.cwd);
-      // A PTY killed here fires no Stop POST, so its scope's streaming/turn
-      // bucket would stay `active:true` forever — the heartbeat/streaming timer
-      // keeps re-broadcasting it and the client's 30s staleness escape is
-      // perpetually reset by those same frames (the permanent-spinner leak).
-      // Reap exactly that scope. The producer buckets it under
-      // projectKeyForCwd(cwd) (interceptor scopeKeyForEntry / server
-      // _resolveScopeForHookPayload), NOT the instanceKey — so resolve the same
-      // project-scoped key here, collapsed to '' when it was the bound project.
-      try {
-        if (r.cwd && !survivorSharesCwd && deps.clearScopeRuntimeFor) {
-          const { projectKeyForCwd } = await import('../lib/system-prompt-snapshots.js');
-          const { normalizeProducerScope, scopeKeyOf } = await import('../lib/scope-router.js');
-          const proj = projectKeyForCwd(r.cwd);
-          const n = normalizeProducerScope({ project: proj, instance: null }, deps.projectName || '');
-          deps.clearScopeRuntimeFor(scopeKeyOf(n.project, n.instance));
-        }
-      } catch (err) { reportSwallowed('resume-route.close-clear-scope', err); }
-      // Closing a project/instance must also reap its scratch (mini-terminal) shells, or
-      // the viewed-then-switched-away workspace's shells stay alive as orphans until a
-      // full workspacesStop/process exit. The killed record's original spawn cwd keys
-      // the scratch buckets; scratch cwds were realpathSync-normalized at the upgrade,
-      // so match BOTH path spaces — when the workspace dir was later deleted,
-      // realpathSync(raw) throws and the raw spawn cwd is the only way to still hit the
-      // (realpath-keyed) bucket. Skip the reap when a surviving live claude record shares
-      // the cwd (a deliberate same-cwd second instance): its viewers still use those
-      // shared scratch shells.
-      try {
-        if (r.cwd && !survivorSharesCwd) {
-            // Build the candidate set in BOTH path spaces (raw spawn cwd + realpath).
-            // A deleted workspace dir makes realpathSync(raw) throw — then fall back to
-            // realpath(dirname)+basename, which still resolves a deleted LEAF dir through
-            // macOS's /tmp→/private/tmp and /var→/private/var symlinks (the exact case
-            // where the realpath-keyed bucket would otherwise be missed and leak).
-            const cands = [r.cwd];
-            const add = (p) => { if (p && !cands.includes(p)) cands.push(p); };
-            try {
-              add(realpathSync(r.cwd));
-            } catch {
-              try { add(join(realpathSync(dirname(r.cwd)), basename(r.cwd))); } catch { /* give up */ }
-            }
-            const { killScratchForCwd } = await import('../scratch-pty-manager.js');
-            killScratchForCwd(cands);
-        }
-      } catch (err) { reportSwallowed('resume-route.close-kill-scratch', err); }
-      sendJson(res, 200, { ok: true, project, instanceKey: r.instanceKey || r.key || instanceKey || null, killedActive: r.killedActive === true, rebound });
+      sendJson(res, 200, { ok: true, project, instanceKey: r.instanceKey || instanceKey || null, killedActive: r.killedActive === true, rebound: r.rebound });
     } catch (err) {
       reportSwallowed('resume-route.close', err);
       sendJson(res, 500, { ok: false, reason: 'close-failed' });
     }
   });
-}
-
-// Does any LIVE claude instance (PTY or SDK) still share this cwd after a close? The
-// killed record is already out of the registry by the time this runs, so a cwd match here
-// is a SURVIVING sibling. Guards the scratch-reap AND the project-scope cleanup below:
-// reaping either while a same-cwd sibling lives would kill the sibling's shells / reset
-// its spinner+turn state (it shares the project scope bucket).
-function _hasSurvivorSharingCwd(cwd) {
-  if (!cwd) return false;
-  // Claude instances only: a scratch/shell PTY sharing the cwd must NOT count as a sibling
-  // (it would suppress the scope cleanup and re-introduce the permanent-spinner leak).
-  if (listLivePtys().some((p) => p && p.ptyKind === 'claude' && p.cwd === cwd)) return true;
-  try {
-    for (const s of listSdkSessionInstances()) { if (s && s.cwd === cwd) return true; }
-  } catch (err) { reportSwallowed('resume-route.close-survivor', err); }
-  return false;
-}
-
-// Bound-project rebound helper (2026-10). After killPtyFor removed the BOUND
-// project's PTY, pick a surviving live claude record and re-bind the server's
-// workspace identity to it. A full rebind additionally broadcasts
-// workspace_started (with `rebound:true` / `reboundFrom`) so the affected SSE
-// clients re-scope to the survivor; a DIR-ONLY rebind (a same-name twin owns
-// the name's session space) moves CCV_PROJECT_DIR without broadcasting.
-// Returns { project, cwd } when a rebind happened, else null (closed project
-// was not the bound one / no survivor / a same-cwd twin still lives / Electron
-// multi-tab).
-// May throw only BEFORE the rebind is applied (a pre-state-change failure →
-// the caller wraps it into a 200 with rebound:null, which is accurate then);
-// after the state change it never throws (the restart side-effects are each
-// wrapped), so a returned rebound always matches reality.
-//
-// ORDERING INVARIANT: the broadcast (full rebind only) is emitted BEFORE the
-// best-effort feed/timer restarts, and the whole kill→rebind→broadcast block
-// is synchronous (no await) — under Node's single thread no interleaved
-// request can observe a half-applied rebind, and a throwing side-effect can no
-// longer strand the "binding moved but nobody was told" state (the broadcast
-// has already gone out by then).
-function _maybeRebindAfterClose(killResult, deps, survivorRecords = null) {
-  // Electron multi-tab: the manager process does NOT own log init (the tab
-  // workers do); mirroring workspaces.js:56, skip rebind entirely there.
-  if (process.env.CCV_ELECTRON_MULTITAB === '1') return null;
-  const killedCwd = typeof killResult.cwd === 'string' ? killResult.cwd : '';
-  const boundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
-  // Exact-cwd equality, no realpath — both sides stay in the same path space
-  // (a realpath would split /tmp vs /private/tmp and miss the hit).
-  if (!killedCwd || killedCwd !== boundCwd) return null;
-
-  // Pick the survivor: a still-live CLAUDE record (listLivePtys also returns
-  // 'shell' scratch PTYs, which /api/live-processes itself filters out of its
-  // own processes[]), preferring the record killPtyFor just re-anchored the
-  // terminal attachment to (reattachedTo), then the terminal's live attachment
-  // (isActive — preserves the launch-time invariant bound == attached), else
-  // the first live claude record in Map order.
-  const live = survivorRecords || listLivePtys().filter((p) => p && p.cwd && (!p.ptyKind || p.ptyKind === 'claude'));
-  if (!live.length) return null;
-  // A same-cwd TWIN of the closed bound project still lives → the bound
-  // identity (same project name, same log dir) is already correct for it;
-  // rebinding away would only wipe that twin's session bindings for nothing.
-  if (live.some((p) => p.cwd === killedCwd)) return null;
-  const survivor = live.find((p) => p.key === killResult.reattachedTo)
-    || live.find((p) => p.isActive)
-    || live[0];
-  if (!survivor || !survivor.cwd) return null;
-
-  const killedName = projectKeyForCwd(killedCwd);
-  const survivorProject = projectKeyForCwd(survivor.cwd);
-  // initForWorkspace's scoped resetSessions keys on the SANITIZED project name
-  // (v2-writer.js). So any time the CLOSED project's name still has a live
-  // record (a same-name twin in another dir, or the survivor itself is a
-  // same-name twin), running initForWorkspace would wipe that LIVE project's
-  // session bindings. In every such case the project NAME (and thus the log
-  // dir) does not change — so do a DIR-ONLY rebind instead: point
-  // CCV_PROJECT_DIR at the survivor (file-tree/git/skills/allowlist roots follow
-  // the live project) while skipping initForWorkspace entirely.
-  const closedNameStillLive = live.some((p) => projectKeyForCwd(p.cwd) === killedName);
-  const survivorIsSameName = survivorProject === killedName;
-  const dirOnly = closedNameStillLive || survivorIsSameName;
-
-  let result;
-  if (dirOnly) {
-    // _projectName / _logDir stay (same sanitized name — already correct);
-    // only the bound ROOT moves to the surviving twin's directory. No broadcast
-    // either (see below): the name — and with it every client's SSE scope stamp
-    // — is unchanged, so there is nothing to re-scope.
-    result = { projectName: killedName };
-  } else {
-    result = initForWorkspace(survivor.cwd);
-  }
-  process.env.CCV_PROJECT_DIR = survivor.cwd;
-  // The file-access allowlist caches its roots (including the bound project
-  // dir) and is only invalidated on register/remove or LOG_DIR change — none of
-  // which fire on a close-rebind. Bump it so the survivor's dir is an allowed
-  // root even when it never went through this server's registerWorkspace.
-  try { bumpWorkspacesVersion(); } catch (err) { reportSwallowed('resume-route.close-rebind.roots', err); }
-
-  // Broadcast workspace_started to EVERY SSE client (same fan-out as launch,
-  // workspaces.js:101-107) BEFORE the throwable side-effects below, so a
-  // failure there can't leave "binding moved but clients untold" — but ONLY for
-  // a full rebind. A dir-only rebind keeps the project NAME — and with it every
-  // client's SSE scope stamp — moving only the bound ROOT to the survivor's dir,
-  // so there is nothing for any client to re-scope: a broadcast would needlessly
-  // hard-reset every same-name viewer mid-stream for a root-only change.
-  // Deliberately NO load_start/load_chunk/load_end replay: those handlers have
-  // no project guard on the client (AppBase.jsx:1990-2148) and would pour the
-  // survivor's transcript into a tab that is viewing a THIRD project. Each
-  // AFFECTED client re-scopes and cold-loads its own view on receipt (the
-  // `rebound:true` marker + its own local view state decide; see the
-  // workspace_started handler in AppBase.jsx).
-  if (!dirOnly) {
-    const payload = `event: workspace_started\ndata: ${JSON.stringify({
-      projectName: result.projectName,
-      path: survivor.cwd,
-      claudeProjectModel: readClaudeProjectModel(survivor.cwd),
-      rebound: true,
-      // The project name this client's SSE scope was stamped with before the
-      // rebind. Clients whose SSE (or an attach/parallel view) is still pinned
-      // to it are the affected domain and must reset + reconnect; a tab viewing
-      // an unrelated project must keep its view and its live feed.
-      reboundFrom: killedName,
-    })}\n\n`;
-    const clients = (deps && deps.clients) || [];
-    clients.forEach((client) => {
-      try { sseWrite(client, payload); } catch (err) { reportSwallowed('resume-route.close-rebind.write', err); }
-    });
-  }
-
-  // Best-effort feed/timer restarts for the new bound project. Without
-  // startLogWatch the survivor's writer activity hits "no feed → drop" and the
-  // real-time pane never updates until a manual refresh; statsWorker/
-  // streamingStatusTimer mirror workspaces.js:71-75. All deps.* are
-  // optional-chained so unit tests need only stub what they assert on. Each is
-  // individually wrapped AND runs AFTER the broadcast: if one throws it is
-  // reported and swallowed, never turning the (already-applied) rebind into a
-  // misleading rebound:null on the 200 response.
-  if (deps && typeof deps.startLogWatch === 'function') {
-    try { deps.startLogWatch(); } catch (err) { reportSwallowed('resume-route.close-rebind.logwatch', err); }
-  }
-  if (deps && !deps.statsWorker && typeof deps.startStatsWorker === 'function') {
-    try { deps.startStatsWorker(); } catch (err) { reportSwallowed('resume-route.close-rebind.stats', err); }
-  }
-  if (deps && typeof deps.startStreamingStatusTimer === 'function') {
-    try { deps.startStreamingStatusTimer(); } catch (err) { reportSwallowed('resume-route.close-rebind.stream', err); }
-  }
-  return { project: result.projectName, cwd: survivor.cwd };
 }
 
 const RESUME_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
