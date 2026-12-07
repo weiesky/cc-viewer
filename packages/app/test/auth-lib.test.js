@@ -350,8 +350,8 @@ describe('renderLoginPage', () => {
     // while a relative path would resolve against the document URL and 404 (P1 regression lock)
     assert.match(renderLoginPage({ lang: 'en' }), /fetch\("\/api\/auth\/login"/);
     // With a prefix: the fetch target lands under the prefix (literal {token} form; the browser encodes it on request)
-    const prefixed = renderLoginPage({ lang: 'en', basePath: '/arca/api/v1/session/{token}/' });
-    assert.ok(prefixed.includes('fetch("/arca/api/v1/session/{token}/api/auth/login"'),
+    const prefixed = renderLoginPage({ lang: 'en', basePath: '/proxy/api/v1/session/{token}/' });
+    assert.ok(prefixed.includes('fetch("/proxy/api/v1/session/{token}/api/auth/login"'),
       'login POST must be prefixed, got: ' + prefixed.slice(prefixed.indexOf('fetch('), prefixed.indexOf('fetch(') + 90));
     // JS string escaping: double quotes and </ must not break the document
     const evil = renderLoginPage({ lang: 'en', basePath: '/p"x</script>/' });

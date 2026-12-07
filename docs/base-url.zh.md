@@ -5,8 +5,8 @@
 云平台通常把 cc-viewer 容器内端口（默认 `7008`）映射为带路径前缀的公网 URL，例如：
 
 ```
-https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/your/custom/path
-wss://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/your/ws/path
+https://sandbox-office.example.com/proxy/api/v1/session/{token}/your/custom/path
+wss://sandbox-office.example.com/proxy/api/v1/session/{token}/your/ws/path
 ```
 
 把 `CCV_BASE_URL` 设为该公网 URL，cc-viewer 就会让整个应用——HTTP API、SSE、WebSocket、静态资源、分享/二维码链接——都正确挂在这个 URL 之下。无需重新构建，前端无需改动。
@@ -15,10 +15,10 @@ wss://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/your/ws/path
 
 | 写法 | 例子 | 效果 |
 |---|---|---|
-| `host/path` | `arca-sandbox-office.alipay.com/arca/api/v1/session/{token}` | 路径前缀 + 公网 host |
-| `/path` | `/arca/api/v1/session/{token}` | 仅路径前缀 |
-| `scheme://host/path` | `https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}` | 前缀 + host + 固定协议 |
-| `//host/path` | `//arca-sandbox-office.alipay.com/arca/api/v1/session/{token}` | 前缀 + host（协议相对写法；协议按规则自动检测） |
+| `host/path` | `sandbox-office.example.com/proxy/api/v1/session/{token}` | 路径前缀 + 公网 host |
+| `/path` | `/proxy/api/v1/session/{token}` | 仅路径前缀 |
+| `scheme://host/path` | `https://sandbox-office.example.com/proxy/api/v1/session/{token}` | 前缀 + host + 固定协议 |
+| `//host/path` | `//sandbox-office.example.com/proxy/api/v1/session/{token}` | 前缀 + host（协议相对写法；协议按规则自动检测） |
 
 说明：
 
@@ -36,7 +36,7 @@ wss://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/your/ws/path
 - **插件** —— service 插件挂载点、cookie Path、`CCV_PLUGIN_PARENT_BASE_PATH` 都继承生效前缀。
 - **启动输出与浏览器自动打开** —— `Local`/`Network` 行带前缀；带 host 时额外打印一行：
   ```
-    ➜ External: https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/?token=...
+    ➜ External: https://sandbox-office.example.com/proxy/api/v1/session/{token}/?token=...
   ```
 - **分享/二维码链接（`/api/local-url`）** —— 值带 host 时返回公网 URL（协议 + host + 前缀 + ccv 自己的 `?token=`）。仅 `/path` 形式没有公网 host 可打印，二维码链接保持内网 IP 形式——远程设备要扫得通，请带上 host。
 
@@ -74,12 +74,12 @@ WebSocket 链接始终跟随页面协议（`https` → `wss`、`http` → `ws`�
 ```nginx
 # HTTPS —— location 的值含 '{'，必须加引号（否则 nginx 解析配置直接失败）。
 # exact-match 块让无尾斜杠的裸前缀也能到达 ccv；ccv 会按前缀根返回应用。
-location = "/arca/api/v1/session/{token}" {
+location = "/proxy/api/v1/session/{token}" {
     proxy_pass http://127.0.0.1:7008;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
-location "/arca/api/v1/session/{token}/" {
+location "/proxy/api/v1/session/{token}/" {
     proxy_pass http://127.0.0.1:7008;          # 不带 URI 部分——路径原样转发
     proxy_set_header Host $http_host;          # 必须：Host 参与白名单与 Origin 校验
                                                #（$http_host 保留非默认端口；默认 443/80 用 $host 亦可）

@@ -27,9 +27,9 @@ delete process.env.CCV_PASSWORD;
 process.env.CCV_START_PORT = '18500';
 process.env.CCV_MAX_PORT = '18509';
 
-const HOST = 'arca-sandbox-office.alipay.com';
-const PREFIX = '/arca/api/v1/session/{token}';        // literal prefix (config form)
-const WIRE = '/arca/api/v1/session/%7Btoken%7D';      // wire form (after a request pathname is encoded by new URL)
+const HOST = 'sandbox-office.example.com';
+const PREFIX = '/proxy/api/v1/session/{token}';        // literal prefix (config form)
+const WIRE = '/proxy/api/v1/session/%7Btoken%7D';      // wire form (after a request pathname is encoded by new URL)
 
 /** Low-level http request. Returns {status, headers, body}. */
 function raw(port, path, { method = 'GET', headers = {}, body = null } = {}) {
@@ -194,7 +194,7 @@ describe('CCV_BASE_URL cloud reverse-proxy', { concurrency: false }, () => {
     it('local-url falls back to the internal IP form (with prefix)', async () => {
       const res = await raw(port, `${WIRE}/api/local-url`);
       const { url } = JSON.parse(res.body);
-      assert.match(url, /^http:\/\/[^/]+\/arca\/api\/v1\/session\/\{token\}\/\?token=/, `got ${url}`);
+      assert.match(url, /^http:\/\/[^/]+\/proxy\/api\/v1\/session\/\{token\}\/\?token=/, `got ${url}`);
     });
   });
 

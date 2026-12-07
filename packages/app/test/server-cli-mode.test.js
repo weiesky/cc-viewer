@@ -602,9 +602,9 @@ describeCli('server.js CLI-mode terminal WS with a real PTY', { concurrency: fal
   // in encoded form (new URL / the WebSocket constructor both encode braces) — this test locks encoded-form matching.
   it('CCV_BASE_URL strips the prefix (encoded {token} form) for static, index injection, and WS upgrade', async () => {
     const prevUrl = process.env.CCV_BASE_URL;
-    const PREFIX = '/arca/api/v1/session/{token}';
-    const WIRE = '/arca/api/v1/session/%7Btoken%7D';
-    process.env.CCV_BASE_URL = `arca-sandbox-office.alipay.com${PREFIX}`;
+    const PREFIX = '/proxy/api/v1/session/{token}';
+    const WIRE = '/proxy/api/v1/session/%7Btoken%7D';
+    process.env.CCV_BASE_URL = `sandbox-office.example.com${PREFIX}`;
     try {
       const html = await new Promise((resolve) => {
         const req = request({ hostname: '127.0.0.1', port, path: `${WIRE}/`, method: 'GET' }, (res) => {
@@ -623,7 +623,7 @@ describeCli('server.js CLI-mode terminal WS with a real PTY', { concurrency: fal
       // (a WS 403 behind the cloud proxy is this regression).
       const sid = 'scr_bu_1';
       const conn = await connectWs(base, `${WIRE}/ws/terminal-scratch?id=${sid}`, {
-        headers: { host: 'arca-sandbox-office.alipay.com' },
+        headers: { host: 'sandbox-office.example.com' },
       });
       const stateMsg = await conn.waitFor((m) => m.type === 'state', 10000);
       assert.ok(stateMsg, 'scratch ws under CCV_BASE_URL prefix should upgrade and emit state');

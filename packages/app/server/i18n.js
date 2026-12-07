@@ -3232,7 +3232,7 @@ export function getLang() {
 }
 
 // Single-pass interpolation: a param value that itself contains '{otherKey}' must NOT be
-// re-substituted (e.g. basePath '/arca/.../session/{token}/' must survive the later {token}
+// re-substituted (e.g. basePath '/proxy/.../session/{token}/' must survive the later {token}
 // param pass). Per-key replaceAll loops rewrite earlier insertions; a regex callback resolves
 // each placeholder exactly once against the ORIGINAL template text.
 function interpolate(text, params) {

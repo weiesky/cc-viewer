@@ -3,9 +3,9 @@
 // re-reads base-path config per request (tests flip env without restarting the server).
 //
 // Accepted forms:
-//   1. host[:port][/path]           arca-sandbox-office.alipay.com/arca/api/v1/session/{token}
-//   2. /path                        /arca/api/v1/session/{token}
-//   3. scheme://host[:port][/path]  https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}
+//   1. host[:port][/path]           sandbox-office.example.com/proxy/api/v1/session/{token}
+//   2. /path                        /proxy/api/v1/session/{token}
+//   3. scheme://host[:port][/path]  https://sandbox-office.example.com/proxy/api/v1/session/{token}
 // ws:// and wss:// are accepted aliases: ws -> http, wss -> https (WS URLs are derived).
 //
 // The path is split by hand instead of using `new URL(...).pathname` on purpose: WHATWG URL

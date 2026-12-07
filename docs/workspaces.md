@@ -1,8 +1,10 @@
-# Create workspace (`POST /api/workspaces/create`)
+# Remote workspace management (`POST /api/workspaces/create`, `POST /api/workspaces/stop`)
 
-> 中文文档：[workspace-create.zh.md](./workspace-create.zh.md)
+> 中文文档：[workspaces.zh.md](./workspaces.zh.md)
 
 ---
+
+This document covers the HTTP(S) management endpoints for the workspaces owned by this cc-viewer server: creating (§1–§8) and stopping (§9) them.
 
 ## 1. Purpose
 
@@ -121,3 +123,63 @@ curl -X POST "http://127.0.0.1:7008/api/workspaces/create?token=$TOKEN" \
 # → {"ok":true,"created":true,"reused":false,"attached":false,
 #    "path":"/Users/you/cc-viewer-workspaces/my-project","projectName":"my-project"}
 ```
+
+## 9. Stop workspace (`POST /api/workspaces/stop`)
+
+The counterpart to create: closes workspace processes owned by this server. Two modes, selected by the request body:
+
+| Body | Behavior |
+|---|---|
+| `{}` (empty) | **Close-all.** Reaps every main PTY, every scratch PTY, and (SDK mode) every resident SDK session, then resets workspace state and broadcasts `workspace_stopped` to all SSE clients. This is what the web frontend's "return to workspace list" posts. |
+| `{ "project": "...", "instanceKey": "..." }` | **Targeted close.** Closes only the matching workspace's process, leaving the others running. Reuses the live-process close machinery shared with `/api/live-processes/close` (survivor rebind, scope/scratch cleanup). At least one of `project` / `instanceKey` must be present to select targeted mode. |
+
+The route is guarded by the same **admin + same-origin** gate as create (§3).
+
+### Targeted close request
+
+`POST /api/workspaces/stop` — JSON body (≤ 4 KB), `Content-Type: application/json`.
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `project` | string | one of the two | The workspace's project name / canonical path. |
+| `instanceKey` | string | one of the two | A specific instance key (distinguishes siblings sharing a cwd). |
+
+Supplying **both** narrows the match to that exact instance. Supplying only `project` matches every live instance of that project — if that is more than one sibling, the close is refused as ambiguous (below). `instanceKey` alone is always unambiguous.
+
+### Targeted close response
+
+`200 OK` — JSON:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `ok` | `true` | Success. |
+| `project` | string | Echo of the requested project. |
+| `instanceKey` | string \| null | The instance actually closed. |
+| `killedActive` | boolean | `true` if the closed instance was the currently-bound (active) workspace. |
+| `rebound` | object \| null | The survivor instance the server re-bound to after killing the active one (`null` if the closed instance was not active). |
+
+No `workspace_stopped` frame is broadcast for a targeted close — that frame means "return to the workspace list" (close-all), and a targeted close leaves the other workspaces running.
+
+### Targeted close errors
+
+Machine error codes (no localized strings):
+
+| Status | `error` | Cause |
+|---|---|---|
+| `400` | `bad-json` | Malformed JSON body. |
+| `403` | `forbidden` | Failed the admin + same-origin gate. |
+| `404` | `not-found` | No live workspace matches the selector. |
+| `409` | `ambiguous` | `project` (without `instanceKey`) matched more than one live sibling; the response carries `candidates` with the matching instance keys — retry with an explicit `instanceKey`. |
+| `500` | _(message)_ | Unhandled error during close. |
+
+```bash
+# close a specific sibling
+curl -X POST "http://127.0.0.1:7008/api/workspaces/stop?token=$TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"project":"my-project","instanceKey":"my-project#a1b2c3"}'
+
+# close ALL workspaces (web UI "return to workspace list")
+curl -X POST "http://127.0.0.1:7008/api/workspaces/stop?token=$TOKEN" \
+  -H 'Content-Type: application/json' -d '{}'
+```
+

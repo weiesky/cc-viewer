@@ -2,19 +2,84 @@
 
 ## Unreleased
 
-- feat(server): **工作区基准目录可在全局设置中配置 + `workspaces/stop` 支持精确关闭单个工作区** — 全局设置新增「默认工作区启动路径」（`workspacesRoot` 偏好，机器全局、持久化到 `preferences.json`）：`POST /api/workspaces/create` 的基准优先级变为 `CCV_WORKSPACES_ROOT` 环境变量 > `workspacesRoot` 偏好 > 默认 `~/cc-viewer-workspaces`，覆盖值必须已存在且通过与环境变量相同的安全校验（非文件系统根/敏感目录），写入后失效记忆化基准使下次 create 生效；非 admin 不可设置，GET/POST 回显对非 admin 剥离。`POST /api/workspaces/stop` 现接受可选 `{ project, instanceKey }` 请求体以**精确关闭匹配的工作区进程**（修复此前该接口关闭全部工作区的 BUG，复用 live-processes 关闭 + 存活者 rebind 机制，含多实例歧义 409、未知 404），空请求体保持原「关闭全部」语义不变（前端「返回工作区列表」仍依赖），接口同时补齐 admin + 同源闸门。文档:`docs/workspace-create.md`(+`.zh.md`)。Coverage: `api-workspaces.test.js`, `branch-routes-workspaces.test.js`, `workspace-create-lib.test.js`, `api-preferences.test.js`, `live-processes-close.test.js`。
+### Features
 
-- fix(server): **关闭旧工作区端点的敏感目录注册绕过 + assistant-stream 生命周期加固** — `POST /api/workspaces/launch` 与 `/api/workspaces/add` 现在拒绝注册敏感目录（`~`、`~/.ssh`、指向 `/` 的 symlink、受保护路径的祖先等），与新 `/api/workspaces/create` 同一道校验（共享 `lib/workspace-create.js` 的 base 无关 `prepareExistingWorkspaceDir()`）；注册即成为 file-API allowlist root，其 project 豁免原本会让 denylist 拦截的密钥被读出，拒绝返回 `403 sensitive_rejected`/`root_rejected`。`GET /api/external/assistant-stream` 历史回放增加总字节预算（64 MB），超预算即停并提示改用 `?session=` 收窄；feed 监听器摘除改为防御式（判空 + 挂载后复查），避免同步窗口内未来插入 `await` 时泄漏。`MAX_WORKSPACES` 增加测试 seam。文档更正 remote-prompt 认证前奏错误形态与 PTY 瞬时写失败语义；各翻译版 README 对齐条目段落风格。Coverage: `workspace-create-lib.test.js`, `api-workspace-create.test.js`, `external-assistant-stream.test.js`。
+- feat(server): **工作区基准目录可在全局设置中配置 + `workspaces/stop` 支持精确关闭单个工作区** — 全局设置新增「默认工作区启动路径」（`workspacesRoot` 偏好，机器全局、持久化到 `preferences.json`）：`POST /api/workspaces/create` 的基准优先级变为 `CCV_WORKSPACES_ROOT` 环境变量 > `workspacesRoot` 偏好 > 默认 `~/cc-viewer-workspaces`，覆盖值必须已存在且通过与环境变量相同的安全校验（非文件系统根/敏感目录），写入后失效记忆化基准使下次 create 生效；非 admin 不可设置，GET/POST 回显对非 admin 剥离。`POST /api/workspaces/stop` 现接受可选 `{ project, instanceKey }` 请求体以**精确关闭匹配的工作区进程**（修复此前该接口关闭全部工作区的 BUG，复用 live-processes 关闭 + 存活者 rebind 机制，含多实例歧义 409、未知 404），空请求体保持原「关闭全部」语义不变（前端「返回工作区列表」仍依赖），接口同时补齐 admin + 同源闸门。文档:`docs/workspaces.md`(+`.zh.md`)。Coverage: `api-workspaces.test.js`, `branch-routes-workspaces.test.js`, `workspace-create-lib.test.js`, `api-preferences.test.js`, `live-processes-close.test.js`。
 
-- feat(server): **新增 `POST /api/workspaces/create` 创建工作区端点** — `ccv --cwd` 的 HTTP 镜像：传 `{ projectName }` 即在工作区基准目录下创建该文件夹、注册并以其为 cwd spawn 子进程（create+open：绑定项目并广播 `workspace_started`，与在已存在目录上 `POST /api/workspaces/launch` 一致）。基准为专用 `CCV_WORKSPACES_ROOT`(默认 `~/cc-viewer-workspaces`)，启动时快照校验；`projectName` 为严格单段名（拒绝路径/分隔符/遍历/前导 `.`/`~`/Windows 保留名），canonical 目标必须落在基准内且不触碰敏感前缀（`~/.ssh` 等，含祖先方向，防击穿 file-API denylist)。幂等：重复创建复用而非重复 spawn；`registerWorkspace` 上限 50(409 `workspace_limit`)。文档:`docs/workspace-create.md`(+`.zh.md`)。Coverage: `workspace-create-lib.test.js`, `api-workspace-create.test.js`, `api-workspace-create-http.test.js`。
+- feat(server): **新增 `POST /api/workspaces/create` 创建工作区端点** — `ccv --cwd` 的 HTTP 镜像：传 `{ projectName }` 即在工作区基准目录下创建该文件夹、注册并以其为 cwd spawn 子进程（create+open：绑定项目并广播 `workspace_started`，与在已存在目录上 `POST /api/workspaces/launch` 一致）。基准为专用 `CCV_WORKSPACES_ROOT`(默认 `~/cc-viewer-workspaces`)，启动时快照校验；`projectName` 为严格单段名（拒绝路径/分隔符/遍历/前导 `.`/`~`/Windows 保留名），canonical 目标必须落在基准内且不触碰敏感前缀（`~/.ssh` 等，含祖先方向，防击穿 file-API denylist)。幂等：重复创建复用而非重复 spawn；`registerWorkspace` 上限 50(409 `workspace_limit`)。文档:`docs/workspaces.md`(+`.zh.md`)。Coverage: `workspace-create-lib.test.js`, `api-workspace-create.test.js`, `api-workspace-create-http.test.js`。
 
 - feat(cli): **新增 `--cwd <dir>` 启动选项** — 在指定目录启动 ccv（目录不存在时自动递归创建），等效于 `mkdir -p <dir> && cd <dir> && ccv`；支持 `~` 与 `~/` 展开，扫描在 `--` 屏障前停止（不窃取 `ccv run -- <tool>` 自己的 `--cwd`），已有目录权限不被修改，路径已存在但不是目录或为文件系统根时给出明确报错。Coverage: `cli-cwd.test.js`。
 
 - feat(server): **外部 assistant 文本订阅端点 `GET /api/external/assistant-stream`** — 新增独立 SSE 接口，供第三方实时订阅指定 session（`?session=<uuid>`）或指定 project（`?project=<name>`）的 mainAgent assistant 文本。连接后先补发历史（含冻结分片 `parts/<N>/`），再以 `event: text` + `data: {"text":"..."}` 推送新完成轮次；只提取 `type:"text"` 块，teammate 与 subagent 轮次排除。接口独立于 `/events` 与 `deps.clients`；认证沿用全局 decideAuth，并对跨源浏览器请求强制 token。文档：`docs/assistant-stream.md`（+`.zh.md`）。Coverage: `v2-assistant-text.test.js`, `v2-live-feed-item-listeners.test.js`, `external-assistant-stream.test.js`, `external-assistant-stream-e2e.test.js`。
 
-- fix(server): **分片轮转回调修正** — 轮转后 live feed 改为接收活动会话目录（此前误传冻结分片目录 `parts/<N>`，导致整片历史被当实时重播、且新活动目录从未被无抑制重挂，其切分后首批轮次可能被吞）；`reattachAfterShardRotation` 增加对分片路径的防御性拒绝。Coverage: `v2-live-feed-item-listeners.test.js`。
-
 - feat(server): **外部 Prompt 注入端点 `POST /api/remote-prompt`** — 新增 HTTP 接口：外部调用方可按 `project` / `sessionId` / `instanceKey` 向本进程管理的运行中会话写入 Prompt；`btw`（默认）排队、turn 边界投递，`force` 立即打断插入（尽力而为）。认证沿用现有 token/cookie + 管理员 + 同源守卫；目标解析优先级 instanceKey > sessionId > project，PTY 仅注入 `claude` 行并钉住 instanceKey，SDK 走 sendUserMessage/forceSendUserMessage。Pi/IM detached worker 暂不支持。文档：`docs/remote-prompt.md`（+`.zh.md`）。Coverage: `remote-prompt.test.js`, `api-remote-prompt.test.js`, `api-remote-prompt-sdk.test.js`, `api-remote-prompt-http.test.js`。
+
+- feat(im): **Pi 回复用量/费用脚注** — 新增默认关闭的平台开关「用量与费用脚注」（设置面板可开）：回合结束在回复尾部追加 `· 12.3k in / 1.2k out · $0.043`（模型无定价时省略金额），覆盖 4 平台全部回复路径（流式卡/普通卡/纯文本）。统计为 harness 回合开始快照、`agent_settled` 结算的差值。Coverage: `pi-harness.test.js`, `im-bridge-core(-deep).test.js`, `*-config.test.js`, `im-usage-footer-i18n.test.js`。
+
+- feat(im): **Pi 自动压缩 IM 定制模板** — 通过 `session_before_compact` 扩展用 IM 模板生成压缩摘要（保留 ⟦im:id:sender⟧ 发送者标记、用户指令与未决事项）；失败/超长/中止时显式回退 Pi 默认摘要。harness 新增 `bindExtensions` 启动绑定（扩展激活的前提）。Coverage: `pi-compact.test.js`, `pi-harness.test.js`。
+
+- feat(im): **Pi MCP 运维白名单** — 从 `LOG_DIR/im-mcp.json` 加载 MCP 服务器（stdio/https）：配置经 sanitize（拒 `!` 前缀 shell 值、非 loopback 的 http、字面值密钥），密钥经凭据库内存注入，强制 `direct` 曝光并禁用 codemode；im-deny 写保护该文件，MCP 工具按服务器白名单过滤 + 路径类输入复用 deny 规则，resource 工具显式禁用。Coverage: `pi-mcp.test.js`, `pi-guard.test.js`, `im-deny.test.js`。
+
+- feat(web+server): **IM 设置面板在生效代理配置为 Claude 官方登录时常显警告** — IM worker 运行在 Pi 上，无法使用 Claude 官方登录（OAuth/Default）。当生效代理配置为 Default / 不存在 / 缺 baseURL 时，设置面板顶部显示警告，引导用户在「高级设置 → 选择大模型」选择带 baseURL 的自定义代理配置。判定由服务端 `GET /api/im/:platform/status` 的 `proxyProfile` 字段给出（与 worker 启动门禁同源），前端轮询展示。Coverage: `pi-models.test.js`, `im-status-proxy-profile.test.js`, `im-proxy-profile-warn.test.js`。
+
+- feat(server): **IM worker（钉钉/飞书/企微/Discord）harness 由 Claude Code 切换为 Pi** — 改用进程内 Pi SDK（`@earendil-works/pi-coding-agent@1.7.0`，精确锁版）。移除 `--im-pty` 形态（PTY worker、interceptor 逐字旁路、sdk-manager IM 分支、im-permissions 一并删除），`--im`/`--im-sdk` 现启动 Pi 会话。回合边界改用 Pi 原生 `agent_settled` 事件、逐字流改用 `text_delta`，替代原启发式空闲轮询与 SSE 旁路。fail-closed 的 Pi guard 把小写工具名归一化到既有 `evaluateImDeny` 规则（未知工具默认拒；codemode/tool_search/powershell/危险 MCP 模式拦截），guard 未加载即拒绝启动。凭据进程隔离：models.json 只写占位 key、worker 内经回环代理由 vault 注入真 key，明文 key 不落盘也不进 agent 进程。IM worker 需配置非 Default 的自定义代理 profile（不支持 Claude 官方登录 OAuth）。要求 Node ≥ 22.19。Coverage: `pi-guard.test.js`, `pi-harness.test.js`, `pi-models.test.js`, `pi-loopback-e2e.test.js`, `interceptor-loopback-bypass.test.js`, `im-bridge-core.test.js`, `im-bridge-core-deep.test.js`, `branch-lib-im-bridge-core.test.js`, `dingtalk-bridge.test.js`, `feishu-bridge.test.js`, `wecom-bridge.test.js`, `discord-bridge.test.js`, `cli-modes.test.js`, `branch-cli.test.js`, `compact-inject-wiring.test.js`, `pty-manager-gap.test.js`, `sdk-manager-query.test.js`, `sdk-unattended.test.js`。
+
+- feat(server): **IM worker（钉钉/飞书/企微/Discord）改用 Claude Agent SDK 启动（去 PTY）** — worker 入口改为 `ccv --im-sdk <id>`（裸 `--im` 为别名，`--im-pty` 保留为隐藏排障口），以 SDK query 替代 node-pty 拉起的 claude CLI，规避无人值守时卡在首次运行信任/旁路确认框。锁、`IM_<id>/` 工作目录、CC_APPEND_SYSTEM.md 人格、内置技能、7050-7099 端口段与 `CCV_IM_DENY=1` 全部保留；桥接新增 headless deps（sendPrompt/interrupt/isSessionAvailable/getReplyText），出站文本优先取 interceptor 实时文本、回退 SDK result。权限安全：bypass 下 CLI 不调 canUseTool（CLAUDE_SDK_CAN_USE_TOOL_SHADOWED），IM worker 的权威拦截层改为 sdk-manager 挂载的 in-process PreToolUse hook——硬拦 IM 规则（含 Grep/Glob/NotebookRead 凭证读取、外泄/提权 Bash），无人值守时再拦交互工具（AskUserQuestion/ExitPlanMode）与 publish，不挂起等人工。Coverage: `im-sdk-bridge.test.js`, `sdk-unattended.test.js`, `server-im-worker-sdk.test.js`, `im-permissions.test.js`, `im-deny.test.js`, `im-process-manager.test.js`, `im-spawn-test-guard.test.js`, `cli-extra.test.js`, `cli-modes.test.js`, `cli-deep.test.js`, `cli.test.js`, `branch-cli.test.js`。
+
+- feat(web+server): **通讯软件集成支持按平台选择大模型** — 各 IM 平台（钉钉/飞书/企业微信/Discord）「高级设置」新增「选择大模型」下拉：可把该平台独立接到某个代理 profile 对应的大模型（上游地址/模型/密钥），留空跟随全局默认，选项复用 `/api/proxy-profiles` 列表。选择存于该平台 `preferences.json.<platform>.proxyProfileId`，worker 启动时（导入 proxy/interceptor 之前）写入 `IM_<id>/active-profile.json` 生效，SDK 与 legacy PTY worker 均接入。运行中切换弹「重启生效」提示；pinned profile 被删时运行期回退 Default、UI 标「已删除」。升级安全：config 为空且 workspace 已有 pin 时首次启动会把该 pin 采纳进 config（不丢用户既有选择），之后才以 config 为权威；旧客户端/旧 tab 的全量保存缺该字段时服务端回填保留 pin。worker 顶部 `process.chdir(IM_<id>)` 兼容手动启动。Coverage: `im-proxy-profile.test.js`, `{dingtalk,feishu,wecom,discord}-config.test.js`, `im-routes-gap.test.js`, `im-proxy-profile-select.test.js`, `new-ui-i18n.test.js`。
+
+- feat(web+server): **下调上下文压缩水位** — 内置默认压缩规则的提醒水位从 75% 提前到 70%（按 `executionTiming` 弹气泡提醒）；流式强制压缩水位从 960K 提前到 900K tokens（硬编码、不可配置），达到即打断当前会话并注入默认压缩脚本。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `compact-inject-wiring.test.js`。
+
+- feat(web+server): **上下文压缩设置** — 快捷设置菜单新增「上下文压缩设置」入口，沿用「快捷指令」的列表管理（新增/编辑/删除/拖拽/启停），每条可配标题、自定义压缩脚本、触发阈值（按百分比或 K Token）与「执行时机」（用户选择 / 30 秒 / 3 分钟倒计时 / 自动执行）；配置存 `preferences.json` 全局 `contextCompaction` 键。轮次结束且空闲时读取用量（SDK 快照 / PTY context_window），超阈值读数即触发：倒计时模式弹出浮于输入框上方、左对齐四芒星的气泡并倒计时，到点自动执行（不可见时暂停）；自动模式直接注入；手动模式等用户点按。「(x)」为拒绝本次并延后提醒（下一轮结束或上下文 +50K/+5% 先到再提醒）。注入经服务端空闲守卫（SDK sendUserMessage 轮闸门 / PTY chatQueue.injectCommand 严格锚定）；含滞回、冷却、失败熔断与多标签页去重。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `context-compaction-i18n.test.js`, `chat-queue-inject-command.test.js`, `compact-inject-guard.test.js`, `compact-inject-wiring.test.js`, `sdk-session-state.test.js`, `api-preferences.test.js`。
+
+- feat(web+server): **内置默认压缩规则 + 960K 强制压缩** — 「默认压缩规则」（75% / 手动）为内置项：不可删除，但标题/脚本/阈值/启停/执行时机均可编辑（白名单 `builtinId`，每次归一化都合并，删空列表的用户也会重新获得）；当用量接近其阈值（≤100K）时，血条以虚线水位线标注（hover 显示说明）。上下文超过 960K（写死）时流式中立即强制压缩：打断当前会话并注入默认规则当前保存的脚本（SDK `forceSendUserMessage` 入队 + send-now；PTY enqueue + sendNow 的 ESC 打断 + bracketed paste，绝不盲写）。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `context-compaction-i18n.test.js`, `compact-inject-wiring.test.js`。
+
+- feat(web+server): **压缩设置入口图标改为压缩包 + 压缩规则支持项目独立配置** — 「上下文压缩设置」菜单行图标从「向内收缩」箭头改为「压缩包（归档盒）」图形，让用户直看出「打包压缩上下文」的含义。压缩规则从机器全局改为普通用户偏好（与 `themeColor` 一致），可随项目独立配置（fork）覆盖；无该配置的旧偏好仍归一化出内置默认规则，向前/向后兼容。Coverage: `api-preferences.test.js`, `project-prefs.test.js`, `context-compaction-wiring.test.js`。
+
+- feat(web): **压缩气泡正文补充压缩理由** — 正文从「已达到触发条件」改为「已触发 + 上下文持续在增长,及时压缩能保持响应质量」（18 语言同步），向用户解释为什么需要压缩而不只是规则命中。Coverage: `context-compaction-i18n.test.js`。
+
+- feat(web): **压缩气泡 busy 提示改为 inline** — 「立即压缩」按钮在 turn 进行中 disabled 时，提示「本轮对话结束后才能压缩」改为直接显示在按钮后方，不再依赖 hover tooltip；样式用 warning color 区别于正文。Coverage: 无新增（UI 仅展示层改动，逻辑未变）。
+
+- feat(web): **上下文压缩改为首次超阈值即弹出** — 去掉「连续两个超阈值读数」去抖：轮次结束时出现第一个新鲜的超阈值读数，立即按执行时机弹出确认气泡（或倒计时/自动注入）；新鲜度指纹、滞回、冷却、延后与失败熔断不变，960K 强制压缩不变。设置弹窗说明文案（18 语言）与 README 同步更新。Coverage: `context-compaction.test.js`, `context-compaction-i18n.test.js`, `context-compaction-wiring.test.js`。
+
+- feat(server+web): **代理热切换改为按会话隔离** — 此前改代理是进程级全局：所有会话与所有 tab 的下一次请求都会跟随，因为上游选路与出站改写都读同一个全局 `_activeProfile`，且 `proxy_profile` 广播不按视图过滤。现在每个 SDK 会话持有自己的绑定（进程内 `instanceKey → { main, roles }` 映射，激活时以当时 workspace 生效值 + 既有角色分配 seed、不落盘），proxy 与 fetch hook 按请求自带的 `x-ccv-instance` 头逐请求解析生效 profile；改代理默认 `scope:'session'` 只影响当前会话。绑定视图经服务端 `currentInstanceKey` 无条件解析到当前实例（无 key 时服务端再按绑定 cwd 兜底），不会静默降级为全局。仍保留「设为全局默认」入口（仅影响之后新建的会话）；PTY 与旧版（无 scope）客户端维持原 workspace/全局行为。Coverage: `proxy-session-registry.test.js`, `proxy-session-override.test.js`, `sdk-session-proxy-binding.test.js`, `api-proxy-profiles-scope.test.js`, `proxy-session-scope.test.js`, `api-preferences-gap.test.js`, `new-ui-i18n.test.js`。
+
+- feat(web): **新增 Agent-Loop 分析时间轴** — 左侧栏新增入口，点击弹出全屏分析窗：主 Agent 在上分「思考」与「工具调用」两条泳道，子 Agent/Teammate 各占一行标出进场/退场；顶部缩略图可拖动/缩放主时间轴，点击分段在右侧查看工具入参/结果详情；轮次面包屑点击缩放至该轮，双击分段放大；「压缩空闲」默认开启把空闲间隔折叠为固定宽条带；「跟随最新」实时会话固定到最新。打开弹窗自动加载全部历史（limit=0），关闭重连回窗口化。时长由请求边界估算。Coverage: `agent-loop-model.test.js`, `agent-loop-i18n.test.js`。
+
+- feat(web): **子 Agent 泳道增强 + 工具终点精度标注、转录精度修正** — 子 Agent 泳道每条自带「思考/工具」标注，并补工具终点精度标注与转录精度修正（两条目合并）。Coverage: `transcript-precision.test.js`, `tool-terminal-precision.test.js`, `pi-harness.test.js`。
+
+- feat(web): **SDK subAgent 聊天气泡头像用 teammate 肖像与悬浮卡片严格一致，并改用任务描述作标签** — 聊天气泡 subagent 走 getTeammateAvatar（角色 SVG + hash 取色），与活跃卡片 hash 同一身份 `sa:<toolUseId>`（spawn 块的不可变 tool_use id，纯转录派生、不依赖 task store）。身份按与卡片一致的鲁棒 join 解析（行内 conv 通道 `sub-<suffix>`，与 spawn 块 id 字节一致；否则用行自身 prompt 前缀），覆盖全部轮次/并行兄弟/后台 spawn，任务完成/批重置后头像仍保留。subagent 气泡标签从 `SubAgent:<subtype>` 改为 `SubAgent: <description>`（全模式），与卡片标题一致，无 description 时回退 subtype；glyph 由 spawn 的 `subagent_type` 显式传入（不再从描述文本反推，Search/Plan 主题 glyph 保留），角色筛选 chip 按 subtype 聚合。sdk subagent 行纳入头像动画 post-pass（仅最新一条播入场）；merged tool-run 不再跨 subagent 任务合并。spawn tool_use 映射按 requests 引用记忆化。teammate 不变；非 sdk 行保留 glyph 兜底。Coverage: `activeAgents.test.js`, `chat-subagent-avatar.test.js`, `avatar-animation-post-pass.test.js`, `chat-active-agents-wiring.test.js`, `tool-run-merge.test.js`。
+
+- feat(web): **活跃 SubAgent/Teammate 面板行首状态点改为角色头像** — 每行用 getTeammateAvatar（hash 取色 + 角色 SVG）。卡片仅 `--sdk` 挂载，subAgent/teammate 行统一走该管线；非 SDK 的 glyph 兜底为防御性保留（当前不可达）。列表头像不闪烁（活跃感由标题栏 liveDot 承担），pending 变暗。hash 输入为 teammate 名或稳定 task key（非可变 title），避免 join 前跳色。Coverage: `active-agents-bar.test.js`, `chat-active-agents-wiring.test.js`。
+
+- feat(web): **SDK 活跃代理面板支持浏览器刷新恢复** — SDK 模式的活跃代理（subAgent/teammate）面板状态经 localStorage 按 sessionId 持久化（LRU 上限 10、TTL 24h），浏览器刷新后从检查点恢复显示；种子恢复为 seed-only，服务器权威快照到达后再 reconcile，空快照保留旧面板不再误清。同时修复 boot 首次激活把 WS replay 刚恢复的面板重置掉的问题（boot 不再当视图切换处理），并覆盖 `sdkMode` 水合窗口：以 tracker 实际状态（`hasSdkState()`）为门禁防止 boot 期 hook 路径误清已恢复的面板，sdkMode 翻 true 后 `restoreFromStorage` 在持有未验证种子时重新发布以恢复显示。Coverage: `sdkTaskTracker-persist.test.js`, `chat-active-agents-wiring.test.js`。
+
+- feat(web): **移动端「新建工作区」升级为「工作区管理」** — 汉堡菜单原「新建工作区」入口改为「工作区管理」二级弹窗：上半列出活动中的工作区（轮询 `/api/live-processes`）可直接切换视图，绑定项目永远置顶、无 live 进程时合成兜底行保证随时可切回；下半「新建工作区」复用原选择器。切换后移动端 header 项目名跟随当前查看的工作区，血条在切换瞬间清零、不再回填上一个项目的残留百分比。Coverage: `workspace-manager-modal.test.js`, `resume-sessions-map.test.js`, `new-ui-i18n.test.js`。
+
+- feat(web): **右键当前项目根「新建工作区(会话)」改为新开全新会话实例** — 右键文件夹等于当前项目根时，启动一个不带 `-c` 的全新 claude 实例（同目录双进程，互不共享对话），视图自动锚定到新实例（header 出现同项目第二个 tab）；右键其他目录保持原语义（有历史日志带 `-c` 续接）。Electron 多标签页下同目录新开标签页；SDK 模式降级为普通启动。Coverage: `pty-manager-instance.test.js`, `branch-routes-workspaces.test.js`, `api-workspaces.test.js`, `workspace-launch.test.js`, `file-context-menu-actions.test.js`。
+
+- feat(server): **SDK 模式同 cwd「新建工作区(会话)」改为并列 +1,不再替换旧会话** — 同一目录可并存多个 SDK 会话,header 出现两个可切换 tab(项目 [1] [2]),各自收发互不串;普通启动仍复用该目录的稳定会话。配套隔离:resume 属主守卫纳入 SDK 存活性并按当前持有者判定、并发 resume 去重、关闭会话不误伤存活兄弟。Coverage: `sdk-multi-session-route.test.js`, `sdk-force-new.test.js`, `v2-retire-instance.test.js`, `resume-route.test.js`, `live-processes-close.test.js`, `sdk-session-registry.test.js`。
+
+- feat(web): **折叠工具胶囊内联展示调用摘要** — pill 模式下工具胶囊从「调用工具: Bash」变为「Bash: Run sudo true to refresh sudo credentials」，摘要由新增的按工具注册表 `apps/web/src/utils/toolSummary.js` 从 input 提取（Bash 取 description/命令首行、Read 取路径末 3 段、TaskUpdate 取 subject 等，新工具只需加一条注册项）；摘要文本比工具名再浅一档（新变量 `--text-summary-faint`），「调用工具:」前缀及 `ui.toolsUsed` 键删除；胶囊改为每行一个纵向排列，420px 省略号截断。Coverage: `tool-summary.test.js`, `minimal-chat-wiring.test.js`。
+
+- feat(web): **合并连续输出的「思考过程」标注各 turn 时间** — minimal chat 合并气泡里每个 turn 的思考折叠条标题后追加该 turn 的调用时刻（复用 formatTime，与工具胶囊 Popover 的调用时刻同源），便于区分连续执行的不同 turn；非合并气泡不显示。Coverage: `minimal-chat-wiring.test.js`。
+
+- feat(web): **弹窗文件浏览器（FileBrowserModal）同步支持「新建工作区(会话)」** — 目录树行、网格/列表单元格与空白区（当前目录）的右键菜单均新增该项，行为与侧栏文件浏览器一致；启动成功后弹窗自动关闭（Electron 多标签页新开标签页时弹窗保留在当前标签页）。Coverage: `file-browser-modal.test.js`。
+
+- feat(web): **右键菜单移除「复制相对路径」,「复制路径」按类型区分文案** — 文件浏览器与 GIT 变更面板的右键菜单去掉「复制相对路径」项；原「复制路径」在文件上显示为「复制文件路径」、文件夹与项目根（空白区）上显示为「复制文件夹路径」。Coverage: `file-context-menu.test.js`, `new-ui-i18n.test.js`。
+
+- feat(web): **文件浏览器右键菜单新增「新建工作区(会话)」** — 文件夹节点与空白区（项目根）右键菜单新增该项，直接以该文件夹为根启动工作区，无需再经目录选择器；行为与工作区选择器一致（已有历史日志的文件夹自动带 `-c` 续接；Electron 多标签页经 IPC 新开标签页，当前标签页不被改绑）。Coverage: `file-context-menu.test.js`, `file-context-menu-actions.test.js`, `workspace-launch.test.js`。
+
+- feat(web): **GIT 变更面板显示当前分支** — 单仓库项目在面板顶部新增「当前分支: xxx」行（服务端明确 detached 时显示回退文案，旧服务器/请求失败等未知状态不显示 chip）；多仓库项目在每个仓库标题行内显示对应分支名。Coverage: `git-changes-branch.test.js`。
+
+- feat(web): **重启更新期间提供全屏等待感知** — 点击「立即重启并更新」后服务需经历旧进程退出、helper 安装新版本、重新监听的不可达窗口，此前页面看似正常却会整体挂起。新增固定全屏遮罩：先告知「重启约需 2 分钟、完成后页面自动刷新」，超过该窗口仍未就绪则切换为「仍在等待服务恢复（最长约 15 分钟）」；重启期间「版本信息」弹窗不可再被关闭（遮罩点击、Esc、关闭按钮均已禁用）。就绪检测沿用现有 `/api/version-info` 的 processId 轮询，无需新增服务端端点。Coverage: `restart-overlay.test.js`, `update-modal.test.js`。
+
+
+### Fixes
+
+- fix(server): **关闭旧工作区端点的敏感目录注册绕过 + assistant-stream 生命周期加固** — `POST /api/workspaces/launch` 与 `/api/workspaces/add` 现在拒绝注册敏感目录（`~`、`~/.ssh`、指向 `/` 的 symlink、受保护路径的祖先等），与新 `/api/workspaces/create` 同一道校验（共享 `lib/workspace-create.js` 的 base 无关 `prepareExistingWorkspaceDir()`）；注册即成为 file-API allowlist root，其 project 豁免原本会让 denylist 拦截的密钥被读出，拒绝返回 `403 sensitive_rejected`/`root_rejected`。`GET /api/external/assistant-stream` 历史回放增加总字节预算（64 MB），超预算即停并提示改用 `?session=` 收窄；feed 监听器摘除改为防御式（判空 + 挂载后复查），避免同步窗口内未来插入 `await` 时泄漏。`MAX_WORKSPACES` 增加测试 seam。文档更正 remote-prompt 认证前奏错误形态与 PTY 瞬时写失败语义；各翻译版 README 对齐条目段落风格。Coverage: `workspace-create-lib.test.js`, `api-workspace-create.test.js`, `external-assistant-stream.test.js`。
+
+- fix(server): **分片轮转回调修正** — 轮转后 live feed 改为接收活动会话目录（此前误传冻结分片目录 `parts/<N>`，导致整片历史被当实时重播、且新活动目录从未被无抑制重挂，其切分后首批轮次可能被吞）；`reattachAfterShardRotation` 增加对分片路径的防御性拒绝。Coverage: `v2-live-feed-item-listeners.test.js`。
 
 - fix(server): **IM deny 层加固 + worker env 净化 + Pi 流式文本修复（Phase 3）** — 收尾 Pi IM harness 的 deny 层缺口与两处残余。deny 层（F4–F8）：注入前校验 vault 解密的 MCP 密钥值（前导 `!` 或 `$` 引用会被 Pi 重解释 → 拒并丢弃该 server；解析后的 stdio `env` 值同样校验）；im-mcp.json 不再接受字面值凭据（stdio `env` 须 `$VAR` 引用、HTTP header 一律走 `secrets`），且该文件读也拒；IM 压缩模板对不可信内容里的伪造 `⟦…⟧` 发送者标记与闭合标签做中性化（真实标记变为 `[im:…]` 纯文本——发送者 id 仍以文本保留，但标记不再携带可伪造的权威）；Bash 访问 im-mcp.json / 凭证 vault / IM 密钥与任务数据文件（preferences.json、scheduled-task*.json）增加路径感知检查——把每个命令 token 与受护 basename 做真实 glob 匹配，覆盖扩展名通配（`*.key`、`*.j??n`）、方括号（`[m]aster.key`）、前导通配（`*mcp*`、`*.json`）、引号拼接、`$var`/链式 `$var` 间接、`--include=<glob>` 标志值与 `find -name`，而无法匹配的宽 glob（`im-mcp-backup*`、`*.md`、`ls *`）保持放行；经 symlink 父目录或 dangling symlink（单跳、含相对目标）写入 denied 目录时按最深存在祖先解析并拒绝（多跳 dangling 链仍 fail-open——见下「已知取舍」）。worker env（A）：`buildChildEnv` 改白名单——不再继承 provider key（`ANTHROPIC_*`/`OPENAI_*` 等）、`PI_*`、代理变量与内部 `CCV_*`，仅保留 OS 基础/locale 并回填 `CCV_LOG_DIR`/`CLAUDE_CONFIG_DIR`（真实鉴权本就走 vault→回环代理→占位 models.json）。Pi 流式文本（B）：纯工具调用的 assistant 消息不再留空行（`\n\n` 分隔改为在下一条消息首个 text_delta 时懒加）。Coverage: `im-deny.test.js`, `pi-guard.test.js`, `pi-mcp.test.js`, `pi-compact.test.js`, `im-process-manager.test.js`, `pi-harness.test.js`。
 
@@ -28,50 +93,7 @@
 
 - fix(im): **IM 启动状态剥离偏好为内存运行态** — IM 平台的 `enabled` 不再写入 preferences.json，启停改为跟随主 ccv 进程的内存运行态（im-process-manager 的 runtime map），第二个终端启动 ccv 不会再把你在别处停掉的 IM 重新拉起。主进程启动不再按存储的 enabled 自动拉起 worker（reconcile 改为「认养存活的 detached worker、绝不新拉」）；status 路由从运行态合成 `enabled`，设置开关/状态徽标/标签栏行为不变；worker 的 bridge 不再以 `cfg.enabled` 为门（被 spawn 即启用信号）。其余配置项（凭证/白名单/代理 profile/usage footer 等）仍留偏好不受影响。Coverage: `im-process-manager.test.js`, `im-routes-gap.test.js`, `api-im.test.js`, `branch-lib-im-process-manager.test.js`, `*-config.test.js`, `dingtalk-bridge.test.js`, `branch-lib-im-bridge-core.test.js`。
 
-- feat(im): **Pi 回复用量/费用脚注** — 新增默认关闭的平台开关「用量与费用脚注」（设置面板可开）：回合结束在回复尾部追加 `· 12.3k in / 1.2k out · $0.043`（模型无定价时省略金额），覆盖 4 平台全部回复路径（流式卡/普通卡/纯文本）。统计为 harness 回合开始快照、`agent_settled` 结算的差值。Coverage: `pi-harness.test.js`, `im-bridge-core(-deep).test.js`, `*-config.test.js`, `im-usage-footer-i18n.test.js`。
-
-- feat(im): **Pi 自动压缩 IM 定制模板** — 通过 `session_before_compact` 扩展用 IM 模板生成压缩摘要（保留 ⟦im:id:sender⟧ 发送者标记、用户指令与未决事项）；失败/超长/中止时显式回退 Pi 默认摘要。harness 新增 `bindExtensions` 启动绑定（扩展激活的前提）。Coverage: `pi-compact.test.js`, `pi-harness.test.js`。
-
-- feat(im): **Pi MCP 运维白名单** — 从 `LOG_DIR/im-mcp.json` 加载 MCP 服务器（stdio/https）：配置经 sanitize（拒 `!` 前缀 shell 值、非 loopback 的 http、字面值密钥），密钥经凭据库内存注入，强制 `direct` 曝光并禁用 codemode；im-deny 写保护该文件，MCP 工具按服务器白名单过滤 + 路径类输入复用 deny 规则，resource 工具显式禁用。Coverage: `pi-mcp.test.js`, `pi-guard.test.js`, `im-deny.test.js`。
-
-- feat(web+server): **IM 设置面板在生效代理配置为 Claude 官方登录时常显警告** — IM worker 运行在 Pi 上，无法使用 Claude 官方登录（OAuth/Default）。当生效代理配置为 Default / 不存在 / 缺 baseURL 时，设置面板顶部显示警告，引导用户在「高级设置 → 选择大模型」选择带 baseURL 的自定义代理配置。判定由服务端 `GET /api/im/:platform/status` 的 `proxyProfile` 字段给出（与 worker 启动门禁同源），前端轮询展示。Coverage: `pi-models.test.js`, `im-status-proxy-profile.test.js`, `im-proxy-profile-warn.test.js`。
-
-- feat(server): **IM worker（钉钉/飞书/企微/Discord）harness 由 Claude Code 切换为 Pi** — 改用进程内 Pi SDK（`@earendil-works/pi-coding-agent@1.7.0`，精确锁版）。移除 `--im-pty` 形态（PTY worker、interceptor 逐字旁路、sdk-manager IM 分支、im-permissions 一并删除），`--im`/`--im-sdk` 现启动 Pi 会话。回合边界改用 Pi 原生 `agent_settled` 事件、逐字流改用 `text_delta`，替代原启发式空闲轮询与 SSE 旁路。fail-closed 的 Pi guard 把小写工具名归一化到既有 `evaluateImDeny` 规则（未知工具默认拒；codemode/tool_search/powershell/危险 MCP 模式拦截），guard 未加载即拒绝启动。凭据进程隔离：models.json 只写占位 key、worker 内经回环代理由 vault 注入真 key，明文 key 不落盘也不进 agent 进程。IM worker 需配置非 Default 的自定义代理 profile（不支持 Claude 官方登录 OAuth）。要求 Node ≥ 22.19。Coverage: `pi-guard.test.js`, `pi-harness.test.js`, `pi-models.test.js`, `pi-loopback-e2e.test.js`, `interceptor-loopback-bypass.test.js`, `im-bridge-core.test.js`, `im-bridge-core-deep.test.js`, `branch-lib-im-bridge-core.test.js`, `dingtalk-bridge.test.js`, `feishu-bridge.test.js`, `wecom-bridge.test.js`, `discord-bridge.test.js`, `cli-modes.test.js`, `branch-cli.test.js`, `compact-inject-wiring.test.js`, `pty-manager-gap.test.js`, `sdk-manager-query.test.js`, `sdk-unattended.test.js`。
-
-- feat(web+server): **下调上下文压缩水位** — 内置默认压缩规则的提醒水位从 75% 提前到 70%（按 `executionTiming` 弹气泡提醒）；流式强制压缩水位从 960K 提前到 900K tokens（硬编码、不可配置），达到即打断当前会话并注入默认压缩脚本。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `compact-inject-wiring.test.js`。
-
-- feat(web): **新增 Agent-Loop 分析时间轴** — 左侧栏新增入口，点击弹出全屏分析窗：主 Agent 在上分「思考」与「工具调用」两条泳道，子 Agent/Teammate 各占一行标出进场/退场；顶部缩略图可拖动/缩放主时间轴，点击分段在右侧查看工具入参/结果详情；轮次面包屑点击缩放至该轮，双击分段放大；「压缩空闲」默认开启把空闲间隔折叠为固定宽条带；「跟随最新」实时会话固定到最新。打开弹窗自动加载全部历史（limit=0），关闭重连回窗口化。时长由请求边界估算。Coverage: `agent-loop-model.test.js`, `agent-loop-i18n.test.js`。
-
-- feat(web): **子 Agent 泳道每条自带「思考/工具」双轨并按 spawn 归组** — 会话内每个 SubAgent/Teammate（含 spawn 不在窗口内的游离行，teammate 按 session+name、SubAgent 按 session+conv 归组）各占一条独立泳道，行内上下堆叠「思考/工具」两条子轨，不同 Agent 以颜色边带+行间距区分；按 spawn toolUseId 归并（teammate 经 prompt 前缀并入其 spawn lane，`sub-fp-*` 内部 helper 不成 lane）；选中区间内无工作的泳道自动隐藏。Coverage: `agent-loop-model.test.js`。
-
-- feat(web+server): **工具终点精度标注 + 转录精确计时端点** — span 新增 `endSource` 标注（transcript 精确 / carrier 上界 / slice 估算 / running），无结果的工具不造假终点；新增只读端点 `GET /api/agent-loop-timings`，从 Claude Code transcript（main + `subagents/agent-*.jsonl`）按 `tool_use_id` 提取真实起止时间，弹窗打开时按 session UUID 拉取合并，找不到 transcript 回退估算。`?logfile=` 导入历史（transcript 冷载）从 `body.messages` 的 assistant 块回退推导泳道，不再渲染空时间轴。Coverage: `agent-loop-timings.test.js`。
-
-- fix(web): **时间轴缩放/平移交互修复** — 平移在数据边界内 clamp（不再抖到极窄窗口）；zoom 仅 Ctrl/Cmd+wheel（pinch）、Shift+wheel 水平平移、垂直滚轮保持原生上下滚动；手势锁分类 + delta 归一化；缩放锚定/平移比例取主泳道轨道 rect。Coverage: `agent-loop-model.test.js`。
-
-
-- fix(web): **网络报文详情非 mainAgent 选中时隐藏「上下文用量」「MCP 状态」tab** — 这两个 tab 是会话级（整个 SDK 会话）内容，与单个报文无关；门控从 `sdkMode` 收紧为 `sdkMode && isMainAgent(request)`，SubAgent/Teammate 选中不再显示不属于它们的 tab，mainAgent 选中不变。tab 条 active-key 兜底在活跃 tab 被隐藏时回落到「Context」。Coverage: `detail-panel-sdk-tab-gate.test.js`。
-
-- feat(web+server): **通讯软件集成支持按平台选择大模型** — 各 IM 平台（钉钉/飞书/企业微信/Discord）「高级设置」新增「选择大模型」下拉：可把该平台独立接到某个代理 profile 对应的大模型（上游地址/模型/密钥），留空跟随全局默认，选项复用 `/api/proxy-profiles` 列表。选择存于该平台 `preferences.json.<platform>.proxyProfileId`，worker 启动时（导入 proxy/interceptor 之前）写入 `IM_<id>/active-profile.json` 生效，SDK 与 legacy PTY worker 均接入。运行中切换弹「重启生效」提示；pinned profile 被删时运行期回退 Default、UI 标「已删除」。升级安全：config 为空且 workspace 已有 pin 时首次启动会把该 pin 采纳进 config（不丢用户既有选择），之后才以 config 为权威；旧客户端/旧 tab 的全量保存缺该字段时服务端回填保留 pin。worker 顶部 `process.chdir(IM_<id>)` 兼容手动启动。Coverage: `im-proxy-profile.test.js`, `{dingtalk,feishu,wecom,discord}-config.test.js`, `im-routes-gap.test.js`, `im-proxy-profile-select.test.js`, `new-ui-i18n.test.js`。
-
-- feat(web): **SDK subAgent 聊天气泡头像用 teammate 肖像与悬浮卡片严格一致，并改用任务描述作标签** — 聊天气泡 subagent 走 getTeammateAvatar（角色 SVG + hash 取色），与活跃卡片 hash 同一身份 `sa:<toolUseId>`（spawn 块的不可变 tool_use id，纯转录派生、不依赖 task store）。身份按与卡片一致的鲁棒 join 解析（行内 conv 通道 `sub-<suffix>`，与 spawn 块 id 字节一致；否则用行自身 prompt 前缀），覆盖全部轮次/并行兄弟/后台 spawn，任务完成/批重置后头像仍保留。subagent 气泡标签从 `SubAgent:<subtype>` 改为 `SubAgent: <description>`（全模式），与卡片标题一致，无 description 时回退 subtype；glyph 由 spawn 的 `subagent_type` 显式传入（不再从描述文本反推，Search/Plan 主题 glyph 保留），角色筛选 chip 按 subtype 聚合。sdk subagent 行纳入头像动画 post-pass（仅最新一条播入场）；merged tool-run 不再跨 subagent 任务合并。spawn tool_use 映射按 requests 引用记忆化。teammate 不变；非 sdk 行保留 glyph 兜底。Coverage: `activeAgents.test.js`, `chat-subagent-avatar.test.js`, `avatar-animation-post-pass.test.js`, `chat-active-agents-wiring.test.js`, `tool-run-merge.test.js`。
-
-- feat(web): **活跃 SubAgent/Teammate 面板行首状态点改为角色头像** — 每行用 getTeammateAvatar（hash 取色 + 角色 SVG）。卡片仅 `--sdk` 挂载，subAgent/teammate 行统一走该管线；非 SDK 的 glyph 兜底为防御性保留（当前不可达）。列表头像不闪烁（活跃感由标题栏 liveDot 承担），pending 变暗。hash 输入为 teammate 名或稳定 task key（非可变 title），避免 join 前跳色。Coverage: `active-agents-bar.test.js`, `chat-active-agents-wiring.test.js`。
-
-- fix(web): **压缩水位线改为窗口最后 10% 才显示** — 虚线原以固定 ≤100K token 判定「接近阈值」，在 1M 窗口（Opus 4.5）上 22% 用量就出现；改为窗口上限的 10%：任意窗口大小下，75% 阈值都只在用量进入最后 10%（≥65%）后才显示。窗口上限不可用时以阈值自身作近邻基准。Coverage: `context-compaction.test.js`。
-
-- feat(web+server): **压缩设置入口图标改为压缩包 + 压缩规则支持项目独立配置** — 「上下文压缩设置」菜单行图标从「向内收缩」箭头改为「压缩包（归档盒）」图形，让用户直看出「打包压缩上下文」的含义。压缩规则从机器全局改为普通用户偏好（与 `themeColor` 一致），可随项目独立配置（fork）覆盖；无该配置的旧偏好仍归一化出内置默认规则，向前/向后兼容。Coverage: `api-preferences.test.js`, `project-prefs.test.js`, `context-compaction-wiring.test.js`。
-
-- feat(web): **压缩气泡正文补充压缩理由** — 正文从「已达到触发条件」改为「已触发 + 上下文持续在增长,及时压缩能保持响应质量」（18 语言同步），向用户解释为什么需要压缩而不只是规则命中。Coverage: `context-compaction-i18n.test.js`。
-
-- feat(web): **压缩气泡 busy 提示改为 inline** — 「立即压缩」按钮在 turn 进行中 disabled 时，提示「本轮对话结束后才能压缩」改为直接显示在按钮后方，不再依赖 hover tooltip；样式用 warning color 区别于正文。Coverage: 无新增（UI 仅展示层改动，逻辑未变）。
-
-- feat(web): **上下文压缩改为首次超阈值即弹出** — 去掉「连续两个超阈值读数」去抖：轮次结束时出现第一个新鲜的超阈值读数，立即按执行时机弹出确认气泡（或倒计时/自动注入）；新鲜度指纹、滞回、冷却、延后与失败熔断不变，960K 强制压缩不变。设置弹窗说明文案（18 语言）与 README 同步更新。Coverage: `context-compaction.test.js`, `context-compaction-i18n.test.js`, `context-compaction-wiring.test.js`。
-
 - fix(web+server): **任务面板退化 `#id` 行** — SDK 模式下任务面板部分任务只显示 `#taskId`。`getSdkTaskSnapshot` 与客户端 `applySnapshot`/`restoreFromStorage` 用共享 predicate（`@ccv/core/sdk-task-label`）过滤"无 label"（`description`/`summary` 均为空）的 terminal 残留；`TaskProgressHud` label fallback 扩为 `subject || description || #id`；同时修复服务端 sdk-task 表 fold 时 prev 总为 undefined 导致 merge 失效、以及 task_started re-fire 继承旧 terminal status 的两个 bug。PTY stub 占位仍按设计保留。Coverage: `sdk-task-table.test.js`, `sdkTaskTracker.test.js`, `sdkTaskTracker-persist.test.js`, `task-progress-hud.test.js`, `sdk-task-label.test.js`。
-
-- feat(web+server): **上下文压缩设置** — 快捷设置菜单新增「上下文压缩设置」入口，沿用「快捷指令」的列表管理（新增/编辑/删除/拖拽/启停），每条可配标题、自定义压缩脚本、触发阈值（按百分比或 K Token）与「执行时机」（用户选择 / 30 秒 / 3 分钟倒计时 / 自动执行）；配置存 `preferences.json` 全局 `contextCompaction` 键。轮次结束且空闲时读取用量（SDK 快照 / PTY context_window），超阈值读数即触发：倒计时模式弹出浮于输入框上方、左对齐四芒星的气泡并倒计时，到点自动执行（不可见时暂停）；自动模式直接注入；手动模式等用户点按。「(x)」为拒绝本次并延后提醒（下一轮结束或上下文 +50K/+5% 先到再提醒）。注入经服务端空闲守卫（SDK sendUserMessage 轮闸门 / PTY chatQueue.injectCommand 严格锚定）；含滞回、冷却、失败熔断与多标签页去重。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `context-compaction-i18n.test.js`, `chat-queue-inject-command.test.js`, `compact-inject-guard.test.js`, `compact-inject-wiring.test.js`, `sdk-session-state.test.js`, `api-preferences.test.js`。
-
-- feat(web+server): **内置默认压缩规则 + 960K 强制压缩** — 「默认压缩规则」（75% / 手动）为内置项：不可删除，但标题/脚本/阈值/启停/执行时机均可编辑（白名单 `builtinId`，每次归一化都合并，删空列表的用户也会重新获得）；当用量接近其阈值（≤100K）时，血条以虚线水位线标注（hover 显示说明）。上下文超过 960K（写死）时流式中立即强制压缩：打断当前会话并注入默认规则当前保存的脚本（SDK `forceSendUserMessage` 入队 + send-now；PTY enqueue + sendNow 的 ESC 打断 + bracketed paste，绝不盲写）。Coverage: `context-compaction.test.js`, `context-compaction-wiring.test.js`, `context-compaction-i18n.test.js`, `compact-inject-wiring.test.js`。
 
 - fix(server): **模型 system prompt 匹配改为分层段匹配** — 按「家族锁定 + 版本消歧」：ident 链锁定家族（忽略大小写与厂商前缀，必须命中），版本号只在同族条目中排序、不否决——版本对不上时落最接近的同族条目而非兜底（`vendor/DeepSeek-V4.1-Flash-1017` → `deepseek-v4-flash`、`GLM-5.4`/`GLM-6` → `GLM-5.3`）。用户层与内置层均保留旧子串作兜底。Coverage: `model-system-prompts.test.js`, `builtin-model-prompts.test.js`。
 
@@ -79,41 +101,29 @@
 
 - fix(server): **工作区 active/角色变更实时对齐已 seed 的会话代理绑定** — 绑定新增 `origin`（seed/用户）与所属 workspace 标记，`_loadProxyProfile` 成功后只把当前 workspace 的 seed 来源绑定重算为最新 active/角色；用户显式 session 选择永不被覆盖，`'max'` 不回落语义不变。Coverage: `proxy-session-registry.test.js`, `proxy-session-seed-reseed.test.js`, `sdk-session-proxy-binding.test.js`, `api-proxy-profiles-scope.test.js`。
 
-- feat(web): **移动端「新建工作区」升级为「工作区管理」** — 汉堡菜单原「新建工作区」入口改为「工作区管理」二级弹窗：上半列出活动中的工作区（轮询 `/api/live-processes`）可直接切换视图，绑定项目永远置顶、无 live 进程时合成兜底行保证随时可切回；下半「新建工作区」复用原选择器。切换后移动端 header 项目名跟随当前查看的工作区，血条在切换瞬间清零、不再回填上一个项目的残留百分比。Coverage: `workspace-manager-modal.test.js`, `resume-sessions-map.test.js`, `new-ui-i18n.test.js`。
-
-- feat(web): **折叠工具胶囊内联展示调用摘要** — pill 模式下工具胶囊从「调用工具: Bash」变为「Bash: Run sudo true to refresh sudo credentials」，摘要由新增的按工具注册表 `apps/web/src/utils/toolSummary.js` 从 input 提取（Bash 取 description/命令首行、Read 取路径末 3 段、TaskUpdate 取 subject 等，新工具只需加一条注册项）；摘要文本比工具名再浅一档（新变量 `--text-summary-faint`），「调用工具:」前缀及 `ui.toolsUsed` 键删除；胶囊改为每行一个纵向排列，420px 省略号截断。Coverage: `tool-summary.test.js`, `minimal-chat-wiring.test.js`。
-
-- feat(web): **合并连续输出的「思考过程」标注各 turn 时间** — minimal chat 合并气泡里每个 turn 的思考折叠条标题后追加该 turn 的调用时刻（复用 formatTime，与工具胶囊 Popover 的调用时刻同源），便于区分连续执行的不同 turn；非合并气泡不显示。Coverage: `minimal-chat-wiring.test.js`。
-
 - fix(server): **修复 SDK/CLI worker「Not logged in · Please run /login」** — cc-viewer 场景真实鉴权由 proxy 层注入（激活 profile 的 apiKey 从 credential vault 解密后写入出站头），spawn 出的 claude 子进程本身无凭据，其启动「未认证连通检查」会报未登录。新增 `server/lib/anthropic-auth-placeholder.js`：无 `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY` 时注入占位 ANTHROPIC_API_KEY 让 claude 跳过该检查（不覆盖用户凭据、避免双源告警），并把生效 key 的 tail 写进 `.claude.json` 的 `customApiKeyResponses.approved` 使交互 TUI 静默采纳。已接入 SDK IM worker 的 childEnv。Coverage: `anthropic-auth-placeholder.test.js`。
-
-- feat(server): **IM worker（钉钉/飞书/企微/Discord）改用 Claude Agent SDK 启动（去 PTY）** — worker 入口改为 `ccv --im-sdk <id>`（裸 `--im` 为别名，`--im-pty` 保留为隐藏排障口），以 SDK query 替代 node-pty 拉起的 claude CLI，规避无人值守时卡在首次运行信任/旁路确认框。锁、`IM_<id>/` 工作目录、CC_APPEND_SYSTEM.md 人格、内置技能、7050-7099 端口段与 `CCV_IM_DENY=1` 全部保留；桥接新增 headless deps（sendPrompt/interrupt/isSessionAvailable/getReplyText），出站文本优先取 interceptor 实时文本、回退 SDK result。权限安全：bypass 下 CLI 不调 canUseTool（CLAUDE_SDK_CAN_USE_TOOL_SHADOWED），IM worker 的权威拦截层改为 sdk-manager 挂载的 in-process PreToolUse hook——硬拦 IM 规则（含 Grep/Glob/NotebookRead 凭证读取、外泄/提权 Bash），无人值守时再拦交互工具（AskUserQuestion/ExitPlanMode）与 publish，不挂起等人工。Coverage: `im-sdk-bridge.test.js`, `sdk-unattended.test.js`, `server-im-worker-sdk.test.js`, `im-permissions.test.js`, `im-deny.test.js`, `im-process-manager.test.js`, `im-spawn-test-guard.test.js`, `cli-extra.test.js`, `cli-modes.test.js`, `cli-deep.test.js`, `cli.test.js`, `branch-cli.test.js`。
-
-- feat(server+web): **代理热切换改为按会话隔离** — 此前改代理是进程级全局：所有会话与所有 tab 的下一次请求都会跟随，因为上游选路与出站改写都读同一个全局 `_activeProfile`，且 `proxy_profile` 广播不按视图过滤。现在每个 SDK 会话持有自己的绑定（进程内 `instanceKey → { main, roles }` 映射，激活时以当时 workspace 生效值 + 既有角色分配 seed、不落盘），proxy 与 fetch hook 按请求自带的 `x-ccv-instance` 头逐请求解析生效 profile；改代理默认 `scope:'session'` 只影响当前会话。绑定视图经服务端 `currentInstanceKey` 无条件解析到当前实例（无 key 时服务端再按绑定 cwd 兜底），不会静默降级为全局。仍保留「设为全局默认」入口（仅影响之后新建的会话）；PTY 与旧版（无 scope）客户端维持原 workspace/全局行为。Coverage: `proxy-session-registry.test.js`, `proxy-session-override.test.js`, `sdk-session-proxy-binding.test.js`, `api-proxy-profiles-scope.test.js`, `proxy-session-scope.test.js`, `api-preferences-gap.test.js`, `new-ui-i18n.test.js`。
-
-- feat(web): **重启更新期间提供全屏等待感知** — 点击「立即重启并更新」后服务需经历旧进程退出、helper 安装新版本、重新监听的不可达窗口，此前页面看似正常却会整体挂起。新增固定全屏遮罩：先告知「重启约需 2 分钟、完成后页面自动刷新」，超过该窗口仍未就绪则切换为「仍在等待服务恢复（最长约 15 分钟）」；重启期间「版本信息」弹窗不可再被关闭（遮罩点击、Esc、关闭按钮均已禁用）。就绪检测沿用现有 `/api/version-info` 的 processId 轮询，无需新增服务端端点。Coverage: `restart-overlay.test.js`, `update-modal.test.js`。
 
 - fix(server+web): **检测到其它 cc-viewer 实例时更新流程不再卡死** — 「版本信息」弹窗的 `another_instance` 错误改为警告提示，新增「仍要继续更新」按钮（danger + 二次确认），确认后经 `POST /api/update/start { force: true }` 绕过多实例端口扫描继续下载/重启；文案明确说明服务重启将中断当前会话与其它实例的连接。Coverage: `update-job.test.js`, `update-routes.test.js`, `update-modal.test.js`。
 
 - fix(server): **同 cwd SDK 兄弟会话 [对话] 面板冷挂载窗口不再串话** — bound 视图连接在 header 首轮轮询解析出 `boundInstance` 之前，服务端在 attach/connect 时直接把该客户端的视图实例戳补齐为 bound cwd 的主实例，不再等客户端水合，两个同 cwd 会话的 frame(modal/queue/spinner/系统行)不再互相送达。Coverage: `ws-instance-isolation.test.js`。
 
-- feat(server): **SDK 模式同 cwd「新建工作区(会话)」改为并列 +1,不再替换旧会话** — 同一目录可并存多个 SDK 会话,header 出现两个可切换 tab(项目 [1] [2]),各自收发互不串;普通启动仍复用该目录的稳定会话。配套隔离:resume 属主守卫纳入 SDK 存活性并按当前持有者判定、并发 resume 去重、关闭会话不误伤存活兄弟。Coverage: `sdk-multi-session-route.test.js`, `sdk-force-new.test.js`, `v2-retire-instance.test.js`, `resume-route.test.js`, `live-processes-close.test.js`, `sdk-session-registry.test.js`。
-
 - fix(server+web): **forceNew「新建工作区(会话)」对话区切到新实例的空会话(PTY + SDK)** — 文件浏览器对当前项目根 forceNew 启动新实例后，聊天视图立即切到该实例的空白会话，不再停留在旧对话。PTY 与 SDK 均支持；普通启动/重启重建实例的行为不变。Coverage: `v2-session-select.test.js`, `events-instance-live-empty.test.js`, `pty-manager-instance.test.js`, `sdk-force-new.test.js`, `v2-retire-instance.test.js`, `force-new-view-blank.test.js`, `view-cache-restore.test.js`。
 
 - fix(server): **同 cwd 双实例写入侧隔离** — 文件浏览器对当前项目根「新建工作区(会话)」forceNew 起的第二个 claude 实例，在共享单 server 下不再与旧实例串日志：终端 `/resume` 切换按实例独立 arm/消费（SessionStart hook 经 env 携带发起 PTY 的 instanceKey）；无 metadata 请求（heartbeat/countTokens）按实例路由，不再落到进程级"最后发言"会话；同项目 forceNew 重绑保留存活实例的会话绑定与 owner.lock；resume 一个正被另一存活同 cwd 实例写入的会话返回 409 并提示，避免两个 claude 进程共写同一 journal。Coverage: `v2-core.test.js`, `v2-resume-switch.test.js`, `resume-route.test.js`, `session-start-bridge.test.js`, `resume-history-i18n.test.js`。
 
-- feat(web): **右键当前项目根「新建工作区(会话)」改为新开全新会话实例** — 右键文件夹等于当前项目根时，启动一个不带 `-c` 的全新 claude 实例（同目录双进程，互不共享对话），视图自动锚定到新实例（header 出现同项目第二个 tab）；右键其他目录保持原语义（有历史日志带 `-c` 续接）。Electron 多标签页下同目录新开标签页；SDK 模式降级为普通启动。Coverage: `pty-manager-instance.test.js`, `branch-routes-workspaces.test.js`, `api-workspaces.test.js`, `workspace-launch.test.js`, `file-context-menu-actions.test.js`。
+- fix(web): **压缩水位线改为窗口最后 10% 才显示** — 虚线原以固定 ≤100K token 判定「接近阈值」，在 1M 窗口（Opus 4.5）上 22% 用量就出现；改为窗口上限的 10%：任意窗口大小下，75% 阈值都只在用量进入最后 10%（≥65%）后才显示。窗口上限不可用时以阈值自身作近邻基准。Coverage: `context-compaction.test.js`。
 
-- feat(web): **弹窗文件浏览器（FileBrowserModal）同步支持「新建工作区(会话)」** — 目录树行、网格/列表单元格与空白区（当前目录）的右键菜单均新增该项，行为与侧栏文件浏览器一致；启动成功后弹窗自动关闭（Electron 多标签页新开标签页时弹窗保留在当前标签页）。Coverage: `file-browser-modal.test.js`。
+- fix(web): **时间轴缩放/平移交互修复** — 平移在数据边界内 clamp（不再抖到极窄窗口）；zoom 仅 Ctrl/Cmd+wheel（pinch）、Shift+wheel 水平平移、垂直滚轮保持原生上下滚动；手势锁分类 + delta 归一化；缩放锚定/平移比例取主泳道轨道 rect。Coverage: `agent-loop-model.test.js`。
 
-- feat(web): **右键菜单移除「复制相对路径」,「复制路径」按类型区分文案** — 文件浏览器与 GIT 变更面板的右键菜单去掉「复制相对路径」项；原「复制路径」在文件上显示为「复制文件路径」、文件夹与项目根（空白区）上显示为「复制文件夹路径」。Coverage: `file-context-menu.test.js`, `new-ui-i18n.test.js`。
+- fix(web): **网络报文详情非 mainAgent 选中时隐藏「上下文用量」「MCP 状态」tab** — 这两个 tab 是会话级（整个 SDK 会话）内容，与单个报文无关；门控从 `sdkMode` 收紧为 `sdkMode && isMainAgent(request)`，SubAgent/Teammate 选中不再显示不属于它们的 tab，mainAgent 选中不变。tab 条 active-key 兜底在活跃 tab 被隐藏时回落到「Context」。Coverage: `detail-panel-sdk-tab-gate.test.js`。
 
-- feat(web): **文件浏览器右键菜单新增「新建工作区(会话)」** — 文件夹节点与空白区（项目根）右键菜单新增该项，直接以该文件夹为根启动工作区，无需再经目录选择器；行为与工作区选择器一致（已有历史日志的文件夹自动带 `-c` 续接；Electron 多标签页经 IPC 新开标签页，当前标签页不被改绑）。Coverage: `file-context-menu.test.js`, `file-context-menu-actions.test.js`, `workspace-launch.test.js`。
 
-- feat(web): **GIT 变更面板显示当前分支** — 单仓库项目在面板顶部新增「当前分支: xxx」行（服务端明确 detached 时显示回退文案，旧服务器/请求失败等未知状态不显示 chip）；多仓库项目在每个仓库标题行内显示对应分支名。Coverage: `git-changes-branch.test.js`。
 
-- feat(web): **SDK 活跃代理面板支持浏览器刷新恢复** — SDK 模式的活跃代理（subAgent/teammate）面板状态经 localStorage 按 sessionId 持久化（LRU 上限 10、TTL 24h），浏览器刷新后从检查点恢复显示；种子恢复为 seed-only，服务器权威快照到达后再 reconcile，空快照保留旧面板不再误清。同时修复 boot 首次激活把 WS replay 刚恢复的面板重置掉的问题（boot 不再当视图切换处理），并覆盖 `sdkMode` 水合窗口：以 tracker 实际状态（`hasSdkState()`）为门禁防止 boot 期 hook 路径误清已恢复的面板，sdkMode 翻 true 后 `restoreFromStorage` 在持有未验证种子时重新发布以恢复显示。Coverage: `sdkTaskTracker-persist.test.js`, `chat-active-agents-wiring.test.js`。
+### Docs & Tests
+
+- docs: **工作区文档更名为 `docs/workspaces.md` 并补 `workspaces/stop` 章节** — 原 `docs/workspace-create.md`(+`.zh.md`）更名（内容不再局限于 create)，新增 `POST /api/workspaces/stop` 完整章节：空 body=关闭全部（web「返回工作区列表」)、`{project, instanceKey}`=精确关闭，含请求/响应字段表、`killedActive`/`rebound` 语义、409 歧义 + `candidates`、404 not-found、400 bad-json，admin+同源闸门说明；README 各语言版与 history 入口链接同步指向新文档名。Coverage: `api-workspaces.test.js`, `branch-routes-workspaces.test.js`, `live-processes-close.test.js`。
+
+- docs/test: **脱敏 CCV_BASE_URL 示例域名** — 文档、代码注释与测试 fixture 中的示例公网地址由内部域名（含公司标识的 host + 路径前缀）统一替换为中性占位 `sandbox-office.example.com` / `/proxy/...`，避免文档透露公司身份标识。Coverage: `base-url-lib.test.js`, `api-base-url.test.js`, `server-base-url-startup.test.js`, `base-path-lib.test.js`, `auth-lib.test.js`, `plugin-mount-prefixes.test.js`, `server-cli-mode.test.js`。
 
 ## 1.9.33
 

@@ -1,8 +1,10 @@
-# 创建工作区（`POST /api/workspaces/create`)
+# 远程工作区管理（`POST /api/workspaces/create`、`POST /api/workspaces/stop`)
 
-> English documentation: [workspace-create.md](./workspace-create.md)
+> English documentation: [workspaces.md](./workspaces.md)
 
 ---
+
+本文档覆盖本 cc-viewer server 所拥有的工作区的 HTTP(S) 管理接口：创建（§1–§8）与停止（§9）。
 
 ## 1. 用途
 
@@ -121,3 +123,63 @@ curl -X POST "http://127.0.0.1:7008/api/workspaces/create?token=$TOKEN" \
 # → {"ok":true,"created":true,"reused":false,"attached":false,
 #    "path":"/Users/you/cc-viewer-workspaces/my-project","projectName":"my-project"}
 ```
+
+## 9. 停止工作区（`POST /api/workspaces/stop`)
+
+create 的对应接口：关闭本 server 所拥有的工作区进程。按请求体区分两种模式：
+
+| 请求体 | 行为 |
+|---|---|
+| `{}`（空） | **关闭全部。** reap 所有 main PTY、所有 scratch PTY，以及（SDK 模式）所有常驻 SDK 会话，随后重置工作区状态并向所有 SSE 客户端广播 `workspace_stopped`。这正是 web 前端「返回工作区列表」所发送的请求。 |
+| `{ "project": "...", "instanceKey": "..." }` | **精确关闭。** 只关闭匹配的工作区进程，其余工作区保持运行。复用与 `/api/live-processes/close` 共享的 live-process 关闭机制（存活者 rebind、scope/scratch 清理）。`project` / `instanceKey` 至少有一个才能选中精确模式。 |
+
+本接口与 create（§3）受同一道 **admin + 同源** 闸门保护。
+
+### 精确关闭请求
+
+`POST /api/workspaces/stop` —— JSON body（≤ 4 KB），`Content-Type: application/json`。
+
+| 字段 | 类型 | 必填 | 规则 |
+|---|---|---|---|
+| `project` | string | 二选一 | 工作区的 project 名 / canonical 路径。 |
+| `instanceKey` | string | 二选一 | 指定实例 key（区分共享同一 cwd 的 sibling)。 |
+
+**同时**提供两者则精确匹配该实例。只提供 `project` 会匹配该项目的所有存活实例 —— 若多于一个 sibling，则按歧义拒绝（见下）。只提供 `instanceKey` 永远无歧义。
+
+### 精确关闭响应
+
+`200 OK` —— JSON:
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `ok` | `true` | 成功。 |
+| `project` | string | 回显请求的项目名。 |
+| `instanceKey` | string \| null | 实际关闭的实例。 |
+| `killedActive` | boolean | 被关闭实例是否为当前绑定（活动）工作区为 `true`。 |
+| `rebound` | object \| null | 关闭活动实例后 server 重新绑定到的存活实例（被关闭实例非活动时为 `null`)。 |
+
+精确关闭**不**广播 `workspace_stopped` 帧 —— 该帧表示「返回工作区列表」（关闭全部），而精确关闭会让其余工作区继续运行。
+
+### 精确关闭错误
+
+机器错误码（无本地化字符串）:
+
+| 状态码 | `error` | 原因 |
+|---|---|---|
+| `400` | `bad-json` | JSON body 格式错误。 |
+| `403` | `forbidden` | 未通过 admin + 同源闸门。 |
+| `404` | `not-found` | 没有匹配选择器的存活工作区。 |
+| `409` | `ambiguous` | `project`（未带 `instanceKey`）匹配到多于一个存活 sibling；响应携带 `candidates`（含匹配的 instance key)—— 用显式 `instanceKey` 重试。 |
+| `500` | _(message)_ | 关闭过程中的未处理错误。 |
+
+```bash
+# 关闭某个具体 sibling
+curl -X POST "http://127.0.0.1:7008/api/workspaces/stop?token=$TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"project":"my-project","instanceKey":"my-project#a1b2c3"}'
+
+# 关闭全部工作区（web UI「返回工作区列表」）
+curl -X POST "http://127.0.0.1:7008/api/workspaces/stop?token=$TOKEN" \
+  -H 'Content-Type: application/json' -d '{}'
+```
+

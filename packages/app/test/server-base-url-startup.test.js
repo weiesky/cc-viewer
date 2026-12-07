@@ -24,7 +24,7 @@ delete process.env.CCV_USE_PASSWORD;
 delete process.env.CCV_PASSWORD;
 process.env.CCV_START_PORT = '18510';
 process.env.CCV_MAX_PORT = '18519';
-process.env.CCV_BASE_URL = 'https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}';
+process.env.CCV_BASE_URL = 'https://sandbox-office.example.com/proxy/api/v1/session/{token}';
 
 describe('CCV_BASE_URL startup output (non-CLI mode)', { concurrency: false }, () => {
   let mod, errorLines, warnLines;
@@ -58,7 +58,7 @@ describe('CCV_BASE_URL startup output (non-CLI mode)', { concurrency: false }, (
   it('startup log prints the External line (public URL + ccv own ?token=)', () => {
     const external = errorLines.find((l) => l.includes('External:'));
     assert.ok(external, `expected an External line, got:\n${errorLines.join('\n')}`);
-    assert.ok(external.includes('https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/?token='),
+    assert.ok(external.includes('https://sandbox-office.example.com/proxy/api/v1/session/{token}/?token='),
       `External line must carry host+prefix+token, got: ${external}`);
     // token must be ccv's ACCESS_TOKEN (getAccessToken and the printed line share the same source)
     assert.ok(external.includes(`?token=${mod.getAccessToken()}`), 'External line must carry the real ACCESS_TOKEN');
@@ -67,13 +67,13 @@ describe('CCV_BASE_URL startup output (non-CLI mode)', { concurrency: false }, (
   it('Network line keeps its {token} prefix, not re-substituted by ACCESS_TOKEN (single-pass i18n interpolation regression lock)', () => {
     const network = errorLines.find((l) => l.includes('Network:'));
     assert.ok(network, 'expected a Network line');
-    assert.ok(network.includes('/arca/api/v1/session/{token}/?token='),
+    assert.ok(network.includes('/proxy/api/v1/session/{token}/?token='),
       `Network line must keep the literal {token} prefix, got: ${network}`);
   });
 
   it('Local line carries the prefix, no warning pollution for a valid value', () => {
     const local = errorLines.find((l) => l.includes('Local:'));
-    assert.ok(local?.includes('/arca/api/v1/session/{token}/'), `Local line must carry prefix, got: ${local}`);
+    assert.ok(local?.includes('/proxy/api/v1/session/{token}/'), `Local line must carry prefix, got: ${local}`);
     assert.ok(!warnLines.some((l) => l.includes('CCV_BASE_URL')), `no warning expected for a valid value, got:\n${warnLines.join('\n')}`);
   });
 });

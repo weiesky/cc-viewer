@@ -103,15 +103,15 @@ describe('base-path lib', () => {
 
     it('encoded-form matching: literal prefix {token} against wire-form %7Btoken%7D request pathnames', () => {
       // safeParseRequestUrl parses requests with new URL, so braces are always encoded — matching must use the wire form
-      const base = '/arca/api/v1/session/{token}/';
-      assert.equal(stripBasePath('/arca/api/v1/session/%7Btoken%7D/api/x', base), '/api/x');
-      assert.equal(stripBasePath('/arca/api/v1/session/%7Btoken%7D/', base), '/');
+      const base = '/proxy/api/v1/session/{token}/';
+      assert.equal(stripBasePath('/proxy/api/v1/session/%7Btoken%7D/api/x', base), '/api/x');
+      assert.equal(stripBasePath('/proxy/api/v1/session/%7Btoken%7D/', base), '/');
       // lowercase encoded variant (guards against proxies that lowercase %XX)
-      assert.equal(stripBasePath('/arca/api/v1/session/%7btoken%7d/api/x', base), '/api/x');
+      assert.equal(stripBasePath('/proxy/api/v1/session/%7btoken%7d/api/x', base), '/api/x');
       // encoded bare prefix (no trailing slash) → '/'
-      assert.equal(stripBasePath('/arca/api/v1/session/%7Btoken%7D', base), '/');
+      assert.equal(stripBasePath('/proxy/api/v1/session/%7Btoken%7D', base), '/');
       // ambiguity guard: the encoded form must not clip adjacent paths
-      assert.equal(stripBasePath('/arca/api/v1/session/%7Btoken%7Dextra/x', base), '/arca/api/v1/session/%7Btoken%7Dextra/x');
+      assert.equal(stripBasePath('/proxy/api/v1/session/%7Btoken%7Dextra/x', base), '/proxy/api/v1/session/%7Btoken%7Dextra/x');
     });
 
     it('values containing ?/# fall back to the literal prefix (URL parsing swallows the trailing slash; keeps the old never-match behavior instead of mis-stripping)', () => {

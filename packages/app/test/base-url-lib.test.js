@@ -19,8 +19,8 @@ import {
 } from '../server/lib/base-url.js';
 import { tFor } from '../server/i18n.js';
 
-const ARCA = 'arca-sandbox-office.alipay.com';
-const ARCA_PATH = '/arca/api/v1/session/{token}';
+const PROXY_HOST = 'sandbox-office.example.com';
+const PROXY_PATH = '/proxy/api/v1/session/{token}';
 
 describe('base-url lib', () => {
   describe('sanitizeBaseUrlValue', () => {
@@ -40,10 +40,10 @@ describe('base-url lib', () => {
     });
 
     it('form 1: host+path (no scheme)', () => {
-      const r = parseBaseUrl(`${ARCA}${ARCA_PATH}`);
+      const r = parseBaseUrl(`${PROXY_HOST}${PROXY_PATH}`);
       assert.deepEqual(r, {
-        ok: true, scheme: null, host: ARCA, port: null,
-        basePath: '/arca/api/v1/session/{token}/', warning: null,
+        ok: true, scheme: null, host: PROXY_HOST, port: null,
+        basePath: '/proxy/api/v1/session/{token}/', warning: null,
       });
       // The literal {token} must be preserved — the injected <base href>/__CCV_BASE_PATH__ uses the literal form
       assert.ok(r.basePath.includes('{token}'));
@@ -51,36 +51,36 @@ describe('base-url lib', () => {
     });
 
     it('form 2: path only', () => {
-      const r = parseBaseUrl(ARCA_PATH);
+      const r = parseBaseUrl(PROXY_PATH);
       assert.deepEqual(r, {
         ok: true, scheme: null, host: null, port: null,
-        basePath: '/arca/api/v1/session/{token}/', warning: null,
+        basePath: '/proxy/api/v1/session/{token}/', warning: null,
       });
     });
 
     it('form 3: full URL with explicit https/http scheme', () => {
-      assert.deepEqual(parseBaseUrl(`https://${ARCA}${ARCA_PATH}`), {
-        ok: true, scheme: 'https', host: ARCA, port: null,
-        basePath: '/arca/api/v1/session/{token}/', warning: null,
+      assert.deepEqual(parseBaseUrl(`https://${PROXY_HOST}${PROXY_PATH}`), {
+        ok: true, scheme: 'https', host: PROXY_HOST, port: null,
+        basePath: '/proxy/api/v1/session/{token}/', warning: null,
       });
-      assert.deepEqual(parseBaseUrl(`http://${ARCA}/x`), {
-        ok: true, scheme: 'http', host: ARCA, port: null, basePath: '/x/', warning: null,
+      assert.deepEqual(parseBaseUrl(`http://${PROXY_HOST}/x`), {
+        ok: true, scheme: 'http', host: PROXY_HOST, port: null, basePath: '/x/', warning: null,
       });
     });
 
     it('ws/wss normalized to http/https (WS URLs are derived by the caller)', () => {
-      assert.equal(parseBaseUrl(`ws://${ARCA}/x`).scheme, 'http');
-      assert.equal(parseBaseUrl(`wss://${ARCA}/x`).scheme, 'https');
+      assert.equal(parseBaseUrl(`ws://${PROXY_HOST}/x`).scheme, 'http');
+      assert.equal(parseBaseUrl(`wss://${PROXY_HOST}/x`).scheme, 'https');
     });
 
     it('host-only form: empty basePath (authoritative no-prefix)', () => {
-      assert.deepEqual(parseBaseUrl(ARCA), { ok: true, scheme: null, host: ARCA, port: null, basePath: '', warning: null });
-      assert.deepEqual(parseBaseUrl(`https://${ARCA}`), { ok: true, scheme: 'https', host: ARCA, port: null, basePath: '', warning: null });
+      assert.deepEqual(parseBaseUrl(PROXY_HOST), { ok: true, scheme: null, host: PROXY_HOST, port: null, basePath: '', warning: null });
+      assert.deepEqual(parseBaseUrl(`https://${PROXY_HOST}`), { ok: true, scheme: 'https', host: PROXY_HOST, port: null, basePath: '', warning: null });
     });
 
     it('with port: host strips the port, port is numeric', () => {
-      const r = parseBaseUrl(`${ARCA}:8443/x`);
-      assert.deepEqual(r, { ok: true, scheme: null, host: ARCA, port: 8443, basePath: '/x/', warning: null });
+      const r = parseBaseUrl(`${PROXY_HOST}:8443/x`);
+      assert.deepEqual(r, { ok: true, scheme: null, host: PROXY_HOST, port: 8443, basePath: '/x/', warning: null });
     });
 
     it('IPv6 keeps brackets, hostname lowercased', () => {
@@ -90,9 +90,9 @@ describe('base-url lib', () => {
 
     it('invalid values → ok:false + baseUrl.invalid', () => {
       for (const bad of [
-        `${ARCA}:99999/x`,          // port out of range
-        `${ARCA}:0/x`,              // port 0
-        `${ARCA}:abc/x`,            // non-numeric port
+        `${PROXY_HOST}:99999/x`,          // port out of range
+        `${PROXY_HOST}:0/x`,              // port 0
+        `${PROXY_HOST}:abc/x`,            // non-numeric port
         'https://user:pass@h/x',    // credentials
         'ftp://h/x',                // unsupported scheme
         '*',                        // wildcard is not a valid authority
@@ -101,7 +101,7 @@ describe('base-url lib', () => {
         '/x y/?q=1',                // whitespace + query string: invalid takes precedence over queryFragment
         'https://',                 // scheme only, no authority: a config error rather than "no prefix"
         'https://?x=1',             // scheme + bare query string: same as above
-        `${ARCA}//x`,               // path '//...' would inject a protocol-relative <base href="//x/">
+        `${PROXY_HOST}//x`,               // path '//...' would inject a protocol-relative <base href="//x/">
       ]) {
         const r = parseBaseUrl(bad);
         assert.equal(r.ok, false, `${bad} 应判非法`);
@@ -118,14 +118,14 @@ describe('base-url lib', () => {
     });
 
     it('query string/fragment truncated + queryFragmentIgnored warning', () => {
-      const r = parseBaseUrl(`https://${ARCA}/path?x=1#frag`);
+      const r = parseBaseUrl(`https://${PROXY_HOST}/path?x=1#frag`);
       assert.equal(r.ok, true);
       assert.equal(r.basePath, '/path/');
       assert.equal(r.warning, 'baseUrl.queryFragmentIgnored');
     });
 
     it('parses after CRLF sanitization', () => {
-      const r = parseBaseUrl(`https://${ARCA}/x\r\ny/`);
+      const r = parseBaseUrl(`https://${PROXY_HOST}/x\r\ny/`);
       assert.equal(r.ok, true);
       assert.equal(r.basePath, '/xy/');
     });
@@ -172,27 +172,27 @@ describe('base-url lib', () => {
     });
 
     it('valid CCV_BASE_URL only → baseUrl', () => {
-      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${ARCA}${ARCA_PATH}` });
+      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${PROXY_HOST}${PROXY_PATH}` });
       assert.equal(r.source, 'baseUrl');
-      assert.equal(r.basePath, '/arca/api/v1/session/{token}/');
-      assert.equal(r.host, ARCA);
+      assert.equal(r.basePath, '/proxy/api/v1/session/{token}/');
+      assert.equal(r.host, PROXY_HOST);
       assert.equal(r.scheme, 'https');
       assert.equal(r.warning, null);
     });
 
     it('host-only form authoritatively produces no prefix (no fallback to legacy)', () => {
-      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${ARCA}`, CCV_BASE_PATH: '/legacy/' });
+      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${PROXY_HOST}`, CCV_BASE_PATH: '/legacy/' });
       assert.equal(r.source, 'baseUrl');
       assert.equal(r.basePath, '');
       assert.equal(r.warning, 'baseUrl.overridesBasePath');
     });
 
     it('both set and valid → CCV_BASE_URL wins + overridesBasePath warning', () => {
-      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${ARCA}/new/base`, CCV_BASE_PATH: '/legacy/' });
+      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${PROXY_HOST}/new/base`, CCV_BASE_PATH: '/legacy/' });
       assert.equal(r.basePath, '/new/base/');
       assert.equal(r.source, 'baseUrl');
       assert.equal(r.warning, 'baseUrl.overridesBasePath');
-      assert.equal(r.warningValue, `https://${ARCA}/new/base`);
+      assert.equal(r.warningValue, `https://${PROXY_HOST}/new/base`);
     });
 
     it('invalid CCV_BASE_URL → fall back to legacy + invalid warning', () => {
@@ -210,14 +210,14 @@ describe('base-url lib', () => {
     });
 
     it('queryFragment warning passed through', () => {
-      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${ARCA}/x?y=1` });
+      const r = resolveBaseConfig({ CCV_BASE_URL: `https://${PROXY_HOST}/x?y=1` });
       assert.equal(r.warning, 'baseUrl.queryFragmentIgnored');
     });
   });
 
   describe('baseUrlAllowedHost', () => {
     it('valid with host → bare hostname (lowercase, no port, IPv6 bracketed)', () => {
-      assert.equal(baseUrlAllowedHost({ CCV_BASE_URL: `${ARCA}:8443/x` }), ARCA);
+      assert.equal(baseUrlAllowedHost({ CCV_BASE_URL: `${PROXY_HOST}:8443/x` }), PROXY_HOST);
       assert.equal(baseUrlAllowedHost({ CCV_BASE_URL: 'http://[::1]:7008/x' }), '[::1]');
       assert.equal(baseUrlAllowedHost({ CCV_BASE_URL: 'HTTPS://EXAMPLE.COM/x' }), 'example.com');
     });
@@ -251,11 +251,11 @@ describe('base-url lib', () => {
   describe('buildExternalUrl', () => {
     it('joins host/port/basePath/token; empty basePath renders as /', () => {
       assert.equal(
-        buildExternalUrl({ scheme: 'https', host: ARCA, basePath: '/arca/api/v1/session/{token}/', token: 'abc' }),
-        `https://${ARCA}/arca/api/v1/session/{token}/?token=abc`,
+        buildExternalUrl({ scheme: 'https', host: PROXY_HOST, basePath: '/proxy/api/v1/session/{token}/', token: 'abc' }),
+        `https://${PROXY_HOST}/proxy/api/v1/session/{token}/?token=abc`,
       );
-      assert.equal(buildExternalUrl({ scheme: 'https', host: ARCA, token: 'abc' }), `https://${ARCA}/?token=abc`);
-      assert.equal(buildExternalUrl({ scheme: 'http', host: ARCA, port: 8443, basePath: '/x/' }), `http://${ARCA}:8443/x/`);
+      assert.equal(buildExternalUrl({ scheme: 'https', host: PROXY_HOST, token: 'abc' }), `https://${PROXY_HOST}/?token=abc`);
+      assert.equal(buildExternalUrl({ scheme: 'http', host: PROXY_HOST, port: 8443, basePath: '/x/' }), `http://${PROXY_HOST}:8443/x/`);
       assert.equal(buildExternalUrl({ scheme: 'https', host: '[::1]', port: 7008 }), 'https://[::1]:7008/');
       assert.equal(buildExternalUrl({ scheme: 'https', host: null }), null);
     });
@@ -263,10 +263,10 @@ describe('base-url lib', () => {
       assert.equal(buildExternalUrl({ scheme: null, host: 'h' }), 'https://h/');
       assert.equal(
         externalUrlFromConfig(
-          { host: ARCA, port: null, scheme: null, basePath: '/x/' },
+          { host: PROXY_HOST, port: null, scheme: null, basePath: '/x/' },
           { token: 'tk', req: { headers: { 'x-forwarded-proto': 'http' } } },
         ),
-        `http://${ARCA}/x/?token=tk`,
+        `http://${PROXY_HOST}/x/?token=tk`,
       );
       assert.equal(externalUrlFromConfig({ host: null, basePath: '/x/' }, { token: 'tk' }), null);
       assert.equal(externalUrlFromConfig(null), null);
@@ -275,7 +275,7 @@ describe('base-url lib', () => {
 
   describe('wireBasePath / wireBasePathVariants', () => {
     it('literal {token} serialized as %7Btoken%7D (match side); no prefix → empty string', () => {
-      assert.equal(wireBasePath('/arca/api/v1/session/{token}/'), '/arca/api/v1/session/%7Btoken%7D/');
+      assert.equal(wireBasePath('/proxy/api/v1/session/{token}/'), '/proxy/api/v1/session/%7Btoken%7D/');
       assert.equal(wireBasePath('/proxy/'), '/proxy/');
       assert.equal(wireBasePath(''), '');
     });
@@ -283,8 +283,8 @@ describe('base-url lib', () => {
     it('variants include both percent-encoding cases (guards against proxies rewriting %XX case); deduped when unencoded', () => {
       assert.deepEqual(wireBasePathVariants('/proxy/'), ['/proxy/']);
       assert.deepEqual(
-        [...wireBasePathVariants('/arca/api/v1/session/{token}/')].sort(),
-        ['/arca/api/v1/session/%7Btoken%7D/', '/arca/api/v1/session/%7Btoken%7d/', '/arca/api/v1/session/%7btoken%7D/', '/arca/api/v1/session/%7btoken%7d/'].sort(),
+        [...wireBasePathVariants('/proxy/api/v1/session/{token}/')].sort(),
+        ['/proxy/api/v1/session/%7Btoken%7D/', '/proxy/api/v1/session/%7Btoken%7d/', '/proxy/api/v1/session/%7btoken%7D/', '/proxy/api/v1/session/%7btoken%7d/'].sort(),
       );
       // When the config itself is lowercase-encoded, the other case combinations are generated too (reverse-proxy rewrite direction is unknowable)
       assert.deepEqual(

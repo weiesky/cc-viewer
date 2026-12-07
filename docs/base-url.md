@@ -5,8 +5,8 @@
 Cloud platforms often map cc-viewer's internal port (default `7008`) to a public URL with a path prefix, e.g.:
 
 ```
-https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/your/custom/path
-wss://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/your/ws/path
+https://sandbox-office.example.com/proxy/api/v1/session/{token}/your/custom/path
+wss://sandbox-office.example.com/proxy/api/v1/session/{token}/your/ws/path
 ```
 
 Set `CCV_BASE_URL` to that public URL and cc-viewer will serve the whole app — HTTP API, SSE, WebSocket upgrades, static assets, share/QR links — correctly under it. No rebuild and no frontend changes are needed.
@@ -15,10 +15,10 @@ Set `CCV_BASE_URL` to that public URL and cc-viewer will serve the whole app —
 
 | Form | Example | Effect |
 |---|---|---|
-| `host/path` | `arca-sandbox-office.alipay.com/arca/api/v1/session/{token}` | path prefix + public host |
-| `/path` | `/arca/api/v1/session/{token}` | path prefix only |
-| `scheme://host/path` | `https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}` | path prefix + host + pinned scheme |
-| `//host/path` | `//arca-sandbox-office.alipay.com/arca/api/v1/session/{token}` | path prefix + host (protocol-relative form; scheme auto-detected) |
+| `host/path` | `sandbox-office.example.com/proxy/api/v1/session/{token}` | path prefix + public host |
+| `/path` | `/proxy/api/v1/session/{token}` | path prefix only |
+| `scheme://host/path` | `https://sandbox-office.example.com/proxy/api/v1/session/{token}` | path prefix + host + pinned scheme |
+| `//host/path` | `//sandbox-office.example.com/proxy/api/v1/session/{token}` | path prefix + host (protocol-relative form; scheme auto-detected) |
 
 Notes:
 
@@ -36,7 +36,7 @@ Everything already worked for `CCV_BASE_PATH` now works for the `CCV_BASE_URL` p
 - **Plugins** — service-plugin mounts, cookie paths, and `CCV_PLUGIN_PARENT_BASE_PATH` inherit the effective prefix.
 - **Startup output & browser auto-open** — the `Local`/`Network` lines include the prefix; with a host, an extra line is printed:
   ```
-    ➜ External: https://arca-sandbox-office.alipay.com/arca/api/v1/session/{token}/?token=...
+    ➜ External: https://sandbox-office.example.com/proxy/api/v1/session/{token}/?token=...
   ```
 - **Share/QR link (`/api/local-url`)** — returns the public URL (scheme + host + prefix + ccv's own `?token=`) when the value carries a host. With a `/path`-only value there is no public host to print, so the QR link keeps the LAN-IP form — include the host if remote devices must reach the link.
 
@@ -75,12 +75,12 @@ cc-viewer strips the prefix **itself**, so the proxy should forward the path **u
 # HTTPS — the location value contains '{', so it MUST be quoted (nginx would otherwise
 # fail to parse the config). The exact-match block lets the bare prefix (no trailing
 # slash) reach ccv too; ccv serves the app root for it.
-location = "/arca/api/v1/session/{token}" {
+location = "/proxy/api/v1/session/{token}" {
     proxy_pass http://127.0.0.1:7008;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
-location "/arca/api/v1/session/{token}/" {
+location "/proxy/api/v1/session/{token}/" {
     proxy_pass http://127.0.0.1:7008;          # no URI part — forward the path as-is
     proxy_set_header Host $http_host;          # required: Host is allowlisted + Origin-checked
                                                # ($http_host keeps a non-default port; use $host

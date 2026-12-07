@@ -24,7 +24,7 @@ Reverse-proxy base URL (CCV_BASE_URL): [docs/base-url.md](./base-url.md) ([中�
 
 Remote prompt injection (POST /api/remote-prompt): [docs/remote-prompt.md](./remote-prompt.md) ([中文](./remote-prompt.zh.md)) — let an external script/agent write a prompt into a running session by project / sessionId / instanceKey, queued (btw) or interrupting (force).
 外部 assistant 文本訂閱流（GET /api/external/assistant-stream）：[docs/assistant-stream.zh.md](./assistant-stream.zh.md)（[English](./assistant-stream.md)）—— 供第三方按 session 或 project 即時訂閱 mainAgent 的 assistant 文本（先補發歷史再即時推送）。
-建立工作區（POST /api/workspaces/create）：[docs/workspace-create.zh.md](./workspace-create.zh.md)（[English](./workspace-create.md)）—— `ccv --cwd` 的 HTTP 鏡像：在工作區基準目錄（`CCV_WORKSPACES_ROOT`，預設 `~/cc-viewer-workspaces`）下建立 `${projectName}` 資料夾、註冊並以其為 cwd spawn 子進程（create+open，廣播 `workspace_started`）。
+建立工作區（POST /api/workspaces/create）：[docs/workspaces.zh.md](./workspaces.zh.md)（[English](./workspaces.md)）—— `ccv --cwd` 的 HTTP 鏡像：在工作區基準目錄（`CCV_WORKSPACES_ROOT`，預設 `~/cc-viewer-workspaces`）下建立 `${projectName}` 資料夾、註冊並以其為 cwd spawn 子進程（create+open，廣播 `workspace_started`）。
 
 ## 使用方式
 
