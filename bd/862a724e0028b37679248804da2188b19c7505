@@ -1,0 +1,121 @@
+docs/workspaces.md
+  s_16bba031ec2ed2::t_e5be4241b6a9aa 1-7
+  s_16bba031ec2ed2::t_8885971725116a 47,66-67,75,77-79,95-96,102,118,121,125-185
+  s_16bba031ec2ed2::t_1bbd6f67243547 8
+packages/app/server/lib/base-url.js
+  s_16bba031ec2ed2::t_7663a491464c9d 6-8
+packages/app/test/server-cli-mode.test.js
+  s_16bba031ec2ed2::t_7663a491464c9d 605-607,626
+history.md
+  s_16bba031ec2ed2::t_240b75000f92bd 124
+  s_16bba031ec2ed2::t_58c5d0f918dc4b 5,27,31,33,35,45,47,49,51,53,55,59-61,67,69,71-73,77-92,94-105,114,116,118,122-123,125-126
+  s_16bba031ec2ed2::t_d9ca2a37a984fb 7
+  s_16bba031ec2ed2::t_17c83cee585779 62,93
+  s_16bba031ec2ed2::t_2e9f31d6e77e29 9
+docs/README.tr.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+packages/app/test/plugin-mount-prefixes.test.js
+  s_16bba031ec2ed2::t_22e66cb13166c4 27-29,36-37
+docs/workspaces.zh.md
+  s_16bba031ec2ed2::t_beb52babbcda0a 47,66-67,75,77-79,95-96,102,118,121,125-185
+  s_16bba031ec2ed2::t_f407ff095097b6 1-7
+  s_16bba031ec2ed2::t_4cf1875eb79fe6 8
+docs/README.uk.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+.changeset/workspaces-doc-stop-section.md
+  s_16bba031ec2ed2::t_b4f7f7e8933150 1-5
+packages/app/test/api-base-url.test.js
+  s_16bba031ec2ed2::t_7663a491464c9d 30-32
+  s_16bba031ec2ed2::t_b3695055c8fd14 197
+docs/README.ja.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.fr.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.pl.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.ar.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.ru.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.th.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+packages/app/test/server-base-url-startup.test.js
+  s_16bba031ec2ed2::t_7663a491464c9d 27,61,70,76
+docs/base-url.zh.md
+  s_16bba031ec2ed2::t_7663a491464c9d 8-9,18-21,39,77,82
+docs/README.no.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+packages/app/test/auth-lib.test.js
+  s_16bba031ec2ed2::t_22e66cb13166c4 353-354
+docs/README.zh-TW.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.da.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.es.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.ko.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+README.md
+  s_16bba031ec2ed2::t_0c036ddef36291 230
+  s_16bba031ec2ed2::t_4e153d9f7c6677 227
+.changeset/scrub-base-url-example-host.md
+  s_16bba031ec2ed2::t_0cd9acbc8c2440 1-4
+  s_16bba031ec2ed2::t_7bc531fc66d8e9 5
+docs/README.pt-BR.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/README.it.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+packages/app/test/base-url-lib.test.js
+  s_16bba031ec2ed2::t_bb3fbb049d8813 22-23,43,45,54,62-63,66-67,72-73,77-78,82-83,93-95,104,121,128,175,178,184,191,195,213,220,254-255,257-258,266,269
+  s_16bba031ec2ed2::t_7663a491464c9d 46,57,64,177,278,286-287
+packages/app/server/i18n.js
+  s_16bba031ec2ed2::t_22e66cb13166c4 3235
+docs/README.zh.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+docs/base-url.md
+  s_16bba031ec2ed2::t_7663a491464c9d 8-9,18-21,39,78,83
+packages/app/test/base-path-lib.test.js
+  s_16bba031ec2ed2::t_22e66cb13166c4 106-108,110,112,114
+docs/README.de.md
+  s_16bba031ec2ed2::t_0c036ddef36291 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bd862a724e0028b37679248804da2188b19c7505",
+  "prompts": {},
+  "sessions": {
+    "s_16bba031ec2ed2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "332616a2-40ff-4f83-a80f-8eabb108f4ef",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07ae0ab2742d93": 8,
+    "t_0c036ddef36291": 8,
+    "t_0cd9acbc8c2440": 6,
+    "t_17c83cee585779": 11,
+    "t_22e66cb13166c4": 6,
+    "t_240b75000f92bd": 11,
+    "t_2e9f31d6e77e29": 11,
+    "t_4a0dcbf0ced394": 6,
+    "t_4e153d9f7c6677": 6,
+    "t_58c5d0f918dc4b": 11,
+    "t_7663a491464c9d": 6,
+    "t_7bc531fc66d8e9": 6,
+    "t_8885971725116a": 8,
+    "t_b3695055c8fd14": 6,
+    "t_b4f7f7e8933150": 8,
+    "t_bb3fbb049d8813": 6,
+    "t_bdff9651ab965b": 6,
+    "t_beb52babbcda0a": 8,
+    "t_c3b068234d3953": 11,
+    "t_d9ca2a37a984fb": 11,
+    "t_e5be4241b6a9aa": 8,
+    "t_f407ff095097b6": 8
+  }
+}
