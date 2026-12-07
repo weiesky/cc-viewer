@@ -1,0 +1,22 @@
+history.md
+  s_16bba031ec2ed2::t_ba020685940b0a 5-13,17,23,25,27,29,33,35,37,39,41,43,45-51,53,57,59,63,65,67,69,71,73,75,77,79,81,83,85,87,89,91,93,95,97,99,101,103,105,107,109,111,113,115,117,119,121,123,125,127,129,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a7fba2e69c01718237fde6ef06628267ce70d5a3",
+  "prompts": {},
+  "sessions": {
+    "s_16bba031ec2ed2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "332616a2-40ff-4f83-a80f-8eabb108f4ef",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_ba020685940b0a": 14
+  }
+}
