@@ -276,12 +276,13 @@ function _maybeRebindAfterClose(killResult, deps, survivorRecords = null) {
   // client's SSE scope stamp — moving only the bound ROOT to the survivor's dir,
   // so there is nothing for any client to re-scope: a broadcast would needlessly
   // hard-reset every same-name viewer mid-stream for a root-only change.
-  // Deliberately NO load_start/load_chunk/load_end replay: those handlers have
-  // no project guard on the client (AppBase.jsx:1990-2148) and would pour the
-  // survivor's transcript into a tab that is viewing a THIRD project. Each
-  // AFFECTED client re-scopes and cold-loads its own view on receipt (the
-  // `rebound:true` marker + its own local view state decide; see the
-  // workspace_started handler in AppBase.jsx).
+  // Deliberately NO load_start/load_chunk/load_end replay: a global replay
+  // would pour the survivor's transcript into a tab that is viewing a THIRD
+  // project (the launch path has the same hazard and is why its fan-out is
+  // scope-filtered + identity-tagged; see workspace-launch.js). Each AFFECTED
+  // client re-scopes and cold-loads its own view on receipt (the `rebound:true`
+  // marker + its own local view state decide; see the workspace_started
+  // handler in AppBase.jsx).
   if (!dirOnly) {
     const payload = `event: workspace_started\ndata: ${JSON.stringify({
       projectName: result.projectName,

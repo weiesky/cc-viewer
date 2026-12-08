@@ -22,7 +22,7 @@
 import { existsSync, readFileSync, openSync, readSync, closeSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { listSessionIds } from './replay.js';
+import { listSessionDirNames } from './replay.js';
 import { isSupportedWireFormat, normalizeSessionCwd, shardPartsDir } from './layout.js';
 import { isForeignLiveOwned } from './session-owner.js';
 import { reportSwallowed } from '../../lib/error-report.js';
@@ -41,7 +41,7 @@ export function resolveSessionDirName(projectDir, sessionId, sessionsDirName = '
   if (!projectDir || !sessionId) return null;
   const suffix = '_' + sessionId;
   let bestSuffix = null; // { name, startTs, idMatch }
-  for (const name of listSessionIds(projectDir, sessionsDirName)) {
+  for (const name of listSessionDirNames(projectDir, sessionsDirName)) {
     if (name === sessionId) return name; // exact legacy dir — unambiguous
     if (!name.endsWith(suffix)) continue;
     let meta = null;
@@ -315,7 +315,7 @@ export function latestMainSession(projectDir, { excludeDir = '', skipForeignLive
   if (!projectDir) return null;
   const instanceCandidates = []; // session dirs stamped with the requested instanceKey
   const projectCandidates = [];  // every eligible session dir of the project (any/no instance)
-  for (const name of listSessionIds(projectDir)) {
+  for (const name of listSessionDirNames(projectDir)) {
     const dir = join(projectDir, 'sessions', name);
     if (excludeDir && dir === excludeDir) continue;
     if (!existsSync(join(dir, 'journal.jsonl'))) continue;

@@ -29,7 +29,7 @@ import { statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { iterateRawEntriesAsync } from '../log-stream.js';
 import { createIncrementalReconstructor } from '@ccv/core/delta-reconstructor';
-import { listSessionIds, readSession, indexSession, messagesDigest, blobRefOf } from './replay.js';
+import { listSessionDirNames, readSession, indexSession, messagesDigest, blobRefOf } from './replay.js';
 
 const MAX_REPORTED_DIFFS = 50;
 
@@ -61,13 +61,13 @@ export async function verifyV1File(v1File, opts = {}) {
   const v2Sessions = [];
   const unsupportedSessions = []; // reader version gate (spec §14): a session
   // this build can't read means the gate has a coverage hole — FAIL, don't skip.
-  for (const sid of listSessionIds(projectDir, sessionsDirName)) {
-    const session = readSession(projectDir, sid, sessionsDirName);
+  for (const dirName of listSessionDirNames(projectDir, sessionsDirName)) {
+    const session = readSession(projectDir, dirName, sessionsDirName);
     // Report the session IDENTITY (UUID from meta), not the dir name — the dir
     // is `<ts>_<uuid>` post task C; falls back to the dir name on torn meta.
-    v2Sessions.push((session.meta && session.meta.sessionId) || sid);
+    v2Sessions.push((session.meta && session.meta.sessionId) || dirName);
     if (session.unsupported) {
-      unsupportedSessions.push({ sessionId: sid, wireFormat: session.wireFormat });
+      unsupportedSessions.push({ sessionId: dirName, wireFormat: session.wireFormat });
       continue;
     }
     const { index, integrity: viol } = indexSession(session);
@@ -87,7 +87,7 @@ export async function verifyV1File(v1File, opts = {}) {
     heartbeatsV1: 0, countTokensV1: 0, teammateV1: 0, staleOrBroken: 0,
   };
   // Per-session suspicion tally, keyed by the v2 session dir name (the same
-  // value `listSessionIds` / the converter's promote loop iterate). UNCAPPED —
+  // value `listSessionDirNames` / the converter's promote loop iterate). UNCAPPED —
   // unlike `diffs` (bounded by MAX_REPORTED_DIFFS for memory/reporting), this
   // must hold EVERY suspect session so the converter can quarantine the full
   // set; capping it would silently promote corrupt sessions past diff #50.

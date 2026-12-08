@@ -128,7 +128,7 @@ export function mergeMainAgentSessions(prevSessions, entry, options = {}) {
   if (prevSessions.length === 0) {
     return [{
       userId, messages: newMessages, response: newResponse, entryTimestamp, model: entryModel, _seqEpoch: seqEpoch,
-      _sessionId: entry._sessionId || entryTimestamp,
+      _stableId: entry._stableId || entryTimestamp,
       _ccvQueuedPrompts: queuedPrompts,
       // Degraded-broken carrier: truthful prefix with a mid-session hole. Only
       // the create branches carry it (a same-session merge onto a partial base
@@ -158,7 +158,7 @@ export function mergeMainAgentSessions(prevSessions, entry, options = {}) {
     }
     return [...prevSessions, {
       userId, messages: newMessages, response: newResponse, entryTimestamp, model: entryModel, _seqEpoch: seqEpoch,
-      _sessionId: entry._sessionId || entryTimestamp,
+      _stableId: entry._stableId || entryTimestamp,
       _ccvQueuedPrompts: queuedPrompts,
       ...(entry._partialData === true && { _partialData: true }),
     }];
@@ -277,14 +277,14 @@ export function mergeMainAgentSessions(prevSessions, entry, options = {}) {
     // v3 completed 即使 resp 缺失也构造 {body:null}）。
     if (newResponse !== undefined) lastSession.response = newResponse;
     lastSession.entryTimestamp = entryTimestamp;
-    if (entry._sessionId) lastSession._sessionId = entry._sessionId;
+    if (entry._stableId) lastSession._stableId = entry._stableId;
     if (entryModel) lastSession.model = entryModel; // latest wins; model-less entries keep the stamp
     lastSession._ccvQueuedPrompts = queuedPrompts;
     return [...prevSessions];
   } else {
     return [...prevSessions, {
       userId, messages: newMessages, response: newResponse, entryTimestamp, model: entryModel, _seqEpoch: seqEpoch,
-      _sessionId: entry._sessionId || entryTimestamp,
+      _stableId: entry._stableId || entryTimestamp,
       _ccvQueuedPrompts: queuedPrompts,
       ...(entry._partialData === true && { _partialData: true }),
     }];

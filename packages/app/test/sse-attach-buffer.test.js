@@ -44,13 +44,15 @@ describe('attach-buffer: proxy write/end contract', () => {
     assert.equal(c._wireEnc, undefined, 'no encoder → sseWrite routes raw text to write()');
   });
 
-  it('stamps project/instance view scope only when provided', () => {
-    const scoped = createAttachBufferClient({ project: 'proj', instance: 'ccv-abc' });
+  it('stamps project/instance/sid view scope only when provided', () => {
+    const scoped = createAttachBufferClient({ project: 'proj', instance: 'ccv-abc', sid: 'sess-1' });
     assert.equal(scoped._ccvViewProject, 'proj');
     assert.equal(scoped._ccvViewInstance, 'ccv-abc');
+    assert.equal(scoped._ccvViewSid, 'sess-1', 'sid stamp: the launch reload must skip attached-session views');
     const bare = createAttachBufferClient({});
     assert.equal(bare._ccvViewProject, undefined);
     assert.equal(bare._ccvViewInstance, undefined);
+    assert.equal(bare._ccvViewSid, undefined);
   });
 
   it('overflows past the byte cap: clears, flags, reports, still returns true', () => {

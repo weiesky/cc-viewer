@@ -143,16 +143,21 @@ describe('AppBase.jsx workspace_started rebound wiring (2026-10)', () => {
     return end === -1 ? APPBASE_SRC.slice(start) : APPBASE_SRC.slice(start, end);
   })();
 
-  it('gates the reset/reconnect on the shared view-domain predicate (reboundScope.js)', () => {
+  it('gates the reset on the shared view-domain predicates (reboundScope.js + launch scope)', () => {
     // Closing the BOUND project makes the server re-bind to a survivor and
     // broadcast workspace_started(rebound:true, reboundFrom). WITHOUT the gate
     // every tab — including ones viewing an unrelated third project — is
-    // force-detached and blanked. WITH it, only affected tabs reset.
+    // force-detached and blanked. WITH it, only affected tabs reset. A normal
+    // (non-rebound) launch resets only views whose content the server owns —
+    // the bound view and a project-level view of the launched project
+    // (workspace-switch crosstalk fix, 2026-12).
     assert.ok(handler.includes('reboundAffectsView({'),
       'the handler must decide via the shared reboundAffectsView predicate');
     assert.ok(/const isRebound = data\.rebound === true;/.test(handler), 'rebound marker read');
-    assert.ok(/const shouldReset = !isRebound \|\| reboundAffectsThisTab;/.test(handler),
-      'a normal switch resets unconditionally; a rebound only when it affects this tab');
+    assert.ok(/const shouldReset = isRebound \? reboundAffectsThisTab : launchAffectsView;/.test(handler),
+      'a rebound resets only when it affects this tab; a normal launch resets only affected views');
+    assert.ok(handler.includes('_launchAffectsRenderedView(channel, data.projectName'),
+      'the launch predicate derives from the rendered channel scope + launched project');
   });
 
   it('re-activates the bound scope (explicit empty scope) only for an affected rebound', () => {
@@ -165,17 +170,25 @@ describe('AppBase.jsx workspace_started rebound wiring (2026-10)', () => {
       'an affected rebound must close the dead-domain channels and activateScope({sid:null,project:null,instance:null})');
   });
 
-  it('does not reconnect on a normal workspace_started (server replays on the live connection)', () => {
-    // The reconnect lives INSIDE the shouldReset block and is rebound-guarded;
-    // a normal launch keeps relying on the server's own full_reload/replay.
+  it('re-scopes the bound view cold on a normal bound-domain change; scoped views are untouched', () => {
+    // The reconnect lives INSIDE the shouldReset block and is rebound/bound-view
+    // guarded: a normal launch re-activates ONLY the bound view (its connection
+    // stamp died with the rebind; the scope-filtered reload no longer targets
+    // stale stamps) and only when the bound NAME actually changed.
     const resetAt = handler.indexOf('if (shouldReset) {');
     const reconnectAt = handler.indexOf('if (isRebound) {');
     assert.notEqual(resetAt, -1, 'shouldReset block present');
     assert.ok(reconnectAt > resetAt, 'the reconnect is inside the shouldReset block, not before it');
+    assert.ok(/else if \(boundView\) \{[\s\S]{0,2000}?reason: 'launch-rebind', overlay: false, forceCold: true/.test(handler),
+      'an affected BOUND view re-scopes cold via _activateScope (launch-rebind, forceCold past the warm gate)');
+    assert.ok(/data\.projectName !== stampProject\)\s*\{[\s\S]{0,400}?this\._activateScope/.test(handler),
+      'the cold re-scope is gated on the connection stamp (a same-name relaunch keeps the reload path)');
     // …and an UNAFFECTED tab still closes the dead-domain channels (the bound
     // stamp died for every client), without any view reset.
     assert.ok(/else if \(isRebound\) \{[\s\S]{0,200}?this\._closeReboundChannels\(data\.reboundFrom\);/.test(handler),
       'an unaffected rebound must still close the dead-domain channels');
+    assert.ok(/UNAFFECTED launch viewer[\s\S]{0,900}?this\._closeReboundChannels\(prevBoundProject\);/.test(handler),
+      'an unaffected launch viewer keeps its view but still tears down the dead bound domain');
   });
 });
 

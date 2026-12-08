@@ -27,9 +27,9 @@ export function readJsonlTolerant(path) {
   return out;
 }
 
-/** List session ids under LOG_DIR/<project>/sessions/ (or a staging sibling
- *  when the offline converter passes `sessionsDirName`). */
-export function listSessionIds(projectDir, sessionsDirName = 'sessions') {
+/** List session DIRECTORY NAMES (not session ids) under LOG_DIR/<project>/sessions/
+ *  (or a staging sibling when the offline converter passes `sessionsDirName`). */
+export function listSessionDirNames(projectDir, sessionsDirName = 'sessions') {
   const root = join(projectDir, sessionsDirName);
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);

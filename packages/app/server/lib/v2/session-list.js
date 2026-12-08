@@ -15,14 +15,14 @@
 // A repeated key means identical row inputs; any content change bumps one of
 // the two stats.
 //
-// Cache shape: Map<projectDir, Map<sid, Row>> keyed by the project dir, with
-// per-sid rows keyed by the freshness pair above. Insertion-order eviction
+// Cache shape: Map<projectDir, Map<dirName, Row>> keyed by the project dir, with
+// per-dirName rows keyed by the freshness pair above. Insertion-order eviction
 // caps the project map at MAX_PROJECTS. Rows are re-copied on return (see
 // copyRow) so callers can't mutate the cache.
 
 import { statSync, existsSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
-import { listSessionIds, readJsonlTolerant } from './replay.js';
+import { listSessionDirNames, readJsonlTolerant } from './replay.js';
 import { readPromptsHead, collectPromptsFromEvents } from '../user-prompt-extract.js';
 import { isDiscardableSession } from './session-select.js';
 import { isSupportedWireFormat, dirSizeSync } from './layout.js';
@@ -66,10 +66,11 @@ function readFirstJsonLine(path, budget = 256 * 1024) {
  *   - no "journal non-empty" guard — torn creation is tolerated as turns:0
  *
  * @returns {object|null} row {sid, dir, startTs, leader, turns, size, preview, discard}
- *   or null if the session should be skipped
+ *   (the `sid` property carries this session's DIRECTORY NAME) or null if the
+ *   session should be skipped
  */
-function summarizeSession(projectDir, sid) {
-  const dir = join(projectDir, 'sessions', sid);
+function summarizeSession(projectDir, dirName) {
+  const dir = join(projectDir, 'sessions', dirName);
   // Journal existence is the cheapest gate — a session dir without one is
   // either torn at creation or not a session at all.
   if (!existsSync(join(dir, 'journal.jsonl'))) return null;
@@ -78,7 +79,7 @@ function summarizeSession(projectDir, sid) {
   if (meta && meta.wireFormat != null && !isSupportedWireFormat(meta.wireFormat)) {
     // Reader version gate (spec §14): don't list a session this build
     // can't read — a garbage preview/turn-count is worse than absence.
-    reportSwallowed('v2-read.unsupported-wire-format', new Error(`${sid}: wireFormat=${meta.wireFormat}`));
+    reportSwallowed('v2-read.unsupported-wire-format', new Error(`${dirName}: wireFormat=${meta.wireFormat}`));
     return null;
   }
 
@@ -104,7 +105,7 @@ function summarizeSession(projectDir, sid) {
     }
   }
   if (sentinelVersion != null) {
-    reportSwallowed('v2-read.unsupported-wire-format', new Error(`${sid}: wireFormat=${sentinelVersion} (journal sentinel)`));
+    reportSwallowed('v2-read.unsupported-wire-format', new Error(`${dirName}: wireFormat=${sentinelVersion} (journal sentinel)`));
     return null;
   }
 
@@ -122,7 +123,7 @@ function summarizeSession(projectDir, sid) {
   }
 
   return {
-    sid,
+    sid: dirName,
     dir,
     startTs: (meta && meta.startTs) || '',
     leader: (meta && meta.leader) || null,
@@ -145,7 +146,7 @@ function summarizeSession(projectDir, sid) {
 
 // ─── row cache ───────────────────────────────────────────────────────────────
 
-/** Map<projectDir, Map<sid, {key, row}>> — insertion-order eviction. */
+/** Map<projectDir, Map<dirName, {key, row}>> — insertion-order eviction. */
 const _cache = new Map();
 
 function _evictProjects() {
@@ -168,22 +169,22 @@ function _evictProjects() {
  * @returns {Array<{sid, dir, startTs, leader, turns, size, preview, discard}>}
  */
 export function listV2Sessions(projectDir) {
-  const sids = listSessionIds(projectDir);
-  const sidSet = new Set(sids); // O(1) prune lookups — sids.includes() per cached sid is O(N²)
+  const dirNames = listSessionDirNames(projectDir);
+  const dirNameSet = new Set(dirNames); // O(1) prune lookups — dirNames.includes() per cached dirName is O(N²)
   let projectCache = _cache.get(projectDir);
   if (!projectCache) {
     projectCache = new Map();
     _cache.set(projectDir, projectCache);
     _evictProjects();
   }
-  // Prune deleted/migrated sessions: a sid no longer in the readdir is gone.
-  for (const sid of projectCache.keys()) {
-    if (!sidSet.has(sid)) projectCache.delete(sid);
+  // Prune deleted/migrated sessions: a dirName no longer in the readdir is gone.
+  for (const dirName of projectCache.keys()) {
+    if (!dirNameSet.has(dirName)) projectCache.delete(dirName);
   }
   const out = [];
-  for (const sid of sids) {
+  for (const dirName of dirNames) {
     try {
-      const dir = join(projectDir, 'sessions', sid);
+      const dir = join(projectDir, 'sessions', dirName);
       let key;
       try {
         const jst = statSync(join(dir, 'journal.jsonl'));
@@ -203,14 +204,14 @@ export function listV2Sessions(projectDir) {
       } catch {
         continue; // journal unreadable → skip row, never cache
       }
-      const cached = projectCache.get(sid);
+      const cached = projectCache.get(dirName);
       if (cached && cached.key === key) {
         out.push(copyRow(cached.row)); // defensive copy — callers must not mutate cache
         continue;
       }
-      const row = summarizeSession(projectDir, sid);
+      const row = summarizeSession(projectDir, dirName);
       if (row) {
-        projectCache.set(sid, { key, row });
+        projectCache.set(dirName, { key, row });
         out.push(copyRow(row));
       }
       // row === null → session skipped (wireFormat gate, sentinel, etc.) — don't cache
@@ -234,14 +235,15 @@ function copyRow(row) {
  * Summarize ONE session for the paginated list (server-side paging, 2026-07-31).
  * Same row + same cache as listV2Sessions: a key hit returns the cached row
  * without re-folding the journal; a miss computes and stores it. The caller
- * (listV2LogsPage) has already decided this sid is on the current page, so only
+ * (listV2LogsPage) has already decided this dirName is on the current page, so only
  * these sessions ever pay the summarize cost.
  *
  * @returns {object|null} row {sid, dir, startTs, leader, turns, size, preview, discard}
- *   or null if the session should be skipped (wireFormat gate, sentinel, no journal)
+ *   (the `sid` property carries this session's DIRECTORY NAME) or null if the
+ *   session should be skipped (wireFormat gate, sentinel, no journal)
  */
-export function summarizeSessionPage(projectDir, sid) {
-  const dir = join(projectDir, 'sessions', sid);
+export function summarizeSessionPage(projectDir, dirName) {
+  const dir = join(projectDir, 'sessions', dirName);
   let key;
   try {
     const jst = statSync(join(dir, 'journal.jsonl'));
@@ -260,11 +262,11 @@ export function summarizeSessionPage(projectDir, sid) {
     _cache.set(projectDir, projectCache);
     _evictProjects();
   }
-  const cached = projectCache.get(sid);
+  const cached = projectCache.get(dirName);
   if (cached && cached.key === key) return copyRow(cached.row);
-  const row = summarizeSession(projectDir, sid);
+  const row = summarizeSession(projectDir, dirName);
   if (row) {
-    projectCache.set(sid, { key, row });
+    projectCache.set(dirName, { key, row });
     return copyRow(row);
   }
   return null; // skipped (wireFormat gate, sentinel, etc.) — don't cache

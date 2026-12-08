@@ -519,7 +519,7 @@ describe('applyBatchEntryTimestamps synthetic-v2 protective branch', () => {
     const m1 = { role: 'assistant', content: 'b', _timestamp: '2026-07-30T03:43:41.000Z', _generatedTs: '2026-07-30T03:43:41.000Z', _entryTs: entryTs };
     const m2 = { role: 'user', content: 'c', _timestamp: '2026-07-30T03:43:42.000Z', _generatedTs: undefined, _entryTs: entryTs };
     const entry = { mainAgent: true, _syntheticV2: true, timestamp: entryTs, _seqEpoch: 'v2:sid:0', body: { messages: [m0, m1, m2] } };
-    const st = { timestamps: [], generatedTimestamps: [], prevMainAgentTs: null, prevEpoch: null, prevUserId: null, currentSessionId: null };
+    const st = { timestamps: [], generatedTimestamps: [], prevMainAgentTs: null, prevEpoch: null, prevUserId: null, currentStableId: null };
 
     applyBatchEntryTimestamps(st, entry);
 
@@ -538,7 +538,7 @@ describe('applyBatchEntryTimestamps synthetic-v2 protective branch', () => {
     const m0 = { role: 'user', content: 'a', _timestamp: entryTs, _entryTs: entryTs };
     const m1 = { role: 'assistant', content: 'b' }; // 缺 _timestamp（防御性）
     const entry = { mainAgent: true, _syntheticV2: true, timestamp: entryTs, _seqEpoch: 'v2:sid:0', body: { messages: [m0, m1] } };
-    const st = { timestamps: [], generatedTimestamps: [], prevMainAgentTs: null, prevEpoch: null, prevUserId: null, currentSessionId: null };
+    const st = { timestamps: [], generatedTimestamps: [], prevMainAgentTs: null, prevEpoch: null, prevUserId: null, currentStableId: null };
 
     applyBatchEntryTimestamps(st, entry);
 
@@ -556,7 +556,7 @@ describe('applyBatchEntryTimestamps synthetic-v2 protective branch', () => {
       prevMainAgentTs: 't5',
       prevEpoch: null, // 首个 v2 entry 的 prevEpoch 为 null（epochChanged 恒 false）
       prevUserId: 'legacy-user',
-      currentSessionId: 't1',
+      currentStableId: 't1',
     };
     // 紧随其后的短 v2 合成会话（3 条，<=4）
     const entryTs = '2026-07-30T03:43:40.000Z';
@@ -567,8 +567,8 @@ describe('applyBatchEntryTimestamps synthetic-v2 protective branch', () => {
 
     applyBatchEntryTimestamps(st, entry);
 
-    // 必须是新会话（currentSessionId 推进到 v2 entry ts，位置数组重置），不被 transient 丢弃
-    assert.equal(st.currentSessionId, entryTs);
+    // 必须是新会话（currentStableId 推进到 v2 entry ts，位置数组重置），不被 transient 丢弃
+    assert.equal(st.currentStableId, entryTs);
     assert.deepEqual(st.timestamps, [entryTs, entryTs, entryTs]);
   });
 });

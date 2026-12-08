@@ -23,6 +23,7 @@ import { stripContinuationArgs } from '../lib/continuation-args.js';
 import { readClaudeProjectModel } from '../lib/context-watcher.js';
 import { countLogEntries, streamRawEntriesAsync } from '../lib/log-stream.js';
 import { sseWrite } from '../lib/wire-compress.js';
+import { filterClientsByViewProject, filterClientsToProjectViewers } from '../lib/v2/view-router.js';
 
 // P2: claude continuation flags — the workspace launcher injects `-c` itself
 // (WorkspaceList's logCount heuristic), so argv scanning in cli.js never sees
@@ -81,7 +82,11 @@ export async function launchRegisteredWorkspace({ wsPath, extraArgs = [], forceN
   // is a different project and must still reset.
   let launchedInstanceKey = null;
   const prevCwd = process.env.CCV_PROJECT_DIR || '';
-  const isSameCwdSdkForceNew = !!(deps.isSdkMode && forceNew) && prevCwd === wsPath;
+  // Same-cwd forceNew adds a sibling instance to the CURRENT project (SDK "+1" and
+  // PTY "New Session" alike); a forceNew into a DIFFERENT directory is a plain
+  // switch. Gate on the EXACT cwd, not the sanitized basename.
+  const isSameCwdForceNew = !!forceNew && prevCwd === wsPath;
+  const isSameCwdSdkForceNew = !!(deps.isSdkMode && isSameCwdForceNew);
   const result = initForWorkspace(wsPath, { forceNew, preserveLiveTwin: isSameCwdSdkForceNew });
   process.env.CCV_PROJECT_DIR = wsPath;
 
@@ -176,12 +181,13 @@ export async function launchRegisteredWorkspace({ wsPath, extraArgs = [], forceN
 
   deps.setWorkspaceLaunched(true);
 
-  // Notify all SSE clients
-  // SDK +1 (sibling launch): the workspace_started carries `sibling:true` + the new
-  // instanceKey so a NON-launching client does NOT hard-reset the live sibling it is
-  // currently viewing. Only a SAME-cwd forceNew is a sibling — a forceNew into a
-  // DIFFERENT directory changes the bound project and must keep the normal reset+reload.
-  const isSiblingLaunch = isSameCwdSdkForceNew && !!launchedInstanceKey;
+  // Notify all SSE clients.
+  // Sibling launch (ANY same-cwd forceNew — SDK "+1" and PTY "New Session" alike):
+  // the workspace_started carries `sibling:true` + the new instanceKey so a
+  // NON-launching client does NOT hard-reset the live sibling it is currently
+  // viewing. Only a SAME-cwd forceNew is a sibling — a forceNew into a DIFFERENT
+  // directory changes the bound project and keeps the normal reset+reload.
+  const isSiblingLaunch = isSameCwdForceNew && !!launchedInstanceKey;
   const startedPayload = `event: workspace_started\ndata: ${JSON.stringify({ projectName: result.projectName, path: wsPath, claudeProjectModel: readClaudeProjectModel(wsPath), ...(isSiblingLaunch ? { sibling: true, instanceKey: launchedInstanceKey } : {}) })}\n\n`;
   deps.clients.forEach(client => {
     try {
@@ -189,28 +195,52 @@ export async function launchRegisteredWorkspace({ wsPath, extraArgs = [], forceN
     } catch {}
   });
 
-  // Stream a chunked broadcast to refresh the session region, avoiding a full-load OOM
-  // S6b: the live source is the v2 session dir when the v2 writer is
-  // active (a fresh workspace has no session yet → empty stream, the live
-  // feed picks up from the first request). Legacy-shaped reload frames —
-  // serveInFlight follows the wire flag, same as /events.
-  // SDK +1 (sibling): do NOT broadcast a reload at all — the other clients are still
-  // viewing the LIVE sibling's conversation, and a global empty reload would blank it.
-  // The launcher's own empty view is delivered by its ?instance= cold-load (freshLaunch).
-  const wsReloadSource = isSiblingLaunch ? '' : getLiveLogSource({ serveInFlight: !!deps.wireV3 });
-  const wsReloadTotal = isSiblingLaunch ? 0 : await countLogEntries(wsReloadSource);
-  if (!isSiblingLaunch) {
-    deps.clients.forEach(client => {
-      try { sseWrite(client, `event: load_start\ndata: ${JSON.stringify({ total: wsReloadTotal, incremental: false })}\n\n`); } catch {}
-    });
+  // Scope-filtered reload (workspace-switch crosstalk fix, 2026-12):
+  //  - recipients: PROJECT-LEVEL viewers of the launched project only — stamped
+  //    with the target OR unstamped (followers of the bound domain). Foreign
+  //    projects, instance-stamped sibling views, and attached-session (sid)
+  //    views are excluded: their baselines are owned by their own cold loads +
+  //    the scoped live feed, and a project-level reload would pour the wrong
+  //    (or another instance's) history over them. Old-bound-name tabs are
+  //    indistinguishable from explicit old-project viewers (both carry the
+  //    connect-time stamp), so they re-scope themselves client-side on the
+  //    workspace_started frame — the close-rebind contract.
+  //  - snapshot ONCE, synchronously after the workspace_started fan-out and
+  //    BEFORE the first await: a connection that joins mid-broadcast must never
+  //    receive load chunks without their load_start/load_end.
+  //  - identity: load_start/load_end carry `project` so the client can drop a
+  //    mis-routed frame defensively; load_chunk stays a bare array (shape compat
+  //    with the per-connection cold-load frames emitted by /events).
+  // Sibling: no reload at all — the other clients are still viewing the LIVE
+  // sibling's conversation, and a global empty reload would blank it. The
+  // launcher's own empty view is delivered by its ?instance= cold-load.
+  // `[...]` matters: the filters return the SAME array reference on their fast
+  // paths, which would alias the live deps.clients and let a mid-broadcast
+  // joiner receive chunks without their load_start/load_end.
+  const reloadTargets = isSiblingLaunch
+    ? []
+    : [...filterClientsToProjectViewers(
+        filterClientsByViewProject(deps.clients, result.projectName, result.projectName)
+      )];
+  if (reloadTargets.length > 0) {
+    // S6b: the live source is the v2 session dir when the v2 writer is active (a
+    // fresh workspace has no session yet → empty stream, the live feed picks up
+    // from the first request). serveInFlight follows the wire flag, same as /events.
+    const wsReloadSource = getLiveLogSource({ serveInFlight: !!deps.wireV3 });
+    const wsReloadTotal = await countLogEntries(wsReloadSource);
+    const startFrame = `event: load_start\ndata: ${JSON.stringify({ total: wsReloadTotal, incremental: false, project: result.projectName })}\n\n`;
+    for (const client of reloadTargets) {
+      try { sseWrite(client, startFrame); } catch {}
+    }
     await streamRawEntriesAsync(wsReloadSource, (raw) => {
-      deps.clients.forEach(client => {
+      for (const client of reloadTargets) {
         try { sseWrite(client, 'event: load_chunk\ndata: ['); sseWrite(client, raw.replace(/\n/g, '')); sseWrite(client, ']\n\n'); } catch {}
-      });
+      }
     });
-    deps.clients.forEach(client => {
-      try { sseWrite(client, `event: load_end\ndata: {}\n\n`); } catch {}
-    });
+    const endFrame = `event: load_end\ndata: ${JSON.stringify({ project: result.projectName })}\n\n`;
+    for (const client of reloadTargets) {
+      try { sseWrite(client, endFrame); } catch {}
+    }
   }
 
   // 1.7.0 迁移引导（P2）：切进的项目仍有未转换 v1 日志 → 对存量连接广播

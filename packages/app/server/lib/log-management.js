@@ -5,7 +5,7 @@ import { reconstructEntries } from '@ccv/core/delta-reconstructor';
 import { sanitizePathComponent, dirSizeSync, listShards } from './v2/layout.js';
 import { listV2Sessions } from './v2/adapter.js';
 import { summarizeSessionPage } from './v2/session-list.js';
-import { listSessionIds } from './v2/replay.js';
+import { listSessionDirNames } from './v2/replay.js';
 import { isLogFileName, LIVE_SESSION_MTIME_MS } from './log-file-utils.js';
 
 // wire-v2 S5 addressing (spec §12): 'v2:<project>/<session_id>' in every
@@ -14,12 +14,14 @@ import { isLogFileName, LIVE_SESSION_MTIME_MS } from './log-file-utils.js';
 // rejected before a single path join happens.
 export const V2_REF_RE = /^v2:([^/]+)\/([^/]+)$/;
 
-/** Parse a v2 addressing string → { project, sessionId } or null. */
+/** Parse a v2 addressing string → { project, dirName } or null. The second
+ *  segment is the session DIRECTORY NAME (`<ts>_<uuid>` or legacy `<uuid>`),
+ *  not necessarily a bare session UUID. */
 export function parseV2Ref(file) {
   const m = typeof file === 'string' ? file.match(V2_REF_RE) : null;
   if (!m) return null;
   if (m[1] !== sanitizePathComponent(m[1]) || m[2] !== sanitizePathComponent(m[2])) return null;
-  return { project: m[1], sessionId: m[2] };
+  return { project: m[1], dirName: m[2] };
 }
 
 export function validateLogPath(logDir, file) {
@@ -33,7 +35,7 @@ export function validateLogPath(logDir, file) {
       err.code = 'ACCESS_DENIED';
       throw err;
     }
-    const dir = join(logDir, ref.project, 'sessions', ref.sessionId);
+    const dir = join(logDir, ref.project, 'sessions', ref.dirName);
     if (!existsSync(join(dir, 'journal.jsonl'))) {
       const err = new Error('File not found');
       err.code = 'NOT_FOUND';
@@ -148,7 +150,7 @@ export function listV2LogsPage(logDir, project, { page = 1, pageSize = 50 } = {}
   // include the archived bytes — no cross-root folding needed. The shard COUNT
   // comes from a one-level readdir of each session's parts/ dir below.
   const candidates = [];
-  for (const dirName of listSessionIds(projectDir)) {
+  for (const dirName of listSessionDirNames(projectDir)) {
     let meta = null;
     try { meta = JSON.parse(readFileSync(join(projectDir, 'sessions', dirName, 'meta.json'), 'utf-8')); } catch { /* journal is self-describing */ }
     if (meta && meta.leader) continue; // teammate — folded into its leader's row
@@ -309,7 +311,7 @@ export function deleteLogFiles(logDir, files, opts = {}) {
     const ref = parseV2Ref(file);
     if (ref) {
       try {
-        const dir = join(logDir, ref.project, 'sessions', ref.sessionId);
+        const dir = join(logDir, ref.project, 'sessions', ref.dirName);
         if (!existsSync(dir)) {
           results.push({ file, error: 'Not found' });
           continue;
@@ -345,7 +347,7 @@ export function deleteLogFiles(logDir, files, opts = {}) {
         }
         const recycleDir = join(logDir, ref.project, `sessions-removed-${stamp}`);
         mkdirSync(recycleDir, { recursive: true });
-        let target = join(recycleDir, ref.sessionId);
+        let target = join(recycleDir, ref.dirName);
         if (existsSync(target)) target = `${target}-${now()}`;
         renameSync(realPath, target);
         // Sharding (2026-11): the frozen shards live INSIDE the session dir

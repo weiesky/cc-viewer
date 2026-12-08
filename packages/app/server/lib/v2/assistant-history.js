@@ -17,7 +17,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { reportSwallowed } from '../error-report.js';
 import { listShards, isSupportedWireFormat } from './layout.js';
-import { listSessionIds } from './replay.js';
+import { listSessionDirNames } from './replay.js';
 import { iterateJsonlLines } from './jsonl-read.js';
 import { extractAssistantText, sessionIdentity } from './assistant-text.js';
 
@@ -70,7 +70,7 @@ async function readMainSeqs(journalPath) {
  */
 export function listProjectSessions(projectDir) {
   const out = [];
-  for (const dirName of listSessionIds(projectDir)) {
+  for (const dirName of listSessionDirNames(projectDir)) {
     const dir = join(projectDir, 'sessions', dirName);
     const meta = readMeta(dir);
     if (meta && meta.leader) continue; // teammate session — never a mainAgent host

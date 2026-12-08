@@ -11,7 +11,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { sep, join } from 'node:path';
 
-import { filterClientsByViewProject, filterClientsByScope, projectOfSessionDir, resolveActivityFeedKey } from '../server/lib/v2/view-router.js';
+import { filterClientsByViewProject, filterClientsByScope, filterClientsToProjectViewers, projectOfSessionDir, resolveActivityFeedKey } from '../server/lib/v2/view-router.js';
 
 describe('filterClientsByViewProject', () => {
   const c = (vp) => (vp === undefined ? {} : { _ccvViewProject: vp });
@@ -156,5 +156,40 @@ describe('filterClientsByScope', () => {
     const clients = [null, instA, c('Q')];
     assert.deepEqual(filterClientsByScope(clients, 'P', null, 'P'), [instA]);
     assert.deepEqual(filterClientsByScope(clients, 'P', 'ccv-aa', 'P'), [instA]);
+  });
+});
+
+describe('filterClientsToProjectViewers', () => {
+  const c = (vp, vi, vs) => {
+    const o = {};
+    if (vp !== undefined) o._ccvViewProject = vp;
+    if (vi !== undefined) o._ccvViewInstance = vi;
+    if (vs !== undefined) o._ccvViewSid = vs;
+    return o;
+  };
+
+  it('nobody instance/sid-stamped → same array reference (fast path, no alloc)', () => {
+    const clients = [c(), c('A'), c('B')];
+    assert.equal(filterClientsToProjectViewers(clients), clients);
+  });
+
+  it('drops instance-stamped AND sid-stamped clients (a sid view of the same project included)', () => {
+    const inst = c('P', 'ccv-aa'), sidSameProj = c('P', undefined, 'sess-1'), sidNoProj = c(undefined, undefined, 'sess-2'), un = c(), projP = c('P');
+    const out = filterClientsToProjectViewers([inst, sidSameProj, un, sidNoProj, projP]);
+    assert.deepEqual(out, [un, projP], 'conversation-scoped viewers excluded');
+  });
+
+  it('null entries are kept by both paths (same null posture as filterClientsByInstance)', () => {
+    const sid = c(undefined, undefined, 'sess-1'), projP = c('P');
+    assert.deepEqual(filterClientsToProjectViewers([null, sid, undefined, projP]), [null, undefined, projP]);
+    const noStamps = [null, projP];
+    assert.equal(filterClientsToProjectViewers(noStamps), noStamps);
+  });
+
+  it('composition with filterClientsByViewProject keeps only project-level viewers of the launched project', () => {
+    const foreign = c('X'), target = c('Y'), un = c(), targetInst = c('Y', 'ccv-aa'), targetSid = c('Y', undefined, 'sess-1');
+    const clients = [foreign, target, un, targetInst, targetSid];
+    const out = filterClientsToProjectViewers(filterClientsByViewProject(clients, 'Y', 'Y'));
+    assert.deepEqual(out, [target, un]);
   });
 });

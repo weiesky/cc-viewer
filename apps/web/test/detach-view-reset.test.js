@@ -3,7 +3,7 @@
  * _runSseColdIngest 非增量空提交清零。
  *
  * 背景：点「绑定项目 tab」（如 ccbot）时路由走 handleDetachView 而非
- * handleActivateChip。旧实现只清 attachedSid/viewedProject/pinnedSessionTs，
+ * handleActivateChip。旧实现只清 attachedSid/viewedProject/pinnedStableId，
  * 不清 requests/mainAgentSessions/v2Rows，且不置遮罩——并行项目（finqa）的
  * committed 对话残留在 state 里，直到绑定项目冷加载提交；冷加载为空时
  * （empty 分支只清 fileLoading）残留永久存在。
@@ -26,7 +26,7 @@ function mkDetachHost() {
     state: {
       attachedSid: null,
       viewedProject: 'finqa-remote-cc',
-      pinnedSessionTs: 'pin-finqa',
+      pinnedStableId: 'pin-finqa',
       projectName: 'ccbot',
       requests: [{ timestamp: 't1', url: '/v1/messages' }],
       mainAgentSessions: [{ messages: [] }],
@@ -50,7 +50,7 @@ function mkDetachHost() {
       if (this._flushRafId) { this._flushRafId = null; }
       this.setState({ resumeSwitch: { uuid: this.state.projectName || 'bound' } });
       this.setState({
-        attachedSid: null, viewedProject: null, pinnedSessionTs: null,
+        attachedSid: null, viewedProject: null, pinnedStableId: null,
         requests: [], mainAgentSessions: [], v2Rows: [],
         v2RowsMeta: { totalCount: 0, hasMore: false, oldestTs: '' },
         selectedIndex: null,

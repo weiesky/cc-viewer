@@ -196,8 +196,8 @@ async function _enrichWorkspace(w, statsCache) {
     }
   } catch { }
   try {
-    const sids = await readdir(join(logDir, 'sessions'), { withFileTypes: true });
-    for (const e of sids) {
+    const sessionDirEntries = await readdir(join(logDir, 'sessions'), { withFileTypes: true });
+    for (const e of sessionDirEntries) {
       if (!e.isDirectory()) continue;
       const sessionDir = join(logDir, 'sessions', e.name);
       const unitKey = `sessions/${e.name}`;

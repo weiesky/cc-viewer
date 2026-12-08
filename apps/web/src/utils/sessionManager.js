@@ -77,7 +77,7 @@ export function resolveBubbleProducerTs(msg) {
  * 取会话的「稳定 id」—— 一致的会话身份。
  *
  * 首条消息的 `_timestamp`（= 会话起点 ts，首次赋值后不再变），它同时等于
- *   `entry._sessionId` / `AppBase._currentSessionId`（该会话为当前会话时）。
+ *   `entry._stableId` / `vm.currentStableId`（该会话为当前会话时）。
  *
  * 注意：**不要用 `session.entryTimestamp`** —— 它在每次 mergeMainAgentSessions 时被改写为
  * 最新 entry 的 ts（sessionMerge.js），会漂移，不能作身份。仅作 messages 缺失时的兜底。
@@ -88,7 +88,7 @@ export function resolveBubbleProducerTs(msg) {
 export function getSessionStableId(session) {
   if (!session) return null;
   const first = session.messages && session.messages[0];
-  return (first && first._timestamp) || session.sessionId || null;
+  return (first && first._timestamp) || session._stableId || null;
 }
 
 /**
@@ -169,7 +169,7 @@ export function getSeqEpochUuid(epoch) {
  *
  * This is the AUTHORITATIVE uuid→stableId mapping for the /resume view-attach: it
  * reads the SAME session objects that `resolveDisplaySessions` later resolves
- * against (`findIndex(s => getSessionStableId(s) === pinnedTs)`), so the returned
+ * against (`findIndex(s => getSessionStableId(s) === pinnedStableId)`), so the returned
  * id can never silently miss the way `row.startTs` can (file mtime for pure-CC
  * rows, probe-minted dirs, resume-time re-stamped snapshots). Matches by uuid,
  * NOT by a frozen ts, so the attached session's own `/clear` segment churn
@@ -322,7 +322,7 @@ export async function runPinHydration({ fetchPin, isCurrent, getDerived, effOnly
  *
  * Mutates `st` in place (same contract as before extraction):
  *   st.timestamps / st.generatedTimestamps - positional ts accumulators
- *   st.currentSessionId - stable id of the session being accumulated
+ *   st.currentStableId - stable id of the session being accumulated
  *   st.prevUserId / st.prevMainAgentTs - carry-over between entries
  * and stamps `_timestamp` / `_generatedTs` onto entry.body.messages.
  *
@@ -359,12 +359,12 @@ export function applyBatchEntryTimestamps(st, entry) {
   // session, so it must start a session even right after a long legacy one.
   const isTransient = !isSyntheticV2 && isNewSession && !postClearCheckpoint && !epochChanged && count <= 4 && prevCount > 4 && count < prevCount * 0.5;
   if (isNewSession && !isTransient) {
-    st.currentSessionId = timestamp;
+    st.currentStableId = timestamp;
     st.timestamps = [];
     st.generatedTimestamps = [];
     st.prevMainAgentTs = null; // new session start: reset to avoid cross-session bleed
-  } else if (st.currentSessionId === null) {
-    st.currentSessionId = timestamp;
+  } else if (st.currentStableId === null) {
+    st.currentStableId = timestamp;
   } else if (entry._compactContinuation === true && count < st.timestamps.length) {
     // /compact continuation (same session, NOT a boundary): the conversation was
     // rewritten to a shorter message list. Truncate the positional accumulators so
@@ -384,7 +384,7 @@ export function applyBatchEntryTimestamps(st, entry) {
     st.timestamps.push(timestamp);
     st.generatedTimestamps.push(st.prevMainAgentTs || null);
   }
-  entry._sessionId = st.currentSessionId;
+  entry._stableId = st.currentStableId;
   if (messages.length > 0) {
     for (let j = 0; j < messages.length; j++) {
       const m = messages[j];
@@ -410,7 +410,7 @@ export function applyBatchEntryTimestamps(st, entry) {
  * 直接原样返回，行为与今天逐字节一致。
  *
  * @param {Array} mainAgentSessions
- * @param {string|null} pinnedTs - 记住的会话稳定 id；null = 未锁定
+ * @param {string|null} pinnedStableId - 记住的会话稳定 id；null = 未锁定
  * @param {boolean} onlyCurrentSession - 生效的「仅展示当前会话」开关
  * @returns {{ sessions: Array, upperBoundTs: (string|null) }}
  *   upperBoundTs：pin 在中段时为下一个会话的起点 ts（供 ChatView 截断更晚会话的 sub-agent /
@@ -423,12 +423,12 @@ export function applyBatchEntryTimestamps(st, entry) {
  *   streaming overlay and truncate trailing sub-agents on the very session the
  *   user is watching.
  */
-export function resolveDisplaySessions(mainAgentSessions, pinnedTs, onlyCurrentSession) {
+export function resolveDisplaySessions(mainAgentSessions, pinnedStableId, onlyCurrentSession) {
   const sessions = Array.isArray(mainAgentSessions) ? mainAgentSessions : [];
-  if (!onlyCurrentSession || pinnedTs == null || sessions.length === 0) {
+  if (!onlyCurrentSession || pinnedStableId == null || sessions.length === 0) {
     return { sessions, upperBoundTs: null };
   }
-  const idx = sessions.findIndex(s => getSessionStableId(s) === pinnedTs);
+  const idx = sessions.findIndex(s => getSessionStableId(s) === pinnedStableId);
   // 未命中（pin 会话已不在）/ 命中末尾 → 原样（回退到展示最新）
   if (idx === -1 || idx === sessions.length - 1) {
     return { sessions, upperBoundTs: null };
@@ -552,7 +552,7 @@ export function applyInPlaceLastMsgReplace(prevSessions, entry, timestamp, isNew
     // Preserve the v2 session epoch (task B) — this path clones the session, and
     // dropping it would make the next entry's epoch-boundary check read undefined.
     _seqEpoch: lastSession._seqEpoch,
-    _sessionId: entry._sessionId || lastSession._sessionId || timestamp,
+    _stableId: entry._stableId || lastSession._stableId || timestamp,
     _ccvQueuedPrompts: entry._ccvQueuedPrompts ?? lastSession._ccvQueuedPrompts ?? [],
     ...(lastSession._partialData === true && { _partialData: true }),
   };

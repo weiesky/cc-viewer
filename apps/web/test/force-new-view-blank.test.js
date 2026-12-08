@@ -28,7 +28,7 @@ function mkHost({ chip, opts } = {}) {
       viewedProject: null,
       viewedInstance: null,
       attachedSid: 'old-sid',
-      pinnedSessionTs: 'pin-old',
+      pinnedStableId: 'pin-old',
       projectName: 'proj',
       requests: [{ timestamp: 't1', url: '/v1/messages' }],
       thinkingRequests: [{ timestamp: 't1' }],
@@ -65,12 +65,12 @@ function mkHost({ chip, opts } = {}) {
         this.setState({
           requests: [], thinkingRequests: [], mainAgentSessions: [], v2Rows: [],
           v2RowsMeta: { totalCount: 0, hasMore: false, oldestTs: '' }, selectedIndex: null,
-          pinnedSessionTs: null, contextWindow: null, serverCachedContent: null,
+          pinnedStableId: null, contextWindow: null, serverCachedContent: null,
           contextBarLocked: false, contextBarOptimistic: false,
           streamingLatest: null, isStreaming: false, turnActive: false,
         });
       }
-      this.setState({ viewedProject: chipArg.project, viewedInstance: chipInstance, attachedSid: null, pinnedSessionTs: null });
+      this.setState({ viewedProject: chipArg.project, viewedInstance: chipInstance, attachedSid: null, pinnedStableId: null });
       this._activateScope({ sid: null, project: chipArg.project, instance: chipInstance });
     },
     run() { this.handleActivateChip(chip, opts); },
@@ -95,7 +95,7 @@ describe('handleActivateChip blankView (forceNew empty view)', () => {
     assert.deepEqual(h.state.v2Rows, []);
     assert.deepEqual(h.state.v2RowsMeta, { totalCount: 0, hasMore: false, oldestTs: '' });
     assert.equal(h.state.selectedIndex, null);
-    assert.equal(h.state.pinnedSessionTs, null);
+    assert.equal(h.state.pinnedStableId, null);
     assert.equal(h.state.contextWindow, null, 'context-bar usage is cleared too (no stale residue)');
     assert.equal(h.state.serverCachedContent, null);
     assert.equal(h.state.contextBarLocked, false);
@@ -162,6 +162,6 @@ describe('AppBase.jsx source anchors (forceNew blankView drift guard)', () => {
     assert.ok(/thinkingRequests: \[\]/.test(blankBlock), 'blank clears thinkingRequests');
     assert.ok(/contextWindow: null/.test(blankBlock), 'blank clears contextWindow');
     assert.ok(/serverCachedContent: null/.test(blankBlock), 'blank clears serverCachedContent');
-    assert.ok(/pinnedSessionTs: null/.test(blankBlock), 'blank clears pinnedSessionTs');
+    assert.ok(/pinnedStableId: null/.test(blankBlock), 'blank clears pinnedStableId');
   });
 });

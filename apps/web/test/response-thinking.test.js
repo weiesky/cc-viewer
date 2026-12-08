@@ -38,7 +38,7 @@ function legacyEntry(timestamp, messages, userId, content) {
 function batchState() {
   return {
     timestamps: [], generatedTimestamps: [], prevMainAgentTs: null,
-    prevUserId: null, prevEpoch: null, currentSessionId: null,
+    prevUserId: null, prevEpoch: null, currentStableId: null,
   };
 }
 
@@ -107,8 +107,8 @@ describe('responseThinking association and restoration', () => {
     applyBatchEntryTimestamps(state, next);
     const merged = mergeMainAgentSessions(sessions, next);
     const other = mainEntry('00:05', [thinking('other session'), text('same')], { _seqEpoch: null });
-    other._sessionId = 'session-B';
-    first._sessionId = 'session-A';
+    other._stableId = 'session-B';
+    first._stableId = 'session-A';
     assert.equal(buildSessionThinkingDisplay(merged[0], buildResponseThinkingIndex([other])).restoredCount, 0);
     assert.equal(buildSessionThinkingDisplay(merged[0], buildResponseThinkingIndex([first, other])).restoredCount, 0);
   });
@@ -136,8 +136,8 @@ describe('responseThinking association and restoration', () => {
     const first = assembler.buildEntry({ sessionId: 'sid', conv: 'main', seq: 1, timestamp: 't1', mainAgent: true });
     const carrier = assembler.buildEntry({ sessionId: 'sid', conv: 'main', seq: 2, timestamp: 't2', mainAgent: true });
     const latest = assembler.buildEntry({ sessionId: 'sid', conv: 'main', seq: 3, timestamp: 't3', mainAgent: true });
-    first._sessionId = 'session-live';
-    carrier._sessionId = 'session-live';
+    first._stableId = 'session-live';
+    carrier._stableId = 'session-live';
     const requests = [first, carrier, latest];
     const state = batchState();
     let sessions = [];
@@ -162,10 +162,10 @@ describe('responseThinking association and restoration', () => {
     const entry = mainEntry('t6', [thinking('next response'), text('next')], {
       body: { messages: [{ role: 'user', content: 'old' }, previous, { role: 'user', content: 'next' }, message] },
     });
-    entry._sessionId = 'session-live';
+    entry._stableId = 'session-live';
     entry._prevMsgCount = 0;
     const requests = [
-      mainEntry('t5', [thinking('correct thought'), text('from cold tail')], { _sessionId: 'session-live' }),
+      mainEntry('t5', [thinking('correct thought'), text('from cold tail')], { _stableId: 'session-live' }),
       entry,
     ];
     const result = buildSessionThinkingDisplay(
@@ -184,7 +184,7 @@ describe('responseThinking association and restoration', () => {
     messages[3]._timestamp = 't6';
     messages[3]._generatedTs = null;
     const entry = mainEntry('t6', [thinking('new'), text('new')], { body: { messages, metadata: { user_id: 'u1' } } });
-    entry._sessionId = 'session-live';
+    entry._stableId = 'session-live';
     entry._prevMsgCount = previous.length;
     const previousEntry = mainEntry('t5', [thinking('correct thought'), text('cold answer')]);
     const result = buildSessionThinkingDisplay(sessionWith(messages), buildResponseThinkingIndex([previousEntry, entry]));
@@ -212,7 +212,7 @@ describe('responseThinking association and restoration', () => {
     const producer = mainEntry('t1', [thinking('owned thought'), text('owned answer')]);
     const carrier = mainEntry('t2', [text('next')], { body: { messages: [{ role: 'user', content: 'next' }, message] } });
     const placeholder = { ...carrier, timestamp: 't3', inProgress: true, response: undefined };
-    const other = mainEntry('t2', [thinking('other'), text('owned answer')], { _sessionId: 'other-session' });
+    const other = mainEntry('t2', [thinking('other'), text('owned answer')], { _stableId: 'other-session' });
     const result = restore(sessionWith([message]), [producer, carrier, placeholder, other]);
     assert.equal(result.contents[0][0].thinking, 'owned thought');
   });

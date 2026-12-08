@@ -14,7 +14,7 @@
 // the session dir carries every shard:
 //   <project>/sessions/<dirName>/           — active shard (live files at the root)
 //   <project>/sessions/<dirName>/parts/<N>/ — frozen shard N (N = 1,2,… oldest→newest)
-// sessions/ enumerators only ever look ONE level down (listSessionIds yields
+// sessions/ enumerators only ever look ONE level down (listSessionDirNames yields
 // session dirs; summarizeSession/readSession read the live files at the root),
 // so the nested parts/ subtree is invisible to them. A frozen shard is a
 // SELF-CONTAINED session dir (journal + responses + conversations + blobs as

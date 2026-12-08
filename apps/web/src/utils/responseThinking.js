@@ -52,7 +52,7 @@ function registerCarrierProvenance(entries, index, isMainAgent) {
   const previousByScope = new Map();
   for (const carrier of entries || []) {
     if (!carrier || !isMainAgent(carrier) || typeof carrier.timestamp !== 'string') continue;
-    const scope = `${carrier._sessionId || ''}\n${carrier._seqEpoch || ''}`;
+    const scope = `${carrier._stableId || ''}\n${carrier._seqEpoch || ''}`;
     const previous = previousByScope.get(scope);
     const messages = Array.isArray(carrier.body?.messages) ? carrier.body.messages : null;
     if (previous && messages && carrier.timestamp > previous.timestamp) {
@@ -93,7 +93,7 @@ export function buildResponseThinkingIndex(entries, isMainAgent = defaultIsMainA
     const epoch = entry._seqEpoch || null;
     const candidate = {
       content, thinking, anchors, epoch, timestamp: entry.timestamp,
-      sessionId: entry._sessionId || null,
+      stableId: entry._stableId || null,
     };
     registerNested(index, epoch, candidate.timestamp, candidate);
     if (anchors.length > 0) {
@@ -216,10 +216,10 @@ function withinLegacySession(candidate, session, message, resolvedEpoch, carrier
   const epoch = resolvedEpoch ?? session._seqEpoch ?? null;
   if (candidate.epoch || epoch) return candidate.epoch === epoch;
   if (carrier && message?._timestamp && carrier.timestamp !== message._timestamp) return false;
-  const sessionId = session._sessionId || session.sessionId;
-  const carrierSessionId = carrier?._sessionId || sessionId;
-  if (candidate.sessionId && carrierSessionId && candidate.sessionId !== carrierSessionId) return false;
-  if (candidate.sessionId && sessionId && candidate.sessionId !== sessionId) return false;
+  const stableId = session._stableId;
+  const carrierStableId = carrier?._stableId || stableId;
+  if (candidate.stableId && carrierStableId && candidate.stableId !== carrierStableId) return false;
+  if (candidate.stableId && stableId && candidate.stableId !== stableId) return false;
   const firstTs = session.messages?.[0]?._timestamp;
   const lastTs = session.entryTimestamp;
   if (firstTs && candidate.timestamp < firstTs) return false;

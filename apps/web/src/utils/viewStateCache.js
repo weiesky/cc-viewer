@@ -92,7 +92,7 @@ export function createViewStateCache({ maxProjects = MAX_PROJECTS, windowSize = 
   const store = new Map();
 
   // Capture a departing project's view state. `viewState` may carry:
-  // { requests, v2Rows, v2RowsMeta, mainAgentSessions, pinnedSessionTs,
+  // { requests, v2Rows, v2RowsMeta, mainAgentSessions, pinnedStableId,
   //   selectedIndex }. Requests/rows are tail-trimmed to the window; the
   // resume cursor (lastTs) is computed at snapshot time so a restore is a
   // plain lookup. A project with NO timestamp anywhere is still cached (the
@@ -108,7 +108,7 @@ export function createViewStateCache({ maxProjects = MAX_PROJECTS, windowSize = 
       v2Rows: trimWindow(viewState.v2Rows, windowSize),
       v2RowsMeta: viewState.v2RowsMeta && typeof viewState.v2RowsMeta === 'object' ? viewState.v2RowsMeta : { totalCount: 0, hasMore: false, oldestTs: '' },
       mainAgentSessions: Array.isArray(viewState.mainAgentSessions) ? viewState.mainAgentSessions : [],
-      pinnedSessionTs: viewState.pinnedSessionTs || null,
+      pinnedStableId: viewState.pinnedStableId || null,
       selectedIndex: Number.isInteger(viewState.selectedIndex) ? viewState.selectedIndex : null,
       snapshottedAt: Date.now(),
     };

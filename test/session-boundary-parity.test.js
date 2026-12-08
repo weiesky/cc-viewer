@@ -81,7 +81,7 @@ function runBatchLeg(fileEntries) {
   }
   slimmer.finalize(acc);
 
-  const st = { timestamps: [], generatedTimestamps: [], currentSessionId: null, prevUserId: null, prevEpoch: null, prevMainAgentTs: null, sessions: [] };
+  const st = { timestamps: [], generatedTimestamps: [], currentStableId: null, prevUserId: null, prevEpoch: null, prevMainAgentTs: null, sessions: [] };
   for (const entry of acc) {
     if (!(entry.mainAgent && entry.body && Array.isArray(entry.body.messages))) continue;
     applyBatchEntryTimestamps(st, entry);

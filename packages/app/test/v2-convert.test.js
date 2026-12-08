@@ -19,7 +19,7 @@ import { convertProject, listV1Files, listConvertibleProjects, readConvertState,
 import { startConvert, stopConvert, convertStatus, isConvertRunning } from '../server/lib/v2/convert-manager.js';
 import { migrationStatus, _resetForTest as _resetMigMemo } from '../server/lib/v2/migrate-prompt.js';
 import { verifyV1File } from '../server/lib/v2/verify.js';
-import { listSessionIds } from '../server/lib/v2/replay.js';
+import { listSessionDirNames } from '../server/lib/v2/replay.js';
 import { ensureSessionDirSync } from '../server/lib/v2/layout.js';
 import { resolveSessionDirName } from '../server/lib/v2/session-select.js';
 import { _resetForTest } from '@ccv/core/error-report';
@@ -218,7 +218,7 @@ describe('convertProject quarantine (weak, per-session verify)', () => {
   const flagVerifier = (flagUuid) => async (v1File, o) => {
     const projectDir = join(logDir, PROJECT);
     let suspectDir = null;
-    for (const dir of listSessionIds(projectDir, o.sessionsDirName)) {
+    for (const dir of listSessionDirNames(projectDir, o.sessionsDirName)) {
       try {
         const m = JSON.parse(readFileSync(join(projectDir, o.sessionsDirName, dir, 'meta.json'), 'utf8'));
         if (m.sessionId === flagUuid) suspectDir = dir;
@@ -249,7 +249,7 @@ describe('convertProject quarantine (weak, per-session verify)', () => {
     // Clean session went live; flagged session was held aside.
     assert.ok(resolveSessionDirName(join(logDir, PROJECT), SID), 'clean session promoted to sessions/');
     assert.ok(!resolveSessionDirName(join(logDir, PROJECT), SID2), 'flagged session NOT promoted to sessions/');
-    const held = listSessionIds(join(logDir, PROJECT), QUARANTINE_DIR_NAME);
+    const held = listSessionDirNames(join(logDir, PROJECT), QUARANTINE_DIR_NAME);
     assert.equal(held.length, 1, 'flagged session lives in sessions-quarantine/');
     const heldMeta = JSON.parse(readFileSync(join(logDir, PROJECT, QUARANTINE_DIR_NAME, held[0], 'meta.json'), 'utf8'));
     assert.equal(heldMeta.sessionId, SID2);

@@ -193,7 +193,7 @@ class AppBase extends React.Component {
       // 「仅展示当前会话」锁定的会话稳定 id（= 会话起点 ts）；null = 未锁定。
       // 服务端持久化（按项目），同进程多端经 SSE 实时一致。
       // 命名提示：本字段就是服务端 /api/session-pin 里的 `pinnedSessionId`（同一个值，Ts/Id 同物）。
-      pinnedSessionTs: null,
+      pinnedStableId: null,
       // /resume view-attach: which sid's stream the main chat view is currently
       // rendering (lowercased uuid), or null = follow-latest. While set, the SSE
       // is scoped to /events?sid=<uuid> and follow-latest is suspended; released
@@ -641,7 +641,7 @@ class AppBase extends React.Component {
   // 多端实时一致。本地日志模式无 server，短路不发。
   _persistPin() {
     if (this._isLocalLog) return;
-    const val = this.state.pinnedSessionTs;
+    const val = this.state.pinnedStableId;
     try {
       fetch(apiUrl('/api/session-pin'), {
         method: 'POST',
@@ -775,7 +775,7 @@ class AppBase extends React.Component {
     const ch = channel || this._channels.getRendered();
     this._v3ResetClientState(ch);
     this._rebuildRequestIndex([]);
-    if (ch) ch.vm.currentSessionId = null;
+    if (ch) ch.vm.currentStableId = null;
     // Drop buffered-but-unflushed live entries of the departing view, mirroring
     // handleDetachView / _teardownTransientLiveState: an entry pushed into
     // _pendingEntries BEFORE the switch would otherwise flush into the NEW
@@ -827,7 +827,7 @@ class AppBase extends React.Component {
       attachedSid: null,
       viewedProject: null,
       viewedInstance: null,
-      pinnedSessionTs: null,
+      pinnedStableId: null,
       requests: [],
       mainAgentSessions: [],
       v2Rows: [],
@@ -978,7 +978,7 @@ class AppBase extends React.Component {
       this.setState({
         requests: [], thinkingRequests: [], mainAgentSessions: [], v2Rows: [],
         v2RowsMeta: { totalCount: 0, hasMore: false, oldestTs: '' }, selectedIndex: null,
-        pinnedSessionTs: null, contextWindow: null, serverCachedContent: null,
+        pinnedStableId: null, contextWindow: null, serverCachedContent: null,
         contextBarLocked: false, contextBarOptimistic: false,
         // A departing mid-stream conversation must not leave its typewriter bubble / spinner
         // on the new empty view until the cold load's load_end commits.
@@ -992,7 +992,7 @@ class AppBase extends React.Component {
     // WS-side attach, this POST covers the server-side anchor for non-WS readers.
     // Multi-instance: carry the instanceKey so the server attaches THIS exact process.
     attachMainPty(chip.project, { instanceKey: chipInstance });
-    this.setState({ viewedProject: chip.project, viewedInstance: chipInstance, attachedSid: null, pinnedSessionTs: null });
+    this.setState({ viewedProject: chip.project, viewedInstance: chipInstance, attachedSid: null, pinnedStableId: null });
     // Per-session proxy: reload the proxy view for the now-active session (its own binding
     // or the global default it was seeded with), so the chip/Modal reflect THIS session.
     this._loadProxyProfiles(chipInstance);
@@ -1046,7 +1046,7 @@ class AppBase extends React.Component {
       v2Rows: this.state.v2Rows,
       v2RowsMeta: this.state.v2RowsMeta,
       mainAgentSessions: this.state.mainAgentSessions,
-      pinnedSessionTs: this.state.pinnedSessionTs,
+      pinnedStableId: this.state.pinnedStableId,
       selectedIndex: this.state.selectedIndex,
     });
   }
@@ -1063,6 +1063,15 @@ class AppBase extends React.Component {
   // reconnect on an idle stream self-heals instead of sticking to a stale pin.
   _hydratePin() {
     if (this._isLocalLog) return;
+    // Pin state is BOUND-scoped (the server's /api/session-pin reads the bound
+    // project). Hydrating while an explicit view (parallel project / instance /
+    // attached session) is rendered would compare the bound pin against the
+    // FOREIGN view's sessions and can persist a foreign session id into the new
+    // bound project's pin file (cross-project pin write).
+    const rendered = this._channels.getRendered();
+    const scope = (rendered && rendered.scope) || {};
+    if (scope.sid || scope.project || scope.instance) return;
+    if (this.state.attachedSid || this.state.viewedProject) return;
     const seq = ++this._hydratePinSeq;
     this._isHydratingPin = true;
     runPinHydration({
@@ -1074,14 +1083,14 @@ class AppBase extends React.Component {
       isCurrent: () => seq === this._hydratePinSeq && !this._unmounted,
       getDerived: () => this._derivedLatestId(),
       effOnly: () => this._effectiveOnlyCurrentSession(),
-      getLocalPin: () => this.state.pinnedSessionTs,
+      getLocalPin: () => this.state.pinnedStableId,
       adopt: (val) => {
         // /resume view-attach: a resolving hydrate must not overwrite the
         // attached session's pin (P0-2 entry point 3/3). selfHeal is separately
         // neutered because _maintainPinState's follow-latest is already exempted.
         if (this._viewAttached()) return;
         this._applyingRemotePin = true;
-        this._commitChannel(this._channels.getRendered(), { pinnedSessionTs: val }, () => { this._applyingRemotePin = false; });
+        this._commitChannel(this._channels.getRendered(), { pinnedStableId: val }, () => { this._applyingRemotePin = false; });
       },
       persistLocal: () => this._persistPin(),
       clearGate: () => { this._isHydratingPin = false; },
@@ -1098,8 +1107,8 @@ class AppBase extends React.Component {
     // segment, so the view follows the churn.
     if (this.state.attachedSid && prevState && prevState.mainAgentSessions !== this.state.mainAgentSessions) {
       const stableId = resolveTakeoverStableId(this.state.mainAgentSessions, this.state.attachedSid);
-      if (stableId && stableId !== this.state.pinnedSessionTs) {
-        this._commitChannel(this._channels.getRendered(), { pinnedSessionTs: stableId });
+      if (stableId && stableId !== this.state.pinnedStableId) {
+        this._commitChannel(this._channels.getRendered(), { pinnedStableId: stableId });
       }
     }
     this._maintainPinState(prevState);
@@ -1122,21 +1131,21 @@ class AppBase extends React.Component {
       // element: mainAgentSessions is insertion-ordered, and with interleaved
       // multi-terminal sessions or a truncated reconnect replay the tail is often
       // an old session — following it anchored (and persisted) the wrong pin.
-      const latestId = this._derivedLatestId() || this._renderedVm().currentSessionId || null;
+      const latestId = this._derivedLatestId() || this._renderedVm().currentStableId || null;
       // 始终跟随最新会话（不再只在「开关刚打开 / pin 为空」时锁一次）：这样即便持久化的 pin
       // 指向旧会话（cc-viewer 关闭期间新终端已启动，重开后 batch 重载出新会话），也会自动切到
       // 最新会话。因为没有「手动锁定任意旧会话」的 UI，「当前会话」恒等于最新会话，此推进安全。
       // 不变式：切项目那一拍这里的乐观锁不会被持久化——下面同一趟的 _hydratePin() 会同步置
       // _isHydratingPin=true，把下一拍 persist 分支挡掉（由 hydrate 的服务端真值收口），故无需在此回写。
-      if (latestId && this.state.pinnedSessionTs !== latestId) {
-        this._commitChannel(this._channels.getRendered(), { pinnedSessionTs: latestId });
+      if (latestId && this.state.pinnedStableId !== latestId) {
+        this._commitChannel(this._channels.getRendered(), { pinnedStableId: latestId });
       }
     }
 
     if (prevState && prevState.projectName !== this.state.projectName) {
       // 切项目：从服务端重新 hydrate（旧 pin 已在切换 setState 里清空）。
       this._hydratePin();
-    } else if (prevState && prevState.pinnedSessionTs !== this.state.pinnedSessionTs && this.state.projectName
+    } else if (prevState && prevState.pinnedStableId !== this.state.pinnedStableId && this.state.projectName
                && !this._applyingRemotePin && !this._isHydratingPin
                && !this._viewAttached() && !this.state.viewedProject) {
       // pin 本地变化且 projectName 稳定 → 持久化到服务端。
@@ -1149,7 +1158,7 @@ class AppBase extends React.Component {
 
   // App / Mobile render 共用：按生效的「仅展示当前会话」+ pin 切出传给 ChatView 的会话与上界。
   _displaySessionsFor(mainAgentSessions) {
-    return resolveDisplaySessions(mainAgentSessions, this.state.pinnedSessionTs, this._effectiveOnlyCurrentSession());
+    return resolveDisplaySessions(mainAgentSessions, this.state.pinnedStableId, this._effectiveOnlyCurrentSession());
   }
 
   /**
@@ -1162,7 +1171,7 @@ class AppBase extends React.Component {
     for (let i = 0; i < entries.length; i++) {
       this._processOneEntry(entries[i], i, st);
     }
-    this._renderedVm().currentSessionId = st.currentSessionId;
+    this._renderedVm().currentStableId = st.currentStableId;
     return { mainAgentSessions: st.sessions, filtered: st.filtered };
   }
 
@@ -1190,13 +1199,13 @@ class AppBase extends React.Component {
       prevEpoch: null,            // task B: 上一条 mainAgent 的 _seqEpoch，epoch 变化=确定性会话边界
       sessions: [],
       filtered: [],
-      currentSessionId: null,
+      currentStableId: null,
     };
   }
 
   /** _processEntries 的循环体原样抽取（局部变量改读写 st.*，其余逐行一致）。
    *  同步与分帧路径共用此方法 —— mergeMainAgentSessions 的调用序列/参数/
-   *  _sessionId 赋值因此与抽取前完全相同（sessionMerge 脆弱区零语义变化）。 */
+   *  _stableId 赋值因此与抽取前完全相同（sessionMerge 脆弱区零语义变化）。 */
   _processOneEntry(entry, i, st) {
     // A literal null/non-object row in a torn log is never a renderable
     // request; skip it instead of dereferencing below. The live path guards
@@ -1237,7 +1246,7 @@ class AppBase extends React.Component {
       }
     }
 
-    entry._sessionId = st.currentSessionId;
+    entry._stableId = st.currentStableId;
   }
 
   /** _processEntries 的分帧版：同一循环插入让步，调用序列与同步版完全一致。 */
@@ -1245,7 +1254,7 @@ class AppBase extends React.Component {
     const st = this._initProcessState();
     const r = await runChunkedPass(entries.length, (i) => this._processOneEntry(entries[i], i, st), ctl);
     if (r.aborted) return { aborted: true };
-    this._renderedVm().currentSessionId = st.currentSessionId;
+    this._renderedVm().currentStableId = st.currentStableId;
     return { aborted: false, mainAgentSessions: st.sessions, filtered: st.filtered };
   }
 
@@ -1982,6 +1991,32 @@ class AppBase extends React.Component {
     return !!channel && channel === this._channels.getRendered();
   }
 
+  /**
+   * Identity guard for load_start/load_chunk/load_end frames (workspace-switch
+   * crosstalk fix, 2026-12). A frame BELONGS to this channel when it carries no
+   * identity (per-connection cold loads from /events and old servers — correct
+   * by construction) or when its identity matches the view. A launch broadcast
+   * frame whose project/instance contradicts the view is FOREIGN and must be
+   * dropped before it touches any vm state. (`instanceKey` is forward-compat:
+   * today's emitters tag `project` only.) An attached-session view (sid)
+   * accepts only identity-less frames: a project identity cannot distinguish
+   * "this channel's own cold load" from "the project's latest session reload",
+   * and the latter must never replace the attached transcript.
+   */
+  _loadFrameBelongs(channel, data) {
+    if (!data || typeof data !== 'object') return true;
+    const hasIdentity = !!data.project || !!data.instanceKey;
+    if (!hasIdentity) return true;
+    const scope = (channel && channel.scope) || {};
+    // Attach only ever scopes the RENDERED view (taps are read unfiltered —
+    // the channel's own scope.sid is the per-channel case).
+    if (scope.sid || (this._isRenderedChannel(channel) && this.state.attachedSid)) return false;
+    const viewProject = scope.project || this.state.projectName || '';
+    if (data.project && viewProject && data.project !== viewProject) return false;
+    if (data.instanceKey && scope.instance && data.instanceKey !== scope.instance) return false;
+    return true;
+  }
+
   // 心跳续期：命名事件不经过 manager 的 onmessage 触达路径，必须显式续期，
   // 否则 45s 看门狗会在只收命名帧（ping 等）的连接上误判断开。
   _touchChannel(channel) {
@@ -2573,7 +2608,7 @@ class AppBase extends React.Component {
         v2Rows: cached.v2Rows,
         v2RowsMeta: cached.v2RowsMeta,
         mainAgentSessions: cached.mainAgentSessions,
-        pinnedSessionTs: cached.pinnedSessionTs,
+        pinnedStableId: cached.pinnedStableId,
         selectedIndex: cached.selectedIndex,
       });
       // A cache hit means the view is already complete — clear the switch
@@ -2766,12 +2801,30 @@ class AppBase extends React.Component {
    *  always (its ?project stamp is the dead name) plus any channel scoped to
    *  the departed project. */
   _closeReboundChannels(reboundFrom) {
+    const renderedKey = (this._channels.getRendered() || {}).key;
     for (const key of this._channels.keys()) {
+      if (key === renderedKey) continue; // never close the channel the user is looking at (freeze + dead re-click)
       const scope = scopeOfKey(key);
       if (key === BOUND_CHANNEL_KEY || (reboundFrom && scope.project === reboundFrom)) {
         this._channels.close(key);
       }
     }
+  }
+
+  /**
+   * Does a NON-rebound workspace_started touch the view this channel renders?
+   * (Crosstalk fix, 2026-12.) The bound view follows the server's rebind, and a
+   * project-level view of the LAUNCHED project gets refilled by the
+   * scope-filtered reload — both are "affected". Explicitly scoped views keep
+   * their own baselines: an attached session (sid), a specific instance, or a
+   * foreign project must never be reset by another tab's launch.
+   */
+  _launchAffectsRenderedView(channel, projectName) {
+    const scope = (channel && channel.scope) || {};
+    if (scope.sid || this.state.attachedSid) return false;   // attached session: pinned transcript
+    if (scope.instance) return false;                        // instance view: owned by its own cold load
+    if (scope.project) return !projectName || scope.project === projectName;
+    return true;                                             // bound channel: follows the rebind
   }
 
   // ── channel 绑定 / 帧分发 ────────────────────────────────
@@ -2801,7 +2854,16 @@ class AppBase extends React.Component {
     // 不经过重连预算路径，故不能只在显式重连时同步，否则原生重连期间他端改的 pin 会一直 stale
     // 到下次 session_pin 或切项目。GET 幂等，_applyingRemotePin 防回写。pin 是 bound 作用域的
     // 状态 —— 只有 bound channel 的连线需要同步。
-    if (channel.key === BOUND_CHANNEL_KEY) this._hydratePin();
+    if (channel.key === BOUND_CHANNEL_KEY) {
+      this._hydratePin();
+      // Record the project this bound connection's server-side stamp carries
+      // (the server's _ccvViewProject is frozen at /events connect). The
+      // workspace_started launch branch gates the cold re-scope on THIS, not on
+      // state.projectName — handleWorkspaceLaunch's POST response may update
+      // projectName BEFORE the frame lands, which would otherwise mask the
+      // staleness and leave the tab blank (launcher response-first race).
+      channel.vm.stampProject = this.state.projectName || '';
+    }
     // Connected == healthy: clear the reconnect counter on EVERY successful
     // open (native EventSource auto-reconnect fires onopen too, not just the
     // manager's budget path). The old `_onLoadEnd` clear at :2586 only runs for
@@ -2929,6 +2991,12 @@ class AppBase extends React.Component {
     try {
       const data = JSON.parse(event.data);
       const vm = channel.vm;
+      // Identity guard FIRST (crosstalk fix): a launch broadcast for another
+      // project/instance must not touch this channel at all — not even the shard
+      // cursor, which used to be written before the rendered check (tap channels
+      // included). `loadForeign` latches the drop for the identity-less chunks.
+      if (!this._loadFrameBelongs(channel, data)) { vm.loadForeign = true; return; }
+      vm.loadForeign = false;
       // Sharding (2026-11): every load_start may carry a `shard` block — the
       // hasMore cursor for "load earlier history". The ACTIVE-shard cold load
       // reports shards only when frozen `.part<N>` dirs exist. Track it on the
@@ -3000,6 +3068,7 @@ class AppBase extends React.Component {
   }
 
   _onLoadChunk(channel, event) {
+    if (channel.vm && channel.vm.loadForeign) return; // chunks of a foreign load (untagged): latched by _onLoadStart
     if (!this._isRenderedChannel(channel)) return; // tap: see _onLoadStart
     try {
       const chunk = JSON.parse(event.data);
@@ -3045,6 +3114,22 @@ class AppBase extends React.Component {
   }
   _onLoadEnd(channel, event) {
     const vm = channel.vm;
+    // Foreign load latched by _onLoadStart: drop it wholesale (a tap clears the
+    // buffered chunks exactly like its own dropped loads), then unlatch.
+    if (vm.loadForeign) {
+      vm.loadForeign = false;
+      if (!this._isRenderedChannel(channel)) { vm.chunkedEntries = []; vm.chunkedTotal = 0; }
+      return;
+    }
+    // The launch reload tags load_end with `project`; re-check identity (the
+    // start may have predated this client build's latch, e.g. a lost load_start).
+    // Legacy/per-connection `data: {}` carries no identity and is accepted; a
+    // malformed payload is treated as identity-less (every server emitter sends
+    // valid JSON, but an SSE parse failure must not wedge the load).
+    let endData = null;
+    try { endData = JSON.parse(event.data || '{}'); }
+    catch (e) { reportSwallowed('sse.load_end.parse', e); }
+    if (!this._loadFrameBelongs(channel, endData)) return;
     if (!this._isRenderedChannel(channel)) {
       // Tap channel: its own load never commits (see _onLoadStart) — drop the
       // buffered chunks; a ?since resume at the next switch covers the window.
@@ -3270,11 +3355,12 @@ class AppBase extends React.Component {
       // The dir-only rebind sends NO broadcast at all (name unchanged → every
       // client's stamp still matches), so this only ever runs for a full rebind.
       const isRebound = data.rebound === true;
-      // SDK same-cwd +1 (sibling launch): the server tags workspace_started with
-      // sibling:true when a fresh sibling was ADDED alongside the live one. A client that
-      // did NOT initiate this launch (no pending _recentLaunchPin) must NOT hard-reset — it
-      // is still viewing the live sibling's conversation, and a reset would blank it. The
-      // launcher's own pin is handled by the _recentLaunchPin branch below.
+      // Sibling launch (ANY same-cwd forceNew — SDK "+1" and PTY "New Session"
+      // alike): the server tags workspace_started with sibling:true when a fresh
+      // sibling was ADDED alongside the live one. A client that did NOT initiate
+      // this launch (no pending _recentLaunchPin) must NOT hard-reset — it is
+      // still viewing the live sibling's conversation, and a reset would blank
+      // it. The launcher's own pin is handled by the _recentLaunchPin branch below.
       if (data.sibling === true && !isRebound && !(this._recentLaunchPin && this._recentLaunchPin.project === (data.projectName || ''))) {
         return; // not the launcher — keep viewing the live sibling untouched
       }
@@ -3308,14 +3394,20 @@ class AppBase extends React.Component {
       // the new stamp, while ping keeps the watchdog alive). Mirror the
       // rebound teardown for that case (same as _onWorkspaceStopped does).
       const prevBoundProject = this.state.projectName || '';
-      // A normal (non-rebound) workspace_started is an authoritative switch
-      // for every client — reset unconditionally, exactly as before.
-      const shouldReset = !isRebound || reboundAffectsThisTab;
+      // A new project context may re-fire the one-shot migrate guide — reset the
+      // guard for EVERY tab (unaffected viewers will switch into this project
+      // later), independent of the content-reset predicate below.
+      this._migratePromptShown = false;
+      // Crosstalk fix (2026-12): a NON-rebound launch only resets views whose
+      // content the server now owns — the bound view (follows the rebind) and a
+      // project-level view of the LAUNCHED project. Explicitly scoped views
+      // (a foreign project, a specific instance, an attached session) keep
+      // their own baselines: another tab's switch must never blank them.
+      const launchAffectsView = this._launchAffectsRenderedView(channel, data.projectName || '');
+      const boundView = channel.key === BOUND_CHANNEL_KEY;
+      const boundDomainChanged = !!(prevBoundProject && data.projectName && data.projectName !== prevBoundProject);
+      const shouldReset = isRebound ? reboundAffectsThisTab : launchAffectsView;
       if (shouldReset) {
-        // 新项目语境：允许迁移引导针对切入的项目再弹一次（P2 one-shot 守卫复位）。
-        // (Unaffected rebound tabs keep their one-shot guards — nothing about
-        // their project changed, so no guide should re-fire.)
-        this._migratePromptShown = false;
         // 取消旧动画，防止旧 full_reload 回调覆盖新数据
         if (this._loadingCountTimer) {
           cancelAnimationFrame(this._loadingCountTimer);
@@ -3329,9 +3421,9 @@ class AppBase extends React.Component {
         clearTaskStore(); // old project's task checklist must not linger into the new session
         clearSdkTaskTracker(); // SDK-mode tracker mirrors the same lifecycle
         // 切项目要连当前 session id 一并清掉：否则 _maintainPinState 的 lazy-lock 兜底
-        // (getSessionStableId(null) || vm.currentSessionId) 会拿旧项目的会话 id 误锁新项目，
+        // (getSessionStableId(null) || vm.currentStableId) 会拿旧项目的会话 id 误锁新项目，
         // 在 hydrate GET 抢先返回前可能把旧 id POST 进新项目的 pin 文件。
-        channel.vm.currentSessionId = null;
+        channel.vm.currentStableId = null;
         // This view IS the one being force-detached: drop the attach so a
         // stale attach can't re-assert the old project's session under the
         // new binding.
@@ -3353,7 +3445,7 @@ class AppBase extends React.Component {
           v2RowsMeta: { totalCount: 0, hasMore: false, oldestTs: '' },
           mainAgentSessions: [],
           // 切项目：清空旧项目 pin，由 App.componentDidUpdate 按新 projectName 重新 hydrate
-          pinnedSessionTs: null,
+          pinnedStableId: null,
           selectedIndex: null,
           streamingLatest: null,
           isStreaming: false,
@@ -3381,23 +3473,57 @@ class AppBase extends React.Component {
         // scope COLD with an explicit empty scope so the new connection stamps
         // the NEW bound project — `_activateScope` takes the scope explicitly,
         // never read this.state here (setState hasn't flushed).
-        // Only a rebound reconnects here — a normal workspace_started is
-        // followed by the server's own full_reload/replay on the existing
-        // connection, exactly as before.
         if (isRebound) {
           this._closeReboundChannels(data.reboundFrom);
           this._activateScope({ sid: null, project: null, instance: null }, { reason: 'rebound' });
-        } else if (prevBoundProject && data.projectName && data.projectName !== prevBoundProject) {
-          // Non-rebound bound-domain change (another tab launched a new
-          // workspace): close channels stamped with the dead bound name (the
-          // bound channel itself + any tap scoped to it). A same-name relaunch
-          // sends no such frame, so single-workspace byte-parity is preserved.
-          this._closeReboundChannels(prevBoundProject);
+        } else if (boundView) {
+          // Bound view: re-scope COLD when this connection's server-side stamp
+          // is now stale — the scope-filtered reload no longer targets stale
+          // stamps (the close-rebind contract). Gate on the stamp recorded at
+          // connect (vm.stampProject), NOT state.projectName: the launcher's
+          // own POST response may already have set projectName to the new name
+          // before this frame landed (response-first race), which would mask
+          // the staleness and strand the tab on a dead feed. A relaunch whose
+          // stamp still matches keeps the live connection + reload (no storm).
+          // Honor an EMPTY-string stamp (a '' stamp means "connected before
+          // anything was bound" — just as stale after a launch as an old name),
+          // so only fall back to prevBoundProject when no stamp was recorded.
+          const stampProject = channel.vm.stampProject !== undefined ? channel.vm.stampProject : prevBoundProject;
+          // `data.projectName !== stampProject` covers BOTH the ''→name first
+          // bind (stamp '') and a real rename; the response-first race is
+          // unmasked because stampProject predates the POST's projectName set.
+          if (data.projectName && data.projectName !== stampProject) {
+            this._closeReboundChannels(prevBoundProject);
+            // forceCold: a SAME-channel warm/warm-stale re-activation would
+            // reuse the still-fresh-but-stale-stamped socket (it was committed
+            // and the heartbeat is alive), so the rebind must bypass the warm
+            // gate to open a fresh, correctly-stamped connection.
+            this._activateScope({ sid: null, project: null, instance: null }, { reason: 'launch-rebind', overlay: false, forceCold: true });
+          }
+        } else {
+          // Project-level view of the LAUNCHED project: its own ?project stamp
+          // stays valid, so the scope-filtered reload refills it on the same
+          // connection. Only dead bound-domain channels (bound + taps scoped to
+          // the old bound name) are torn down.
+          if (boundDomainChanged) this._closeReboundChannels(prevBoundProject);
         }
       } else if (isRebound) {
         // Unaffected tab: its VIEW stays, but the bound channel's scope domain
         // is gone regardless (the bound name changed for every client).
         this._closeReboundChannels(data.reboundFrom);
+      } else {
+        // UNAFFECTED launch viewer (explicit foreign project / instance / sid):
+        // keep content and live feed intact — another tab's switch must never
+        // blank it (the crosstalk class). Only track the new bound domain.
+        this._applyDocTitle(data.projectName || '');
+        this.setState({
+          projectName: data.projectName || '',
+          claudeProjectModel: (typeof data.claudeProjectModel === 'string' && data.claudeProjectModel) ? data.claudeProjectModel : null,
+        });
+        // The old bound domain died for every client: close the bound channel
+        // and any tap scoped to the dead name, or a later warm switch would
+        // paint the dead session (same hazard as the shouldReset path above).
+        if (boundDomainChanged) this._closeReboundChannels(prevBoundProject);
       }
     } catch (e) { reportSwallowed('sse.workspace_started', e); }
   }
@@ -3409,7 +3535,7 @@ class AppBase extends React.Component {
     this._rebuildRequestIndex([]);
     clearTaskStore(); // same as workspace_started: drop the old session's checklist
     clearSdkTaskTracker(); // SDK-mode tracker mirrors the same lifecycle
-    channel.vm.currentSessionId = null; // same as workspace_started: clear the old session id so lazy-lock can't misfire
+    channel.vm.currentStableId = null; // same as workspace_started: clear the old session id so lazy-lock can't misfire
     // No bound project survives: every channel's scope domain is gone.
     for (const key of this._channels.keys()) {
       const ch = this._channels.get(key);
@@ -3430,7 +3556,7 @@ class AppBase extends React.Component {
       requests: [],
       mainAgentSessions: [],
       projectName: '',
-      pinnedSessionTs: null,
+      pinnedStableId: null,
       attachedSid: null, // switching projects is an authoritative boundary: force-detach any attach
       viewedProject: null,
       viewedInstance: null,
@@ -3485,7 +3611,7 @@ class AppBase extends React.Component {
 
   // Task checklist HUD feed (task-bridge hooks → server task-state full
   // snapshot). No sessionId guard on the client side: the snapshot id is a
-  // Claude Code session UUID while vm.currentSessionId is ccv's ts-based id —
+  // Claude Code session UUID while vm.currentStableId is ccv's ts-based id —
   // different identity spaces. Freshness is instead guaranteed by the
   // clear-points (workspace_started/stopped) plus the server's
   // session-boundary resets and per-connection snapshot replay.
@@ -3656,13 +3782,13 @@ class AppBase extends React.Component {
       if (this._viewAttached()) return;
       const data = JSON.parse(event?.data || '{}');
       const r = resolveHydratedPin(data.pinnedSessionId, this._derivedLatestId(), this._effectiveOnlyCurrentSession());
-      if (r.adopt && r.value !== channel.vm.react.pinnedSessionTs) {
+      if (r.adopt && r.value !== channel.vm.react.pinnedStableId) {
         this._applyingRemotePin = true;
         // Route through the single commit choke point: it writes vm.react and,
         // when this is the rendered channel, mirrors to this.state (invoking cb
         // after setState). A background bound channel gets only its own slice —
         // a later warm switch carries it. No manual vm.react double-write.
-        this._commitChannel(channel, { pinnedSessionTs: r.value }, () => { this._applyingRemotePin = false; });
+        this._commitChannel(channel, { pinnedStableId: r.value }, () => { this._applyingRemotePin = false; });
         // NOTE: the task checklist is deliberately NOT cleared on pin
         // adoption — the strip is live-session truth, and any clear would
         // be defeated by the next task_update / reconnect snapshot anyway
@@ -4131,9 +4257,9 @@ class AppBase extends React.Component {
           // SSE 实时流每条 entry 都是完整 request+response，不存在"中间态"；
           // 历史代码曾在此处 `if (isTransient) continue` 跳过极短 entry 防中间态污染，
           // 但这会把真实的 /clear → 短对话（如 "hi"）也丢掉 —— 交给 mergeMainAgentSessions
-          // 的 skipTransientFilter: true 统一放行，isNewSession 单独驱动 vm.currentSessionId。
+          // 的 skipTransientFilter: true 统一放行，isNewSession 单独驱动 vm.currentStableId。
           if (isNewSession) {
-            vm.currentSessionId = timestamp;
+            vm.currentStableId = timestamp;
             // 新 session 起点：reset prevMainAgentTs 防跨 session 串场（旧 session 的末尾 ts
             // 不应作为新 session 第一条 assistant msg 的"生成时 ts"）
             vm.prevMainAgentTs = null;
@@ -4156,8 +4282,8 @@ class AppBase extends React.Component {
             // 开启「仅展示当前会话」时，跟随本窗口新会话：把 pin 推进到新会话起点 ts
             //（= 新会话 messages[0]._timestamp，与 getSessionStableId 一致）。
             if (this._effectiveOnlyCurrentSession()) _newPinTs = timestamp;
-          } else if (vm.currentSessionId === null) {
-            vm.currentSessionId = timestamp;
+          } else if (vm.currentStableId === null) {
+            vm.currentStableId = timestamp;
           }
 
           // 赋 _timestamp 和 _generatedTs（assistant 角色新增 msg 拿 prevMainAgentTs 反映生成时 ts）
@@ -4181,8 +4307,8 @@ class AppBase extends React.Component {
           vm.prevMainAgentTs = timestamp;
         }
 
-        // 标记 entry 的 _sessionId
-        entry._sessionId = vm.currentSessionId;
+        // 标记 entry 的 _stableId
+        entry._stableId = vm.currentStableId;
       }
 
       let selectedIndex = prev.selectedIndex;
@@ -4212,13 +4338,13 @@ class AppBase extends React.Component {
         thinkingRequests,
         mainAgentSessions,
         ...(shouldClearStreaming && { streamingLatest: null }),
-        ...(_newPinTs != null && { pinnedSessionTs: _newPinTs }),
+        ...(_newPinTs != null && { pinnedStableId: _newPinTs }),
       });
       const globals = { cacheExpireAt, cacheType };
       // B2 detach: a genuine new-primary boundary released the attach — clear
       // the durable attach + pin so follow-latest resumes (the takeover lock was
       // already released above; the SSE re-scope runs in the callback).
-      if (_detachedView) { globals.attachedSid = null; globals.pinnedSessionTs = null; }
+      if (_detachedView) { globals.attachedSid = null; globals.pinnedStableId = null; }
       this.setState(globals, () => {
         // B2 detach follow-through: re-scope the SSE back to no-sid and restore
         // follow-latest now that the view is no longer attached. Runs in the
@@ -4463,7 +4589,7 @@ class AppBase extends React.Component {
         const ch = this._channels.getRendered();
         this._teardownTransientLiveState(ch);
         this._rebuildRequestIndex([]);
-        if (ch) ch.vm.currentSessionId = null; // same as workspace_started: clear the old session id so lazy-lock can't misfire
+        if (ch) ch.vm.currentStableId = null; // same as workspace_started: clear the old session id so lazy-lock can't misfire
         // Returned to the workspace list (no bound project) — drop the persisted workspace.
         clearViewedWorkspace();
         this._boundInstance = null;
@@ -4471,7 +4597,7 @@ class AppBase extends React.Component {
         this._commitChannel(ch, {
           requests: [],
           mainAgentSessions: [],
-          pinnedSessionTs: null,
+          pinnedStableId: null,
           selectedIndex: null,
           streamingLatest: null,
           contextBarLocked: false,

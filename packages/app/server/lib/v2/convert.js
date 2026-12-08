@@ -33,7 +33,7 @@ import { V2Writer } from './v2-writer.js';
 import { verifyV1File } from './verify.js';
 import { parseUserId } from './identity.js';
 import { sanitizePathComponent, writeFileAtomicSync, sessionPaths } from './layout.js';
-import { listSessionIds } from './replay.js';
+import { listSessionDirNames } from './replay.js';
 import { resolveSessionDirName } from './session-select.js';
 
 export const STAGING_DIR_NAME = 'sessions-migrating';
@@ -291,7 +291,7 @@ export async function convertProject(logDir, project, opts = {}) {
     // (user 2026-07-15). `suspectSessions` is uncapped, so a >50-diff file still
     // yields the complete quarantine set.
     const quarantineSids = new Map(); // staged dir name → reasons[] (merged across files)
-    if (doVerify && listSessionIds(projectDir, STAGING_DIR_NAME).length > 0) {
+    if (doVerify && listSessionDirNames(projectDir, STAGING_DIR_NAME).length > 0) {
       state.status = 'verifying';
       state.verifyTotal = state.files.length;
       writeConvertState(projectDir, state);
@@ -345,16 +345,16 @@ export async function convertProject(logDir, project, opts = {}) {
     // ---- promote staging → sessions/ (same volume, per-session atomic) ------
     const stagingRoot = join(projectDir, STAGING_DIR_NAME);
     const quarantineRoot = join(projectDir, QUARANTINE_DIR_NAME);
-    if (listSessionIds(projectDir, STAGING_DIR_NAME).length > 0) {
+    if (listSessionDirNames(projectDir, STAGING_DIR_NAME).length > 0) {
       mkdirSync(join(projectDir, 'sessions'), { recursive: true }); // fresh project: parent may not exist yet
     }
-    for (const sid of listSessionIds(projectDir, STAGING_DIR_NAME)) {
-      const staged = join(stagingRoot, sid);
-      // Task C: `sid` is the staged dir name `<ts>_<uuid>`. A LIVE dual-write dir
+    for (const dirName of listSessionDirNames(projectDir, STAGING_DIR_NAME)) {
+      const staged = join(stagingRoot, dirName);
+      // Task C: `dirName` is the staged dir name `<ts>_<uuid>`. A LIVE dual-write dir
       // for the same UUID may carry a DIFFERENT ts prefix, so detect the
       // collision by UUID (from the staged meta.sessionId), not the exact name.
-      let stagedUuid = sid;
-      try { stagedUuid = JSON.parse(readFileSync(join(staged, 'meta.json'), 'utf-8')).sessionId || sid; } catch { /* fall back to name */ }
+      let stagedUuid = dirName;
+      try { stagedUuid = JSON.parse(readFileSync(join(staged, 'meta.json'), 'utf-8')).sessionId || dirName; } catch { /* fall back to name */ }
       if (resolveSessionDirName(projectDir, stagedUuid)) {
         // A dual-write session appeared for this uuid mid-conversion — live data
         // wins (authoritative), so drop the staged copy even if it was flagged.
@@ -364,16 +364,16 @@ export async function convertProject(logDir, project, opts = {}) {
       // Verify flagged this session: hold it in `sessions-quarantine/` for
       // inspection instead of promoting corrupt data into the live view. The
       // migration still completes; the user is told which sessions were held.
-      if (quarantineSids.has(sid)) {
+      if (quarantineSids.has(dirName)) {
         mkdirSync(quarantineRoot, { recursive: true });
-        const held = join(quarantineRoot, sid);
+        const held = join(quarantineRoot, dirName);
         rmSync(held, { recursive: true, force: true }); // idempotent across re-runs
         renameSync(staged, held);
         state.sessionsQuarantined++;
-        state.quarantined.push({ sessionId: sid, uuid: stagedUuid, reasons: quarantineSids.get(sid) });
+        state.quarantined.push({ sessionId: dirName, uuid: stagedUuid, reasons: quarantineSids.get(dirName) });
         continue;
       }
-      const target = sessionPaths(logDir, project, sid).dir;
+      const target = sessionPaths(logDir, project, dirName).dir;
       // sidSources is keyed by the UUID (ingest time), not the staged dir name.
       const src = sidSources.get(stagedUuid);
       if (src && src.size > 0) {
@@ -392,7 +392,7 @@ export async function convertProject(logDir, project, opts = {}) {
     // left is junk (.DS_Store from Finder browsing, real-data 2026-07-14).
     // Guard on "no session dirs remain" before the recursive removal.
     try {
-      if (existsSync(stagingRoot) && listSessionIds(projectDir, STAGING_DIR_NAME).length === 0) {
+      if (existsSync(stagingRoot) && listSessionDirNames(projectDir, STAGING_DIR_NAME).length === 0) {
         rmSync(stagingRoot, { recursive: true, force: true });
       }
     } catch { /* leftover staging dir is cosmetic — never fail a completed migration on it */ }

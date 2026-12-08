@@ -15,9 +15,10 @@
 // entries), so the conversation stalls until a manual refresh re-cold-loads.
 //
 // The fix is a per-connection buffer proxy: while the cold load runs, a
-// stand-in client — stamped with the SAME _ccvViewProject/_ccvViewInstance as
-// the eventual registrable so the existing feed routing delivers exactly the
-// frames this connection is owed — sits in deps.clients and queues every SSE
+// stand-in client — stamped with the SAME _ccvViewProject/_ccvViewInstance/
+// _ccvViewSid as the eventual registrable so the existing feed routing (and
+// the launch reload's project-viewer filter) delivers exactly the frames this
+// connection is owed — sits in deps.clients and queues every SSE
 // frame instead of writing a socket. After load_end (and kv/context), the
 // queued frames are replayed through the real sink in emission order, then the
 // proxy is swapped for the real registrable in one synchronous block (no
@@ -51,10 +52,10 @@ const CONV_FRAME_PREFIX = 'event: v3_conv\ndata: ';
  * (uncompressed) SSE text straight to write(), and write() ALWAYS returns true
  * so the backpressure-kill branch never fires for a proxy.
  *
- * @param {{project?: string, instance?: string, maxBytes?: number,
+ * @param {{project?: string, instance?: string, sid?: string, maxBytes?: number,
  *          onOverflow?: (bytes: number) => void}} opts
  */
-export function createAttachBufferClient({ project, instance, maxBytes, onOverflow } = {}) {
+export function createAttachBufferClient({ project, instance, sid, maxBytes, onOverflow } = {}) {
   const limit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : ATTACH_BUFFER_MAX_BYTES;
   const client = {
     destroyed: false,
@@ -93,6 +94,7 @@ export function createAttachBufferClient({ project, instance, maxBytes, onOverfl
   // exactly the frames the eventual client should receive.
   if (project) client._ccvViewProject = project;
   if (instance) client._ccvViewInstance = instance;
+  if (sid) client._ccvViewSid = sid;
   return client;
 }
 

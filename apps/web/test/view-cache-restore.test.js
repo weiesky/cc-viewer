@@ -25,7 +25,7 @@ function mkFlow() {
   const cache = createViewStateCache();
   return {
     cache,
-    state: { viewedProject: null, projectName: 'bound', requests: [], v2Rows: [], v2RowsMeta: { totalCount: 0, hasMore: false, oldestTs: '' }, mainAgentSessions: [], pinnedSessionTs: null, selectedIndex: null, resumeSwitch: null },
+    state: { viewedProject: null, projectName: 'bound', requests: [], v2Rows: [], v2RowsMeta: { totalCount: 0, hasMore: false, oldestTs: '' }, mainAgentSessions: [], pinnedStableId: null, selectedIndex: null, resumeSwitch: null },
     url: null,
     hasViewCache: false,
     _hasViewCache: false,
@@ -50,7 +50,7 @@ function mkFlow() {
       if (cached && cached.lastTs) {
         this.url = `/events?project=${wantProject}&since=${cached.lastTs}&cc=${cached.count}`;
         this._hasViewCache = true;
-        this.setState({ requests: cached.requests, v2Rows: cached.v2Rows, v2RowsMeta: cached.v2RowsMeta, mainAgentSessions: cached.mainAgentSessions, pinnedSessionTs: cached.pinnedSessionTs, selectedIndex: cached.selectedIndex });
+        this.setState({ requests: cached.requests, v2Rows: cached.v2Rows, v2RowsMeta: cached.v2RowsMeta, mainAgentSessions: cached.mainAgentSessions, pinnedStableId: cached.pinnedStableId, selectedIndex: cached.selectedIndex });
         if (this.state.resumeSwitch) this._clearResumeSwitch();
       } else {
         this.url = `/events?project=${wantProject}&limit=400`;

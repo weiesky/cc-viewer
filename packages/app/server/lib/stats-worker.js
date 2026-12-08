@@ -7,7 +7,7 @@
 import { parentPort } from 'node:worker_threads';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { readJsonlTolerant, listSessionIds } from './v2/replay.js';
+import { readJsonlTolerant, listSessionDirNames } from './v2/replay.js';
 import { dirSizeSync } from './v2/layout.js';
 import { isDiscardableSession } from './v2/session-select.js';
 import { reportSwallowed } from '../lib/error-report.js';
@@ -173,7 +173,7 @@ function generateProjectStats(projectDir, projectName, onlyFile) {
 
   // Scan units = v2 session dirs. The cache key is the journal's size+mtime:
   // every request/completion appends journal lines, so any change moves it.
-  const sessionIds = listSessionIds(projectDir).sort();
+  const sessionDirNames = listSessionDirNames(projectDir).sort();
   // Proxy retry shards (proxy_YYYY-MM-DD.jsonl) live at the project top level
   // and can exist without any v2 session (proxy-only usage) — only bail out
   // when BOTH are absent so aggregateProxyStats still runs for proxy-only dirs.
@@ -186,14 +186,14 @@ function generateProjectStats(projectDir, projectName, onlyFile) {
       if (f.startsWith('proxy_') && f.endsWith('.jsonl')) { hasProxyFiles = true; break; }
     }
   } catch { /* unreadable project dir → nothing to aggregate from it either */ }
-  if (sessionIds.length === 0 && !hasProxyFiles) return;
+  if (sessionDirNames.length === 0 && !hasProxyFiles) return;
 
   const filesStats = {};
   const topModels = {};
 
-  for (const sid of sessionIds) {
-    const unitKey = `sessions/${sid}`;
-    const journalPath = join(projectDir, 'sessions', sid, 'journal.jsonl');
+  for (const dirName of sessionDirNames) {
+    const unitKey = `sessions/${dirName}`;
+    const journalPath = join(projectDir, 'sessions', dirName, 'journal.jsonl');
     let stat;
     try {
       stat = statSync(journalPath);
@@ -222,7 +222,7 @@ function generateProjectStats(projectDir, projectName, onlyFile) {
       }
     }
 
-    const sessionDir = join(projectDir, 'sessions', sid);
+    const sessionDir = join(projectDir, 'sessions', dirName);
     // Discardable sessions (quota-probe orphans — no main/teammate req, no
     // leader) never count toward stats. Runs only on cache misses: v11+
     // caches are written exclusively by post-discard code, so a cache hit can
@@ -234,7 +234,7 @@ function generateProjectStats(projectDir, projectName, onlyFile) {
     } catch (err) {
       // One unreadable session must not kill the whole worker (issue #129) —
       // skip its stats and keep counting the healthy ones.
-      reportSwallowed('stats-worker.session-parse-failed', new Error(`${sid}: ${err.message}`));
+      reportSwallowed('stats-worker.session-parse-failed', new Error(`${dirName}: ${err.message}`));
       continue;
     }
     filesStats[unitKey] = {

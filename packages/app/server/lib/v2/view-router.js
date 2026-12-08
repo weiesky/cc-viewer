@@ -87,6 +87,26 @@ export function filterClientsByInstance(clientList, instance) {
 }
 
 /**
+ * Keep only PROJECT-LEVEL viewers: drop clients viewing a single conversation —
+ * an instance-scoped view (`_ccvViewInstance`) or an attached session
+ * (`_ccvViewSid`). A project-level launch reload is a baseline for PROJECT
+ * viewers only: an instance/sid view's baseline is owned by its own cold load +
+ * the scoped live feed, and a project-level frame must never replace it (the
+ * frame's `project` identity cannot distinguish "same project, different
+ * conversation"). Used by the workspace-launch reload fan-out. Fast path
+ * returns the SAME array reference when nobody is stamped.
+ *
+ * @param {Array} clientList - SSE response objects.
+ * @returns {Array} the project-level subset (same references).
+ */
+export function filterClientsToProjectViewers(clientList) {
+  let anyStamped = false;
+  for (const c of clientList) { if (c && (c._ccvViewInstance || c._ccvViewSid)) { anyStamped = true; break; } }
+  if (!anyStamped) return clientList;
+  return clientList.filter((c) => !c || (!c._ccvViewInstance && !c._ccvViewSid));
+}
+
+/**
  * Extract the owning project dir name from a session dir path of the form
  * `<LOG_DIR>/<projectSan>/sessions/<dirName>`. Returns the on-disk `<projectSan>`
  * segment, or '' when `dir` is not under `<LOG_DIR>/`. Pure string parsing — the

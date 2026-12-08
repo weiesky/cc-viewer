@@ -392,7 +392,7 @@ describe('log-stream dispatch over a v2 session dir', () => {
     fire(w, mainEntry([textMsg('user', 'turn 1')]));
     await w.flush();
 
-    assert.deepEqual(parseV2Ref(`v2:proj/${SID}`), { project: 'proj', sessionId: SID });
+    assert.deepEqual(parseV2Ref(`v2:proj/${SID}`), { project: 'proj', dirName: SID });
     assert.equal(parseV2Ref('v2:proj/../etc'), null, 'dot-only component rejected');
     assert.equal(parseV2Ref('v2:proj/a/b'), null, 'extra separators rejected');
     assert.equal(parseV2Ref('proj.jsonl'), null);

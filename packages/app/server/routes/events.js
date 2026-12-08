@@ -380,13 +380,15 @@ export async function serveEventStream(sink, params, deps) {
   // before the first await (readV2ColdBundle / streamRawEntriesAsync). From here
   // until the flush-and-swap at registration, any live v2 delta routed to this
   // view scope is queued on the proxy instead of being lost to the gap. The
-  // proxy carries the same project/instance stamps the registrable will get
-  // below, so filterClientsByViewProject/Instance deliver it exactly this
-  // connection's frames — no cross-project / cross-instance bleed.
+  // proxy carries the same project/instance/sid stamps the registrable will get
+  // below, so filterClientsByViewProject/Instance (and the launch reload's
+  // project-viewer filter) deliver it exactly this connection's frames — no
+  // cross-project / cross-instance / cross-session bleed.
   if (!closed) {
     attachBufferClient = createAttachBufferClient({
       project: viewedProject || undefined,
       instance: instanceParam || undefined,
+      sid: sidParam || undefined,
       maxBytes: deps.attachBufferMaxBytes,
       // Overflow = the cold-load window's increments are dropped, i.e. the original
       // lost-render bug resurfaces for THIS connection. reportSwallowed is gated behind
@@ -781,6 +783,10 @@ export async function serveEventStream(sink, params, deps) {
   // route each instance's entries to exactly the clients viewing THAT instance (unset ⇒
   // instance-agnostic, the pre-multi-instance default).
   if (instanceParam) registrable._ccvViewInstance = instanceParam;
+  // Attached-session views: a project-level launch reload must never replace an
+  // attached transcript (the project identity on the frames cannot distinguish
+  // the two), so the launch fan-out drops every sid-stamped client.
+  if (sidParam) registrable._ccvViewSid = sidParam;
   // Push-guard: a client whose close fired mid-cold-load (dispose already ran via the
   // entry-registered onClose hook) must NOT be re-added to the broadcast list.
   //

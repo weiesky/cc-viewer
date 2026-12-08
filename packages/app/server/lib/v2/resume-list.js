@@ -20,7 +20,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { sanitizePathComponent } from './layout.js';
-import { listSessionIds } from './replay.js';
+import { listSessionDirNames } from './replay.js';
 import { summarizeSessionPage } from './session-list.js';
 import { sessionHasMainOrTeammateReq } from './session-select.js';
 import { readPin } from '../session-pin-store.js';
@@ -77,12 +77,12 @@ export function listResumeSessions(logDir, { project, limit = 10, now = Date.now
   // ── ccv's own v2 store (sessions ccv proxied). Cheap meta.json pass per
   // session for startTs + leader ordering/filtering, no journal fold.
   const candidates = [];
-  let sessionIds;
-  try { sessionIds = listSessionIds(projectDir); } catch (err) {
+  let sessionDirNames;
+  try { sessionDirNames = listSessionDirNames(projectDir); } catch (err) {
     reportSwallowed('resume-list.readdir', err, { project });
     return out;
   }
-  for (const dirName of sessionIds) {
+  for (const dirName of sessionDirNames) {
     let meta = null;
     try { meta = JSON.parse(readFileSync(join(projectDir, 'sessions', dirName, 'meta.json'), 'utf-8')); } catch { /* journal is self-describing */ }
     if (meta && meta.leader) continue; // teammate — folded into its leader's row

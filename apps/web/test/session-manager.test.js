@@ -22,7 +22,7 @@ import {
 
 function makeEntry(sessionId, ts, opts = {}) {
   return {
-    _sessionId: sessionId,
+    _stableId: sessionId,
     timestamp: ts,
     url: opts.url || 'https://api.anthropic.com/v1/messages',
     ...opts,
@@ -602,7 +602,7 @@ describe('runPinHydration', () => {
 
 describe('applyBatchEntryTimestamps', () => {
   function freshSt() {
-    return { timestamps: [], generatedTimestamps: [], currentSessionId: null, prevUserId: null, prevMainAgentTs: null };
+    return { timestamps: [], generatedTimestamps: [], currentStableId: null, prevUserId: null, prevMainAgentTs: null };
   }
 
   function batchEntry(msgCount, ts, { userId = 'u1', firstText = 'hello', slimmed = false, compactFlag } = {}) {
@@ -620,11 +620,11 @@ describe('applyBatchEntryTimestamps', () => {
     return e;
   }
 
-  it('first entry seeds currentSessionId and stamps all positions with its ts', () => {
+  it('first entry seeds currentStableId and stamps all positions with its ts', () => {
     const st = freshSt();
     const e = batchEntry(4, '2026-07-01T00:00:00.000Z');
     applyBatchEntryTimestamps(st, e);
-    assert.equal(st.currentSessionId, '2026-07-01T00:00:00.000Z');
+    assert.equal(st.currentStableId, '2026-07-01T00:00:00.000Z');
     assert.equal(st.timestamps.length, 4);
     assert.equal(e.body.messages[0]._timestamp, '2026-07-01T00:00:00.000Z');
   });
@@ -634,7 +634,7 @@ describe('applyBatchEntryTimestamps', () => {
     applyBatchEntryTimestamps(st, batchEntry(4, '2026-07-01T00:00:00.000Z'));
     const e2 = batchEntry(6, '2026-07-01T00:05:00.000Z');
     applyBatchEntryTimestamps(st, e2);
-    assert.equal(st.currentSessionId, '2026-07-01T00:00:00.000Z');
+    assert.equal(st.currentStableId, '2026-07-01T00:00:00.000Z');
     assert.equal(e2.body.messages[0]._timestamp, '2026-07-01T00:00:00.000Z');
     assert.equal(e2.body.messages[5]._timestamp, '2026-07-01T00:05:00.000Z');
   });
@@ -644,7 +644,7 @@ describe('applyBatchEntryTimestamps', () => {
     applyBatchEntryTimestamps(st, batchEntry(30, '2026-07-01T00:00:00.000Z'));
     const e2 = batchEntry(6, '2026-07-01T01:00:00.000Z', { firstText: 'new terminal prompt' });
     applyBatchEntryTimestamps(st, e2);
-    assert.equal(st.currentSessionId, '2026-07-01T01:00:00.000Z');
+    assert.equal(st.currentStableId, '2026-07-01T01:00:00.000Z');
     assert.equal(st.timestamps.length, 6);
     assert.equal(e2.body.messages[0]._timestamp, '2026-07-01T01:00:00.000Z');
   });
@@ -653,7 +653,7 @@ describe('applyBatchEntryTimestamps', () => {
     const st = freshSt();
     applyBatchEntryTimestamps(st, batchEntry(30, '2026-07-01T00:00:00.000Z'));
     applyBatchEntryTimestamps(st, batchEntry(2, '2026-07-01T01:00:00.000Z', { firstText: 'quick q' }));
-    assert.equal(st.currentSessionId, '2026-07-01T00:00:00.000Z');
+    assert.equal(st.currentStableId, '2026-07-01T00:00:00.000Z');
     assert.equal(st.timestamps.length, 30);
   });
 
@@ -665,7 +665,7 @@ describe('applyBatchEntryTimestamps', () => {
     applyBatchEntryTimestamps(st, batchEntry(30, '2026-07-01T00:00:00.000Z'));
     const compact = batchEntry(10, '2026-07-01T02:00:00.000Z', { slimmed: true, compactFlag: true });
     applyBatchEntryTimestamps(st, compact);
-    assert.equal(st.currentSessionId, '2026-07-01T00:00:00.000Z', 'compact must not split the session');
+    assert.equal(st.currentStableId, '2026-07-01T00:00:00.000Z', 'compact must not split the session');
     assert.equal(st.timestamps.length, 10, 'accumulators truncated to compact length');
     const e3 = batchEntry(12, '2026-07-01T03:00:00.000Z');
     applyBatchEntryTimestamps(st, e3);
@@ -678,7 +678,7 @@ describe('applyBatchEntryTimestamps', () => {
     applyBatchEntryTimestamps(st, batchEntry(20, '2026-07-01T00:00:00.000Z', { userId: 'u1' }));
     const e2 = batchEntry(25, '2026-07-01T01:00:00.000Z', { userId: 'u2' });
     applyBatchEntryTimestamps(st, e2);
-    assert.equal(st.currentSessionId, '2026-07-01T01:00:00.000Z');
+    assert.equal(st.currentStableId, '2026-07-01T01:00:00.000Z');
     assert.equal(e2.body.messages[0]._timestamp, '2026-07-01T01:00:00.000Z');
   });
 });

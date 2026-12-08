@@ -49,7 +49,7 @@ function mkSwitchHost() {
     _pendingEntries: [{ timestamp: 't2', project: 'sage' }],
     _flushRafId: 1,
     _sseReconnectCount: 3,
-    _currentSessionId: 'sid-1',
+    _currentStableId: 'sid-1',
     calls: [],
     setState(patch) { Object.assign(this.state, typeof patch === 'function' ? patch(this.state) : patch); },
     _abortColdIngest() { this.calls.push('abort'); },
@@ -60,7 +60,7 @@ function mkSwitchHost() {
       this._abortColdIngest();
       this._v3ResetClientState();
       this._rebuildRequestIndex([]);
-      this._currentSessionId = null;
+      this._currentStableId = null;
       this._sseReconnectCount = 0;
       this._pendingStreamingLatest = null;
       this._pendingEntries = [];

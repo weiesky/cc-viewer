@@ -13,7 +13,7 @@
 // OOM the process), deflate members are inflated through Node's zlib with
 // `maxOutputLength: maxPerFile`, so the allocation is bounded up front and an
 // over-cap member throws ZIP_BOMB before it can balloon.
-//   The extraction is placed under `<destParent>/<SESSIONS_DIR_NAME>/<sid>/` on
+//   The extraction is placed under `<destParent>/<SESSIONS_DIR_NAME>/<dirName>/` on
 // purpose: the adapter re-derives its journal path as
 // `dirname(dirname(sessionDir))/sessions/basename(sessionDir)` (adapter.js /
 // replay.js), so a bare dir would silently synthesize zero entries — hence the
@@ -56,7 +56,7 @@ export function boundedGetData(e, cap) {
 }
 
 /**
- * Extract an uploaded v2-session zip buffer into `<destParent>/sessions/<sid>/`.
+ * Extract an uploaded v2-session zip buffer into `<destParent>/sessions/<dirName>/`.
  * Validates the archive and that it actually contains a v2 session (a
  * `journal.jsonl`). Throws `{ status, code }` errors for the caller to map to
  * HTTP. Returns the absolute path of the nested session dir, ready to hand to
@@ -66,7 +66,7 @@ export function boundedGetData(e, cap) {
  * @param {string} destParent  a caller-owned temp dir (e.g. from mkdtempSync)
  * @param {{maxPerFile?:number,maxTotal?:number,maxEntryCount?:number}} [limits]
  *   size/count ceilings; default to the module constants (overridable for tests).
- * @returns {string} absolute session dir path (`<destParent>/sessions/<sid>`)
+ * @returns {string} absolute session dir path (`<destParent>/sessions/<dirName>`)
  */
 export function extractV2Zip(buffer, destParent, limits = {}) {
   const maxPerFile = limits.maxPerFile ?? MAX_PER_FILE;
@@ -117,10 +117,10 @@ export function extractV2Zip(buffer, destParent, limits = {}) {
   const rootEntry = bestEntry.entryName.replace(/\\/g, '/');
   const lastSlash = rootEntry.lastIndexOf('/');
   const rootPrefix = lastSlash >= 0 ? rootEntry.slice(0, lastSlash + 1) : '';
-  const sidRaw = rootPrefix ? rootPrefix.replace(/\/$/, '').split('/').pop() : 'uploaded-session';
-  const sid = sanitizePathComponent(sidRaw) || 'uploaded-session';
+  const rawDirName = rootPrefix ? rootPrefix.replace(/\/$/, '').split('/').pop() : 'uploaded-session';
+  const dirName = sanitizePathComponent(rawDirName) || 'uploaded-session';
 
-  const sessionDir = join(destParent, SESSIONS_DIR_NAME, sid);
+  const sessionDir = join(destParent, SESSIONS_DIR_NAME, dirName);
   mkdirSync(sessionDir, { recursive: true });
   const resolvedTarget = resolve(sessionDir) + sep;
 

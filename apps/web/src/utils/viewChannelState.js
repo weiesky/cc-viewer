@@ -17,7 +17,7 @@
  *  code can never drift from the factory shape. */
 export const REACT_SLICE_KEYS = [
   'requests', 'thinkingRequests', 'v2Rows', 'v2RowsMeta', 'mainAgentSessions', 'selectedIndex',
-  'pinnedSessionTs', 'streamingLatest', 'isStreaming', 'turnActive',
+  'pinnedStableId', 'streamingLatest', 'isStreaming', 'turnActive',
   'contextWindow', 'serverCachedContent',
   'contextBarLocked', 'contextBarOptimistic',
   'fileLoading', 'fileLoadingCount', 'fileLoadingBytes',
@@ -33,7 +33,7 @@ export function createChannelState() {
       v2RowsMeta: { totalCount: 0, hasMore: false, oldestTs: '' },
       mainAgentSessions: [],
       selectedIndex: null,
-      pinnedSessionTs: null,
+      pinnedStableId: null,
       streamingLatest: null,
       isStreaming: false,
       turnActive: false,
@@ -67,7 +67,7 @@ export function createChannelState() {
     streamingRaf: null,
     pendingStreamingLatest: null,
     clearOptimisticTimer: null,
-    currentSessionId: null,
+    currentStableId: null,
     prevMainAgentTs: null,
     // Cache-loss HUD state (index-keyed against THIS channel's list — moving it
     // with the channel stops badges pointing at the other scope's rows).

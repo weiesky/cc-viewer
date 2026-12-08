@@ -336,7 +336,7 @@ describe('sid-not-found reason handling (runtime)', () => {
     inst._viewCache.snapshot(key, {
       requests: [{ timestamp: '2026-10-10T06:00:00.000Z', url: 'u', mainAgent: true }],
       v2Rows: [], v2RowsMeta: { totalCount: 1, hasMore: false, oldestTs: '' },
-      mainAgentSessions: [], pinnedSessionTs: null, selectedIndex: 0,
+      mainAgentSessions: [], pinnedStableId: null, selectedIndex: 0,
     });
     // Simulate the cache-hit paint that initSSE performs before the delta.
     inst.setState({ requests: [{ timestamp: '2026-10-10T06:00:00.000Z', url: 'u', mainAgent: true }] });

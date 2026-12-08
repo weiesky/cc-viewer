@@ -18,7 +18,7 @@ function mkState({ nReq = 3, ts0 = 1000, withRows = false } = {}) {
     v2Rows: withRows ? [row(new Date(ts0).toISOString(), 's1', 1), row(new Date(ts0 + 2000).toISOString(), 's1', 2)] : [],
     v2RowsMeta: { totalCount: nReq, hasMore: false, oldestTs: '' },
     mainAgentSessions: [{ messages: [], response: null }],
-    pinnedSessionTs: 'pin-1',
+    pinnedStableId: 'pin-1',
     selectedIndex: nReq - 1,
   };
 }
@@ -33,7 +33,7 @@ describe('viewStateCache snapshot/restore', () => {
     assert.equal(got.requests.length, 3);
     assert.equal(got.count, 3);
     assert.equal(got.lastTs, new Date(3000).toISOString(), 'lastTs = newest request timestamp');
-    assert.equal(got.pinnedSessionTs, 'pin-1');
+    assert.equal(got.pinnedStableId, 'pin-1');
     assert.equal(got.selectedIndex, 2);
     assert.equal(got.mainAgentSessions.length, 1);
   });
