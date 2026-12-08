@@ -1,0 +1,84 @@
+packages/app/server/lib/v2/session-select.js
+  s_11ae235f13560e::t_9836fe765b8b16 25,44,318
+packages/app/server/workspace-registry.js
+  s_11ae235f13560e::t_9836fe765b8b16 199-200
+apps/web/src/utils/viewStateCache.js
+  s_11ae235f13560e::t_9836fe765b8b16 95,111
+apps/web/src/utils/sessionMerge.js
+  s_11ae235f13560e::t_9836fe765b8b16 131,161,280,287
+packages/app/server/lib/log-zip.js
+  s_11ae235f13560e::t_9836fe765b8b16 16,59,69,120-121,123
+apps/web/src/utils/sessionManager.js
+  s_11ae235f13560e::t_9836fe765b8b16 80,172,325,362,366-367,387,413,426,428,431,555
+packages/app/server/lib/stats-worker.js
+  s_11ae235f13560e::t_9836fe765b8b16 10,176,189,194-196,225,237
+packages/app/server/lib/v2/session-list.js
+  s_11ae235f13560e::t_9836fe765b8b16 18-19,25,69-70,72-73,82,108,126,149,172-173,180-182,185,187,207,212,214,238,242-243,245-246,265,267,269
+packages/app/server/lib/log-management.js
+  s_11ae235f13560e::t_9836fe765b8b16 8,17-19,24,38,153,314,350
+apps/web/test/view-state-cache.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 21,36
+history.md
+  s_11ae235f13560e::t_27ea8166d4767d 5-6
+apps/web/src/AppBase.jsx
+  s_11ae235f13560e::t_9836fe765b8b16 196,644,778,830,981,995,1049,1086,1093,1110-1111,1134,1140-1141,1148,1161,1174,1202,1208,1249,1257,2611,3424,3426,3448,3538,3559,3614,3785,3791,4260,4262,4285-4286,4310-4311,4341,4347,4592,4600
+apps/web/test/session-manager.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 25,605,623,627,637,647,656,668,681
+apps/web/test/sid-not-found-live-empty.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 339
+apps/web/test/response-thinking.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 41,110-111,139-140,165,168,187,215
+apps/web/src/utils/responseThinking.js
+  s_11ae235f13560e::t_9836fe765b8b16 55,96,219-222
+packages/app/server/lib/v2/verify.js
+  s_11ae235f13560e::t_9836fe765b8b16 32,64-65,68,70,90
+.changeset/sessionid-terminology-converge.md
+  s_11ae235f13560e::t_cbd7620a51ec57 1-5
+apps/web/test/view-cache-restore.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 28,53
+packages/app/test/v2-convert.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 22,221,252
+apps/web/test/detach-view-reset.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 6,29,53
+apps/web/test/stream-switch-bleed.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 52,63
+packages/app/server/lib/v2/convert.js
+  s_11ae235f13560e::t_9836fe765b8b16 36,294,348,351-353,356-357,367,369,373,376,395
+apps/web/src/utils/viewChannelState.js
+  s_11ae235f13560e::t_9836fe765b8b16 20,36,70
+apps/web/test/force-new-view-blank.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 31,68,73,98,165
+packages/app/server/lib/v2/assistant-history.js
+  s_11ae235f13560e::t_9836fe765b8b16 20,73
+packages/app/server/lib/v2/replay.js
+  s_11ae235f13560e::t_9836fe765b8b16 30-32
+packages/app/server/lib/v2/shard-manager.js
+  s_11ae235f13560e::t_9836fe765b8b16 17
+packages/app/server/lib/v2/resume-list.js
+  s_11ae235f13560e::t_9836fe765b8b16 23,80-81,85
+packages/app/test/v2-adapter.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 395
+apps/web/test/timestamp-assignment.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 522,541,559,570-571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc1888ff92ee1d859e8998c63f367b8379935cb5",
+  "prompts": {},
+  "sessions": {
+    "s_11ae235f13560e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e06667d-7e68-454c-bf92-4d92b34d34f2",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_27ea8166d4767d": 38,
+    "t_9836fe765b8b16": 38,
+    "t_cbd7620a51ec57": 38
+  }
+}
