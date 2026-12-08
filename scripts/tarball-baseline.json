@@ -1597,6 +1597,7 @@
   "server/routes/project-prefs.js",
   "server/routes/proxy-stats.js",
   "server/routes/remote-prompt.js",
+  "server/routes/resolve-session.js",
   "server/routes/resume.js",
   "server/routes/scheduled-tasks.js",
   "server/routes/sdk-context.js",

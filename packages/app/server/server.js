@@ -51,6 +51,7 @@ import { proxyStatsRoutes } from './routes/proxy-stats.js';
 import { agentLoopTimingsRoutes } from './routes/agent-loop-timings.js';
 import { remotePromptRoutes } from './routes/remote-prompt.js';
 import { externalAssistantStreamRoutes } from './routes/external-assistant-stream.js';
+import { resolveSessionRoutes } from './routes/resolve-session.js';
 import { workspaceCreateRoutes } from './routes/workspace-create.js';
 import { updateRoutes } from './routes/update.js';
 import { UpdateJob } from './lib/update-job.js';
@@ -1013,6 +1014,7 @@ const _routes = [
   ...sdkMcpStatusRoutes,
   ...remotePromptRoutes,
   ...externalAssistantStreamRoutes,
+  ...resolveSessionRoutes,
 ];
 const dispatch = createDispatcher(_routes);
 

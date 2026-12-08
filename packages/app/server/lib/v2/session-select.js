@@ -400,3 +400,39 @@ export function latestMainSession(projectDir, { excludeDir = '', skipForeignLive
  */
 export function latestMainSessionDir(projectDir, opts) {  return latestMainSession(projectDir, opts)?.dir || '';
 }
+
+/**
+ * Locate a session UUID across EVERY project under `logDir`. Returns
+ * `{ projectName, projectDir, dir, dirName, meta }` or null. First hit wins
+ * (UUIDs are globally unique; a duplicate is pathological data). Pure read —
+ * directory listing + meta.json only, no writes (read-endpoint safe).
+ * Shared by routes/external-assistant-stream.js and routes/resolve-session.js.
+ *
+ * @param {string} logDir - LOG_DIR root.
+ * @param {string} sid - the session UUID (caller validates the shape).
+ * @returns {{projectName: string, projectDir: string, dir: string, dirName: string, meta: object|null}|null}
+ */
+export function findSessionAnywhere(logDir, sid) {
+  let names = [];
+  try {
+    names = readdirSync(logDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+      .sort();
+  } catch (err) {
+    reportSwallowed('session-select.list-projects', err);
+    return null;
+  }
+  for (const name of names) {
+    const projectDir = join(logDir, name);
+    const dirName = resolveSessionDirName(projectDir, sid);
+    if (!dirName) continue;
+    const dir = join(projectDir, 'sessions', dirName);
+    let meta = null;
+    try { meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf-8')); } catch (err) {
+      if (err && err.code !== 'ENOENT') reportSwallowed('session-select.meta-read', err);
+    }
+    return { projectName: name, projectDir, dir, dirName, meta };
+  }
+  return null;
+}

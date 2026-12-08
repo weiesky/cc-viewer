@@ -106,9 +106,10 @@ describe('视图缓存恢复流程', () => {
 
 describe('AppBase.jsx 源码锚点（防未来重构漂移）', () => {
   it('handleActivateChip 开头快照当前视图（resumeSwitch 守卫）', () => {
-    // 快照必须在 resumeSwitch 守卫下、且先于任何 setState（允许前导注释块 + 多实例的
-    // instanceKey 提前 return）。
-    assert.ok(/handleActivateChip = \(chip(?:, opts = \{\})?\) => \{[\s\S]{0,900}?if \(!this\.state\.resumeSwitch\) this\._snapshotCurrentView\(\);/.test(APPBASE_SRC),
+    // The snapshot must run under the resumeSwitch guard and before any setState (a leading
+    // comment block, the multi-instance instanceKey early-return, and the tmp deep-link cleanup
+    // may sit in between).
+    assert.ok(/handleActivateChip = \(chip(?:, opts = \{\})?\) => \{[\s\S]{0,1200}?if \(!this\.state\.resumeSwitch\) this\._snapshotCurrentView\(\);/.test(APPBASE_SRC),
       'handleActivateChip 缺少开头快照');
   });
 
@@ -156,8 +157,8 @@ describe('AppBase.jsx 源码锚点（防未来重构漂移）', () => {
     // True-resume (2026-10-06): the attach half is _applyViewAttach, which scopes the
     // activation by the TARGET project (parallel resume keeps the viewed project;
     // bound resume falls back to bound).
-    assert.ok(/_applyViewAttach = \(uuid, scope = null\) => \{/.test(APPBASE_SRC),
-      '_applyViewAttach 缺 scope 参数');
+    assert.ok(/_applyViewAttach = \(uuid, scope = null, \{ viewOnly = false, deferActivate = false \} = \{\}\) => \{/.test(APPBASE_SRC),
+      '_applyViewAttach 缺 scope/viewOnly 参数');
     assert.ok(/this\._activateScope\(\{ sid: uuid, project: scopeProject, instance: scopeInstance \}/.test(APPBASE_SRC),
       '_applyViewAttach 未按目标 scope 激活');
   });

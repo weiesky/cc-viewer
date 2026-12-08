@@ -165,6 +165,39 @@ export function getSeqEpochUuid(epoch) {
 }
 
 /**
+ * Resolve the deep-link identity a session slice represents (the view's anchor target).
+ *
+ * `sid` (an attached / sid-scoped view) wins by definition — its anchor is the uuid
+ * itself, even when no session entry has loaded yet, so an empty attach commit never
+ * clears the legitimate anchor. Otherwise the target is the latest-by-ACTIVITY session
+ * (same derivation as the pin's follow-latest / `_derivedLatestId`), never the
+ * insertion-order tail.
+ *
+ * Returns a discriminator the caller maps to a write action (labels name the SOURCE,
+ * both `attached` and `latest` carry a uuid):
+ *   attached   = an attached view's uuid (write it directly)
+ *   latest     = latest session carries a wire uuid (`_seqEpoch` parseable) — write it
+ *   latest-tmp = latest session has no wire uuid yet — write a tmp alias keyed by its stable id
+ *   none       = no session AND no sid (clear the anchor); a sid never yields `none`
+ *
+ * @param {Array|null} sessions - mainAgentSessions slice of the view
+ * @param {{sid?: string|null}} [opts]
+ * @returns {{ kind: 'attached'|'latest'|'latest-tmp'|'none', uuid: string|null, stableId: string|null }}
+ */
+export function resolveDeepLinkViewTarget(sessions, { sid = null } = {}) {
+  if (typeof sid === 'string' && sid) {
+    return { kind: 'attached', uuid: sid.toLowerCase(), stableId: null };
+  }
+  const session = getLatestSessionByActivity(sessions);
+  if (!session) return { kind: 'none', uuid: null, stableId: null };
+  const stableId = getSessionStableId(session);
+  const uuid = getSeqEpochUuid(session._seqEpoch);
+  return uuid
+    ? { kind: 'latest', uuid, stableId }
+    : { kind: 'latest-tmp', uuid: null, stableId };
+}
+
+/**
  * Resolve the ATTACHED session's ts-based stable id from the rendered sessions.
  *
  * This is the AUTHORITATIVE uuid→stableId mapping for the /resume view-attach: it

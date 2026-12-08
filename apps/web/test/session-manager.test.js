@@ -16,6 +16,7 @@ import {
   resolveTakeoverStableId,
   shouldFollowLatest,
   shouldReleaseTakeoverOnBoundary,
+  resolveDeepLinkViewTarget,
 } from '../src/utils/sessionManager.js';
 
 // ─── Test helpers ─────────────────────────────────────────────────��───────────
@@ -827,5 +828,58 @@ describe('resolveTakeoverStableId — 多 /clear segment 会话', () => {
   it('混合形态（无 segIdx + 有 segIdx）仍取最后一个 uuid 匹配', () => {
     const sessions = [seg('2026-01-01T00:00:00Z', null), seg('2026-01-02T00:00:00Z', 5)];
     assert.equal(resolveTakeoverStableId(sessions, UUID), '2026-01-02T00:00:00Z');
+  });
+});
+
+// ─── resolveDeepLinkViewTarget ───────────────────────────────────────────────
+
+describe('resolveDeepLinkViewTarget', () => {
+  const sess = (stableId, epoch) => ({ messages: [{ _timestamp: stableId }], _seqEpoch: epoch, entryTimestamp: stableId });
+  const UUID = 'c1234567-89ab-4cde-8f01-23456789abcd';
+
+  it('attached wins by definition, lowercased, even with no sessions', () => {
+    const t = resolveDeepLinkViewTarget([], { sid: UUID.toUpperCase() });
+    assert.equal(t.kind, 'attached');
+    assert.equal(t.uuid, UUID);
+  });
+
+  it('attached wins over a resolvable latest session (attach anchor never overridden)', () => {
+    const t = resolveDeepLinkViewTarget([sess('2026-01-01T00:00:00Z', `v2:${UUID}`)], { sid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' });
+    assert.equal(t.kind, 'attached');
+    assert.equal(t.uuid, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  });
+
+  it('none only when there is no session AND no sid', () => {
+    assert.equal(resolveDeepLinkViewTarget([], {}).kind, 'none');
+    assert.equal(resolveDeepLinkViewTarget(null, {}).kind, 'none');
+    assert.equal(resolveDeepLinkViewTarget(undefined, {}).kind, 'none');
+  });
+
+  it('picks the latest-by-ACTIVITY session, not the insertion-order tail', () => {
+    // tail is the OLDER session by activity — target must be the newer one.
+    const older = sess('2026-01-01T00:00:00Z', `v2:${UUID}`);
+    const newer = { messages: [{ _timestamp: '2026-01-02T00:00:00Z' }], _seqEpoch: 'v2:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', entryTimestamp: '2026-01-02T00:00:00Z' };
+    const t = resolveDeepLinkViewTarget([newer, older], {});
+    assert.equal(t.kind, 'latest');
+    assert.equal(t.uuid, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    assert.equal(t.stableId, '2026-01-02T00:00:00Z');
+  });
+
+  it('resolves uuid from v2:<uuid> and strips the :seg segment counter', () => {
+    const t = resolveDeepLinkViewTarget([sess('2026-01-01T00:00:00Z', `v2:${UUID}:3`)], {});
+    assert.equal(t.kind, 'latest');
+    assert.equal(t.uuid, UUID);
+  });
+
+  it('a session with no wire uuid is latest-tmp (stableId kept for alias binding)', () => {
+    const t = resolveDeepLinkViewTarget([sess('2026-01-01T00:00:00Z', null)], {});
+    assert.equal(t.kind, 'latest-tmp');
+    assert.equal(t.uuid, null);
+    assert.equal(t.stableId, '2026-01-01T00:00:00Z');
+  });
+
+  it('a session with a malformed epoch is latest-tmp, not latest', () => {
+    const t = resolveDeepLinkViewTarget([sess('2026-01-01T00:00:00Z', 'v2:not-a-uuid')], {});
+    assert.equal(t.kind, 'latest-tmp');
   });
 });

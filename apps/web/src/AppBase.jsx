@@ -24,13 +24,14 @@ import { reportSwallowed } from './utils/errorReport';
 import { shouldWipeApprovalDismissal } from './utils/approvalDismissal';
 import { attachMainPty, closeProjectPty, resumeSession } from './utils/resumeSessions';
 import { readViewedWorkspace, writeViewedWorkspace, clearViewedWorkspace, resolveRestoredViewScope, resolveCwdForView } from './utils/viewedWorkspaceStorage';
+import { readDeepLinkToken, classifyDeepLinkToken, writeDeepLinkToken, clearDeepLinkToken, registerTmpDeepLink, resolveTmpDeepLink, lookupTmpDeepLink, mintTmpDeepLinkId } from './utils/deepLink';
 import { createViewStateCache } from './utils/viewStateCache';
 import { reboundAffectsView } from './utils/reboundScope';
 import { playEvent as playVoiceEvent, unlockAudio, setTurnEndCooldownMs } from './utils/voicePackPlayer';
 import { getDefaultBindingsForLocale as vpDefaultBindingsForLocale } from '@ccv/core/voice-pack-events';
 import { mergeVoicePackInto } from '@ccv/core/approval-modal-prefs';
 import { saveEntries, loadEntries, clearEntries, getCacheMeta } from './utils/entryCache';
-import { assignMessageTimestamps, applyInPlaceLastMsgReplace, getSessionStableId, resolveDisplaySessions, getLatestSessionByActivity, resolveHydratedPin, runPinHydration, applyBatchEntryTimestamps, resolveTakeoverStableId, shouldFollowLatest, shouldReleaseTakeoverOnBoundary } from './utils/sessionManager';
+import { assignMessageTimestamps, applyInPlaceLastMsgReplace, getSessionStableId, resolveDisplaySessions, getLatestSessionByActivity, resolveHydratedPin, runPinHydration, applyBatchEntryTimestamps, resolveTakeoverStableId, shouldFollowLatest, shouldReleaseTakeoverOnBoundary, getSeqEpochUuid, resolveDeepLinkViewTarget } from './utils/sessionManager';
 import { mergeMainAgentSessions as _mergeMainAgentSessions, isMergeBlockedEntry, shouldDegradeBrokenMerge } from './utils/sessionMerge';
 import { reconstructEntries, createIncrementalReconstructor } from '@ccv/core/delta-reconstructor';
 import { normalizeV2Entries, createV2IncrementalReconstructor, isV2TranscriptDisplayLine, isMetadataRow } from '@ccv/core/v2-transcript-normalizer';
@@ -360,6 +361,10 @@ class AppBase extends React.Component {
     this._applyingRemotePin = false;
     this._hydratePinSeq = 0;
     this._resumeSwitchTimer = null;
+    // tmp deep-link alias binding: mintTmpDeepLinkId's per-view alias is keyed to the
+    // session stableId it was minted for, so a tmp minted for one session is never
+    // resolved/re-targeted at another session's uuid (see _syncDeepLinkForView).
+    this._tmpDeepLinkStableId = null;
     // View-attach (attachedSid state, ?sid re-scope, sid filters) is always on;
     // with no attach in effect (attachedSid null) it reduces to the pre-attach
     // behavior exactly.
@@ -715,9 +720,15 @@ class AppBase extends React.Component {
   // 30s backstop + attachedSid + baseline reset + SSE re-scope to ?sid=. For a bound-project
   // resume scope is null (project defaults to bound); for a parallel-project resume the scope
   // keeps the viewed project/instance so the cold-load resolves the sid under THAT project's dir.
-  _applyViewAttach = (uuid, scope = null) => {
+  _applyViewAttach = (uuid, scope = null, { viewOnly = false, deferActivate = false } = {}) => {
     const scopeProject = scope && scope.project ? scope.project : null;
     const scopeInstance = scope && scope.instance ? scope.instance : null;
+    // viewOnly (deep-link): read a session without taking over the live view — no
+    // workspace persist, no input steering. `_viewOnlySid` marks that mode (used by
+    // handleLiveProjectsChange: a read-only historical view needs no live PTY). The
+    // anchor still FOLLOWS the newest session (boundary release stays active). A
+    // normal (resume) attach CLEARS the flag so it never survives into a real attach.
+    this._viewOnlySid = viewOnly ? uuid : null;
     // Drop the SDK launch model: a resume-switch changes session identity, and the
     // header chip would otherwise show the OLD session's model until the resumed session's
     // first turn re-broadcasts sdk-init. (workspace_started already clears it for full
@@ -729,28 +740,40 @@ class AppBase extends React.Component {
     if (scopeProject && scopeProject !== this.state.projectName) {
       // Parallel-project resume: keep the viewed project/instance so the view stays on it.
       this.setState({ attachedSid: uuid, viewedProject: scopeProject, viewedInstance: scopeInstance });
-      // Persist the viewed workspace (project-level only — the sid attach is
-      // intentionally NOT replayed after a refresh; the restore lands on the
-      // workspace's latest session, follow-latest).
-      writeViewedWorkspace({
-        project: scopeProject,
-        instanceKey: scopeInstance,
-        cwd: resolveCwdForView(scopeProject, scopeInstance, this._lastProjectTabs || []),
-        ts: Date.now(),
-      });
+      if (!viewOnly) {
+        // Persist the viewed workspace (project-level only — the sid attach is
+        // intentionally NOT replayed after a refresh; the restore lands on the
+        // workspace's latest session, follow-latest). A viewOnly deep link is
+        // one-shot: it must NOT persist (a refresh returns to the bound view).
+        writeViewedWorkspace({
+          project: scopeProject,
+          instanceKey: scopeInstance,
+          cwd: resolveCwdForView(scopeProject, scopeInstance, this._lastProjectTabs || []),
+          ts: Date.now(),
+        });
+      }
     } else {
       // Bound-project resume: attach wins over any parallel-project view.
       this.setState({ attachedSid: uuid, viewedProject: null, viewedInstance: null });
       // View is back on the bound project — drop the persisted workspace.
-      clearViewedWorkspace();
+      if (!viewOnly) clearViewedWorkspace();
     }
     // Pass the attached-session scope explicitly — setState hasn't flushed (React 18 batching),
-    // so reading this.state here would see the pre-attach view.
-    this._activateScope({ sid: uuid, project: scopeProject, instance: scopeInstance }, { reason: 'attach', overlayUuid: uuid });
-    // Per-session proxy: reload the attached session's proxy view (parallel → its instance,
-    // bound resume → the bound instance). Use the explicit scope, NOT _proxyInstanceKey()
-    // (setState above hasn't flushed, so the resolver would read the pre-attach view).
-    this._loadProxyProfiles(scopeProject && scopeProject !== this.state.projectName ? scopeInstance : (this._boundInstanceKey || this._boundInstance || null));
+    // so reading this.state here would see the pre-attach view. deferActivate (deep-link boot):
+    // route through the idle-deferred _scheduleInitSSE (Windows cold-start mitigation) instead
+    // of opening the socket inline; the scope is passed explicitly so the deferred activation
+    // never reads stale state.
+    if (deferActivate) this._scheduleInitSSE({ sid: uuid, project: scopeProject, instance: scopeInstance });
+    else this._activateScope({ sid: uuid, project: scopeProject, instance: scopeInstance }, { reason: viewOnly ? 'boot' : 'attach', overlayUuid: uuid });
+    // Per-session proxy: reload the attached session's proxy view. Use the explicit
+    // scope, NOT _proxyInstanceKey() (setState above hasn't flushed). viewOnly: a
+    // read-only look must not steer the proxy — reload the SAME instance (no-op).
+    if (viewOnly) this._loadProxyProfiles(scopeInstance);
+    else this._loadProxyProfiles(scopeProject && scopeProject !== this.state.projectName ? scopeInstance : (this._boundInstanceKey || this._boundInstance || null));
+    // Deep-link: an attached view is anchored at that exact session. Route through the shared
+    // writer (gets the local-log exemption, sid lower-casing, try/reportSwallowed, and clears
+    // any pending tmp alias — the attached uuid supersedes every tmp placeholder).
+    this._syncDeepLinkForView({ sessions: [], sid: uuid });
     // Overlay clears on the cold load's load_end (_onLoadEnd).
   };
 
@@ -823,6 +846,10 @@ class AppBase extends React.Component {
     // would flush into the bound view after the reset).
     this._pendingEntries = [];
     if (this._flushRafId) { cancelAnimationFrame(this._flushRafId); this._flushRafId = null; }
+    this._viewOnlySid = null; // leaving the anchored historical view
+    this._tmpDeepLinkId = null;
+    this._tmpDeepLinkStableId = null;
+    clearDeepLinkToken(); // detached back to the bound follow-latest view — drop the anchor
     this.setState({
       attachedSid: null,
       viewedProject: null,
@@ -877,6 +904,9 @@ class AppBase extends React.Component {
     if (this.state.boundInstance !== this._boundInstance) this.setState({ boundInstance: this._boundInstance });
     const vp = this.state.viewedProject;
     if (!vp || this.state.resumeSwitch) return;
+    // viewOnly (deep-link): a read-only historical view needs no live PTY — do
+    // NOT auto-detach it when the project has no live process.
+    if (this._viewOnlySid) return;
     const vi = this.state.viewedInstance || null;
     // Multi-instance: match the viewed tab by instanceKey when we hold one — a same-cwd twin
     // staying alive must NOT count as "the viewed project still live" (it would keep a dead
@@ -954,9 +984,14 @@ class AppBase extends React.Component {
   // project's process stay exactly as they were).
   handleActivateChip = (chip, opts = {}) => {
     if (!chip || !chip.project) return;
+    this._viewOnlySid = null; // an explicit view switch leaves any deep-link read-only mode
     const chipInstance = (typeof chip.instanceKey === 'string' && chip.instanceKey) || null;
     // Already viewing this exact instance (same project AND same instance).
     if (chip.project === this.state.viewedProject && chipInstance === (this.state.viewedInstance || null)) return;
+    // Clear any pending tmp alias only for a REAL switch (after the no-op early-return) — a
+    // same-chip re-click must not orphan it; _viewOnlySid stays above (read-only exit).
+    this._tmpDeepLinkId = null;
+    this._tmpDeepLinkStableId = null;
     // Snapshot the DEPARTING project's view state before the switch (the
     // instant-switch-back cache): key = the project currently being viewed
     // (a parallel project's own name) or the bound project. Only snapshot a
@@ -1112,6 +1147,7 @@ class AppBase extends React.Component {
       }
     }
     this._maintainPinState(prevState);
+    this._maintainDeepLinkHash(prevState);
   }
 
   // 维护 pin：过滤开启时始终把 pin 跟随到「当前会话」（= 最新会话的稳定 id）；切项目重 hydrate；
@@ -1154,6 +1190,109 @@ class AppBase extends React.Component {
       // 属于「别的项目/别的会话」,绝不能写进 bound 项目的 pin 文件(否则跨项目串写)。
       this._persistPin();
     }
+  }
+
+  /**
+   * Anchor `location.hash` at the session the rendered view resolves to — synchronous,
+   * idempotent, best-effort, never navigates; the hash WRITES never throw. `sessions` = the
+   * view's mainAgentSessions slice (null/undefined = unknown → no-op, never clears on unknown);
+   * `[]` = a committed view with no session → clears the anchor ONLY when there is no attached
+   * sid (an attach anchor survives an empty commit). `sid` = attached identity (wins). `guard` =
+   * optional ownership re-check evaluated at the write instant (async producers pass the
+   * _commitColdIngest token+rendered ownership predicate). Skipped in local-log mode. Decoupled
+   * from the pin: writes happen on view determination, not on pin advance.
+   */
+  _syncDeepLinkForView({ sessions = null, sid = null, guard = null } = {}) {
+    if (typeof guard === 'function' && !guard()) return;
+    if (this._isLocalLog) return;
+    if (!Array.isArray(sessions)) return; // unknown → no-op (never clear on unknown)
+    try {
+      const target = resolveDeepLinkViewTarget(sessions, { sid });
+      switch (target.kind) {
+        case 'attached':
+        case 'latest': {
+          // Resolve the tmp alias ONLY if it was minted for THIS session (same stableId).
+          // A tmp minted for another session must not be re-targeted at this uuid (the old
+          // unconditional resolveDeepLink call mis-bound it); it just expires unused.
+          if (this._tmpDeepLinkId && target.kind === 'latest' && target.stableId
+              && target.stableId === this._tmpDeepLinkStableId) {
+            resolveTmpDeepLink(this._tmpDeepLinkId, target.uuid);
+          }
+          // A real uuid anchor supersedes every tmp placeholder — clear both unconditionally
+          // (covers the _tmpDeepLinkStableId-only leftover the tmp-id-gated clear would miss).
+          this._tmpDeepLinkId = null;
+          this._tmpDeepLinkStableId = null;
+          writeDeepLinkToken(target.uuid);
+          return;
+        }
+        case 'none': {
+          this._tmpDeepLinkId = null;
+          this._tmpDeepLinkStableId = null;
+          clearDeepLinkToken();
+          return;
+        }
+        case 'latest-tmp': {
+          // Latest session has no wire uuid — one per-session alias, keyed by stableId.
+          if (!this._tmpDeepLinkId || this._tmpDeepLinkStableId !== target.stableId) {
+            this._tmpDeepLinkId = mintTmpDeepLinkId();
+            this._tmpDeepLinkStableId = target.stableId;
+            registerTmpDeepLink(this._tmpDeepLinkId);
+          }
+          writeDeepLinkToken(this._tmpDeepLinkId);
+          return;
+        }
+        default:
+          return; // unknown future kind → no-op (never mis-anchor as a tmp alias)
+      }
+    } catch (err) {
+      reportSwallowed('deepLink.hash', err); // the write must never break the view
+    }
+  }
+
+  /**
+   * Shared pre-write for the channel-scoped points (warm / warm-stale / cold cache-hit /
+   * cold-commit). sid comes from the TARGET channel's scope, NOT this.state.attachedSid — under
+   * React 18 batching the switch's setState has not flushed at these synchronous points, so
+   * state.attachedSid would hold the PREVIOUS (departing) attach identity and mis-anchor the URL.
+   * @param {object} ch - the channel being anchored
+   * @param {Array} sessions - the channel's committed mainAgentSessions slice
+   * @param {Function|null} [guard] - optional ownership re-check (cold-commit only)
+   * @param {string|null} [sidOverride] - explicit activation scope sid (cold cache-hit passes
+   *   norm.sid, in case the reused channel's scope.sid diverges from this activation's scope)
+   */
+  _anchorDeepLinkForChannel(ch, sessions, guard = null, sidOverride = undefined) {
+    const sid = sidOverride !== undefined ? sidOverride : ((ch && ch.scope && ch.scope.sid) || null);
+    this._syncDeepLinkForView({ sessions, sid, guard });
+  }
+
+  /**
+   * Deep-link fallback, runs post-commit (flushed state) in componentDidUpdate. Covers the
+   * view-target changes the four pre-write points don't: boot, live new-session boundary,
+   * detach / boundary release, workspace resets, pin-hydrate adoption. Only depends on the
+   * RENDERED view's target session (never on pin advance). Skips while a cold switch is in
+   * flight (the sessions slice is still the departing view's, and the rendered channel is
+   * not yet committed) — the guarded _commitColdIngest write lands the correct token then.
+   */
+  _maintainDeepLinkHash(prevState) {
+    if (!prevState) return;
+    const sessionsChanged = prevState.mainAgentSessions !== this.state.mainAgentSessions;
+    const attachChanged = prevState.attachedSid !== this.state.attachedSid;
+    const pinChanged = prevState.pinnedStableId !== this.state.pinnedStableId;
+    if (!sessionsChanged && !attachChanged && !pinChanged) return;
+    // Cold switch in flight: never anchor the URL at the departing view's session, and never
+    // anchor before the target channel has committed its content (deferred-attach keeps
+    // attachedSid set for up to 5s before activation; load_end clears resumeSwitch before the
+    // async ingest commit). The guarded commit writes are the source of truth until then.
+    // The length>0 carve-out: a blankView switch empties the slice ([]), which is NOT the
+    // departing view — there is nothing to mis-anchor at, so the fallback may still run (the
+    // committed guard below is what actually gates it).
+    if (this.state.resumeSwitch && (this.state.mainAgentSessions || []).length > 0) return;
+    const ch = this._channels.getRendered();
+    if (!ch || ch.vm.committed !== true) return;
+    this._syncDeepLinkForView({
+      sessions: this.state.mainAgentSessions,
+      sid: this.state.attachedSid || (ch.scope && ch.scope.sid) || null,
+    });
   }
 
   // App / Mobile render 共用：按生效的「仅展示当前会话」+ pin 切出传给 ChatView 的会话与上界。
@@ -1335,6 +1474,24 @@ class AppBase extends React.Component {
     // a view switch never landed a whole baseline — the channel must not pass
     // the warm gate (its vm.react would be a stale/empty slice).
     if (ch) ch.vm.committed = true;
+    // Deep-link write at commit time (decoupled from the pin): a pure cold load has no earlier
+    // synchronous point, so anchor the URL the moment the restored slice commits. Only when
+    // newState actually carries a sessions slice (Array.isArray) — an incremental empty commit
+    // (no mainAgentSessions field) is UNKNOWN and must not touch the anchor. An EMPTY slice
+    // clears the anchor only when there is no attached sid (an attach anchor survives it).
+    const _sessions = newState && newState.mainAgentSessions;
+    if (ch && Array.isArray(_sessions)) {
+      this._syncDeepLinkForView({
+        sessions: _sessions,
+        // sid reads state (already flushed at commit time — this is async, not a synchronous
+        // switch point), so the attached anchor is preserved; scope.sid is the fallback.
+        sid: this.state.attachedSid || (ch.scope && ch.scope.sid) || null,
+        // Re-verify ownership at the write instant (token + rendered) — a view switch may
+        // supersede between the top-of-function guard and this point.
+        guard: () => this._ingestToken === myToken && !this._unmounted
+          && ch === this._channels.getRendered(),
+      });
+    }
     this._commitChannel(ch, newState, () => {
       if (this._ingestToken !== myToken) return; // setState 提交期间又被 supersede
       this._ingestRunning = false;
@@ -1873,6 +2030,9 @@ class AppBase extends React.Component {
     // 检查是否是通过 ?logfile= 打开的历史日志
     if (logfile) {
       this.loadLocalLogFile(logfile);
+    } else if (this._bootDeepLink()) {
+      // A `#/<token>` deep link outranks both the persisted workspace and the
+      // bound default: the URL names the exact session/project to anchor.
     } else {
       // Restore the last-viewed parallel workspace across refreshes (2026-10):
       // a persisted scope is validated against /api/live-processes BEFORE the
@@ -1885,6 +2045,56 @@ class AppBase extends React.Component {
     }
   }
 
+  /**
+   * Deep-link boot (`#/<token>`): anchor the main view to the named
+   * session/project. Returns true when a hash token was present (the boot is
+   * then owned by this path; false → fall through to the persisted/bound boot).
+   *
+   * Token forms: UUID → a specific session; anything else → a project (server
+   * resolves its newest session); `tmp-*` → a not-yet-minted session looked up
+   * in the local tmp→sessionId map. Resolution is view-only (read the
+   * conversation, never inject/resume) and one-shot (not persisted).
+   */
+  _bootDeepLink() {
+    const token = readDeepLinkToken();
+    const parsed = classifyDeepLinkToken(token);
+    if (!parsed) return false;
+    // Resolve a tmp id to its real sessionId when the mapping exists locally;
+    // otherwise there is nothing to anchor (a tmp link only resolves on the
+    // browser that created it) → fall through to the default boot.
+    if (parsed.kind === 'tmp') {
+      const real = lookupTmpDeepLink(parsed.value);
+      if (!real) return false;
+      parsed.kind = 'session';
+      parsed.value = real;
+    }
+    const qs = parsed.kind === 'session'
+      ? `sid=${encodeURIComponent(parsed.value)}`
+      : `project=${encodeURIComponent(parsed.value)}`;
+    fetch(apiUrl(`/api/resolve-session?${qs}`))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (this._unmounted) return;
+        if (!data || !data.ok || !data.sessionId) {
+          // Unknown/expired link: tell the user, then boot the bound default.
+          try { message.warning(t('ui.deepLink.notFound')); } catch {}
+          this._scheduleInitSSE();
+          return;
+        }
+        // View-only anchor: read the resolved session without injecting a
+        // resume or steering the live view. project falls back to bound.
+        // Boot through _scheduleInitSSE (the idle-deferred path — the Windows
+        // cold-start mitigation), NOT _applyViewAttach's immediate _activateScope:
+        // the resolve fetch returns while the bundle may still be compiling.
+        this._applyViewAttach(data.sessionId, { project: data.project || null, instance: data.instanceKey || null }, { viewOnly: true, deferActivate: true });
+      })
+      .catch((err) => {
+        reportSwallowed('deepLink.resolve', err);
+        if (!this._unmounted) this._scheduleInitSSE();
+      });
+    return true;
+  }
+
   // Viewed-workspace restore (2026-10): validate the persisted scope against a
   // fresh /api/live-processes snapshot, then boot the SSE scoped to it. A
   // dead/ambiguous saved scope falls back to the bound view. Validation first
@@ -1894,8 +2104,7 @@ class AppBase extends React.Component {
   // instance that has no session dir yet is a VALID view (empty state + live feed,
   // events.js liveness-aware guard) and must not be pre-filtered as dead.
   _bootViewedWorkspace(saved) {
-    fetch(apiUrl('/api/live-processes'))
-      .then((res) => (res.ok ? res.json() : null))
+    fetch(apiUrl('/api/live-processes'))      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (this._unmounted) return;
         const scope = resolveRestoredViewScope(saved, {
@@ -2611,6 +2820,10 @@ class AppBase extends React.Component {
         pinnedStableId: cached.pinnedStableId,
         selectedIndex: cached.selectedIndex,
       });
+      // Deep-link pre-write: the cache hit already carries the whole committed slice, so the
+      // URL can anchor NOW (before the delta's load_end / a pin advance). Read the committed
+      // `cached` slice directly (this.state has not flushed under React 18 batching).
+      this._anchorDeepLinkForChannel(ch, cached.mainAgentSessions, null, norm.sid || null);
       // A cache hit means the view is already complete — clear the switch
       // overlay immediately instead of waiting for the delta's load_end.
       if (this.state.resumeSwitch) this._clearResumeSwitch();
@@ -2631,7 +2844,18 @@ class AppBase extends React.Component {
   _warmActivate(ch) {
     const vm = ch.vm;
     this._resetPipelineScratch();
+    // A warm switch supersedes any cold load still in flight (its load_end is dropped at the
+    // tap-channel branch, so resumeSwitch would otherwise stick for the 30s backstop). Clear it
+    // here so the overlay unsticks AND a live new-session boundary on this view can re-anchor
+    // (the _maintainDeepLinkHash fallback skips while resumeSwitch is set).
+    if (this.state.resumeSwitch) this._clearResumeSwitch();
     this.setState(vm.react);
+    // Deep-link pre-write (decoupled from the pin): the target channel's committed slice is
+    // already whole — anchor the URL synchronously now instead of waiting for a cold restore
+    // or a pin advance. setRendered() ran before this (in _activateScope), so the write lands
+    // on the view being switched TO. Read vm.react (not this.state): React 18 batching has
+    // not flushed, but vm.react already carries the committed sessions.
+    this._anchorDeepLinkForChannel(ch, vm.react.mainAgentSessions);
     this._rebuildRequestIndex(vm.react.requests);
     this._seedV2ColdSeed(vm.react.requests);
     this._syncTaskStoreForChannel(ch);
@@ -2657,7 +2881,14 @@ class AppBase extends React.Component {
   _warmStaleActivate(ch) {
     const vm = ch.vm;
     this._resetPipelineScratch();
+    // Same stuck-overlay fix as _warmActivate: a warm-stale switch supersedes any cold load in
+    // flight whose load_end would otherwise leave resumeSwitch stuck for the 30s backstop.
+    if (this.state.resumeSwitch) this._clearResumeSwitch();
     this.setState(vm.react);
+    // Deep-link pre-write: the committed slice is already whole — anchor the URL synchronously
+    // now (setRendered ran before this in _activateScope). The later ?since incremental resume
+    // only appends newer entries; it does not change which session this slice anchors to.
+    this._anchorDeepLinkForChannel(ch, vm.react.mainAgentSessions);
     this._rebuildRequestIndex(vm.react.requests);
     this._seedV2ColdSeed(vm.react.requests);
     this._syncTaskStoreForChannel(ch);
@@ -3194,6 +3425,15 @@ class AppBase extends React.Component {
           const st = { fileLoading: false, fileLoadingCount: 0, fileLoadingBytes: null };
           if (unlockContextBar) st.contextBarLocked = false;
           vm.committed = true;
+          // Deep-link write: this no-delta short-circuit bypasses every other hash entry point
+          // (_commitColdIngest carries no mainAgentSessions, and the fallback only fires on a
+          // sessions/attach/pin change), so a warm cache boot (mobile IndexedDB restore, or a
+          // warm-stale ?since resume) would otherwise keep a stale / empty anchor. The baseline
+          // is whole here — anchor at it now. sid reads state (already flushed at load_end).
+          this._syncDeepLinkForView({
+            sessions: vm.react.mainAgentSessions,
+            sid: this.state.attachedSid || (channel.scope && channel.scope.sid) || null,
+          });
           this._commitChannel(channel, st);
           vm.hasViewCache = false;
           return;
@@ -4275,6 +4515,12 @@ class AppBase extends React.Component {
             // transient lock (P0-2). The detach itself clears BOTH and re-scopes
             // SSE in the commit callback below (the boundary tick can't re-activate).
             const _attachUuid = this.state.attachedSid || null;
+            // viewOnly (deep-link) anchor FOLLOWS latest: a genuine NEW session (an
+            // epoch that does NOT prefix-match the anchored uuid — a /clear in the
+            // primary terminal, a brand-new terminal) releases the anchor, exactly like
+            // a resume-attach. The anchor only survives while the anchored session is
+            // still the latest (its own /clear segment churn re-resolves). This keeps
+            // "always follow the newest session" intact after a shared-link refresh.
             if (_attachUuid && shouldReleaseTakeoverOnBoundary(entry._seqEpoch, _attachUuid)) {
               _detachedView = true; // → clear attachedSid/pin in the committed state, re-scope SSE in the callback
               // Fall through to the normal follow-latest advance below.

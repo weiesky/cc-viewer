@@ -17,14 +17,14 @@
  * wire-v3 frame reassembly, no interference with existing clients. Auth is the
  * global decideAuth (loopback / ?token= / cookie), inherited by dispatch.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { LOG_DIR } from '../../findcc.js';
 import { reportSwallowed } from '../lib/error-report.js';
 import { sseHead, sseWrite, needsDrain, awaitWireDrain, wireEnd } from '../lib/wire-compress.js';
 import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
 import { sanitizePathComponent } from '../lib/v2/layout.js';
-import { resolveSessionDirName } from '../lib/v2/session-select.js';
+import { findSessionAnywhere } from '../lib/v2/session-select.js';
 import { assistantTextFromItem } from '../lib/v2/assistant-text.js';
 import { iterateSessionAssistantTexts, iterateProjectAssistantTexts } from '../lib/v2/assistant-history.js';
 
@@ -45,34 +45,6 @@ function sendJson(res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
   res.end(body);
-}
-
-/** Locate a session UUID across every project. Returns
- *  { projectName, projectDir, dir, dirName, meta } or null. First hit wins
- *  (UUIDs are globally unique; a duplicate is pathological data). */
-function findSessionAnywhere(logDir, sid) {
-  let names = [];
-  try {
-    names = readdirSync(logDir, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-      .map((e) => e.name)
-      .sort();
-  } catch (err) {
-    reportSwallowed('ext-assistant.list-projects', err);
-    return null;
-  }
-  for (const name of names) {
-    const projectDir = join(logDir, name);
-    const dirName = resolveSessionDirName(projectDir, sid);
-    if (!dirName) continue;
-    const dir = join(projectDir, 'sessions', dirName);
-    let meta = null;
-    try { meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf-8')); } catch (err) {
-      if (err && err.code !== 'ENOENT') reportSwallowed('ext-assistant.meta-read', err);
-    }
-    return { projectName: name, projectDir, dir, dirName, meta };
-  }
-  return null;
 }
 
 async function externalAssistantStream(req, res, parsedUrl, isLocal, deps) {

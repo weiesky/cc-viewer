@@ -64,7 +64,7 @@ describe('AppBase — per-session proxy wiring', () => {
     const detachStart = appBase.indexOf('handleDetachView = ');
     assert.ok(detachStart >= 0 && appBase.slice(detachStart, detachStart + 3000).includes('this._loadProxyProfiles('), 'handleDetachView reloads the bound view');
     const attachStart = appBase.indexOf('_applyViewAttach = ');
-    assert.ok(attachStart >= 0 && appBase.slice(attachStart, attachStart + 3000).includes('this._loadProxyProfiles('), '_applyViewAttach reloads the attached view');
+    assert.ok(attachStart >= 0 && appBase.slice(attachStart, attachStart + 3600).includes('this._loadProxyProfiles('), '_applyViewAttach reloads the attached view');
   });
   it('the SSE handler ignores a frame addressed to a different session and re-fetches as truth', () => {
     assert.ok(appBase.includes('data.instanceKey && data.instanceKey !== myKey'), 'drops other-session frames');
