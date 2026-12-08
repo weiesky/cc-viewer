@@ -1,0 +1,67 @@
+apps/web/test/workspace-launch-crosstalk.test.js
+  s_11ae235f13560e::t_714503e7f84930 177-180
+  s_11ae235f13560e::t_f7df94086e19f2 441-445,451-452,455-461,469-488,494-495,498-528
+  s_11ae235f13560e::t_7a5b26fe9917a4 489,493
+  s_11ae235f13560e::t_2edc491f07a609 454
+  s_11ae235f13560e::t_163fa7fa4075e8 490
+  s_11ae235f13560e::t_ee5412b7171d34 497
+  s_11ae235f13560e::t_34829c60b3c92e 446,450
+  s_11ae235f13560e::t_349039147f7a22 447-449,453,462-468
+  s_11ae235f13560e::t_bb6ff600e4606b 491-492,496
+.changeset/workspace-launch-scope.md
+  s_11ae235f13560e::t_37b1d4d228566d 5
+packages/app/server/routes/workspace-close.js
+  s_11ae235f13560e::t_542e66b3c576a9 279-285
+history.md
+  s_11ae235f13560e::t_8f2613538eb542 5
+apps/web/test/live-processes-refresh.test.js
+  s_11ae235f13560e::t_e1854e836f7e09 182
+  s_11ae235f13560e::t_f97c26e8c97ee8 183-185
+apps/web/src/AppBase.jsx
+  s_11ae235f13560e::t_cb2c1f1033e919 3492-3495
+  s_11ae235f13560e::t_26ca3911423194 3497-3501
+  s_11ae235f13560e::t_98c409128e6b64 3480-3487
+  s_11ae235f13560e::t_152223172e768b 2804,2806
+  s_11ae235f13560e::t_c0ba4862780ffc 2857-2866
+  s_11ae235f13560e::t_97d53499c95de0 3488-3491
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a9600dca1e992014846f6457b4daed618202f2c2",
+  "prompts": {},
+  "sessions": {
+    "s_11ae235f13560e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e06667d-7e68-454c-bf92-4d92b34d34f2",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_152223172e768b": 19,
+    "t_163fa7fa4075e8": 19,
+    "t_192c72a1a8e6c5": 19,
+    "t_1a350dc1d3efcb": 19,
+    "t_26ca3911423194": 19,
+    "t_2edc491f07a609": 19,
+    "t_34829c60b3c92e": 19,
+    "t_349039147f7a22": 19,
+    "t_37b1d4d228566d": 19,
+    "t_542e66b3c576a9": 19,
+    "t_714503e7f84930": 19,
+    "t_7a5b26fe9917a4": 19,
+    "t_8f2613538eb542": 19,
+    "t_97d53499c95de0": 19,
+    "t_98c409128e6b64": 19,
+    "t_bb6ff600e4606b": 19,
+    "t_c0ba4862780ffc": 19,
+    "t_cb2c1f1033e919": 19,
+    "t_e1854e836f7e09": 19,
+    "t_ee5412b7171d34": 19,
+    "t_f7df94086e19f2": 19,
+    "t_f97c26e8c97ee8": 19
+  }
+}
