@@ -13300,6 +13300,26 @@ const i18nData = {
     "tr": "Eski mesajları yükle ({count} gizli)",
     "uk": "Завантажити старіші повідомлення ({count} приховано)"
   },
+  "ui.viewMoreConversation": {
+    "zh": "查看更多对话（折叠 {count} 条）",
+    "en": "View more conversation ({count} folded)",
+    "zh-TW": "查看更多對話（折疊 {count} 條）",
+    "ko": "대화 더 보기 ({count}개 접힘)",
+    "ja": "会話をもっと見る（{count}件折りたたみ）",
+    "de": "Mehr Unterhaltung anzeigen ({count} eingeklappt)",
+    "es": "Ver más conversación ({count} plegados)",
+    "fr": "Voir plus de conversation ({count} repliés)",
+    "it": "Mostra più conversazione ({count} compressi)",
+    "da": "Vis mere samtale ({count} foldede)",
+    "pl": "Pokaż więcej rozmowy ({count} zwiniętych)",
+    "ru": "Показать больше диалога ({count} свёрнуто)",
+    "ar": "عرض المزيد من المحادثة ({count} مطوية)",
+    "no": "Vis mer samtale ({count} folded)",
+    "pt-BR": "Ver mais conversa ({count} recolhidos)",
+    "th": "ดูบทสนทนาเพิ่มเติม ({count} ถูกพับ)",
+    "tr": "Daha fazla sohbet görüntüle ({count} katlanmış)",
+    "uk": "Показати більше розмови ({count} згорнуто)"
+  },
   "ui.loadEarlierShard": {
     "zh": "加载更早历史",
     "en": "Load earlier history",

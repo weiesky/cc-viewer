@@ -1,0 +1,5 @@
+---
+"cc-viewer": patch
+---
+
+- feat(web): fold early history in large conversations + one-shot expand + full user-prompt nav. On first entry into a conversation with more than 1000 items, only the newest 1000 stay mounted and the older ones fold behind a "View more conversation" button at the top; clicking expands them all in one go (rAF-chunked on desktop/iOS to avoid a long-task DOM mount, direct on Android's Virtuoso), and once expanded they never re-fold. The fold anchor is pinned at init, so subsequent live streaming appends do not consume the 1000-item budget or push the top out of view. The user-prompt nav now covers the whole current session (including the folded region) instead of only the rendered window — clicking a folded prompt expands first, then anchors to it; the mobile prompt list is clickable to anchor too. Also fixes: the "load earlier" expansion was reset on every streaming tick, and a shard prepend's window expansion was wiped in the same commit. Coverage: `chat-load-more-window-guard.test.js`, `promptFullIndex.test.js`.

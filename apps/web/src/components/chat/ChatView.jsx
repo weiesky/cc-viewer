@@ -12,7 +12,7 @@ import GitDiffView from '../git/GitDiffView';
 import ToolApprovalPanel from '../approval/ToolApprovalPanel';
 import { getModelInfo, getEffectiveModel, resolveProducerModelInfo, AUTO_APPROVE_INSTANT, isInstantAutoApproveValue } from '../../utils/helpers';
 import { formatPromptNavTime, formatHms } from '../../utils/formatters';
-import { buildPromptNavItems, shouldUseComposerPromptNav } from '../../utils/promptNav';
+import { buildFullPromptIndex, shouldUseComposerPromptNav } from '../../utils/promptNav';
 import { getTeammateAvatar } from '../../utils/teammateAvatars';
 import { resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap } from '../../utils/activeAgents';
 import { applyAvatarAnimationTargets } from '../../utils/avatarAnimationPostPass';
@@ -160,6 +160,15 @@ const DESKTOP_ITEM_LIMIT = 800;
 // 当前平台基础渲染上限。isMobile/isIOS 在模块加载时即固定（见 env.js），故可一次性求值。
 const ITEM_LIMIT = isMobile ? (isIOS ? IOS_ITEM_LIMIT : MOBILE_ITEM_LIMIT) : DESKTOP_ITEM_LIMIT;
 const useVirtuoso = isMobile && !isIOS && !isPad;
+// Fold early history (2026-12): platform-wide fold threshold — on first entry, when the
+// conversation exceeds this many items only the newest N stay mounted and the older ones fold
+// behind "View more conversation". The anchor is pinned at init, so later live appends do not
+// consume the budget or push the top out. Expanding is rAF-chunked on desktop/iOS to avoid a
+// long-task full DOM mount; Android's Virtuoso handles it directly.
+const FOLD_THRESHOLD = 1000;
+// Cap on _foldBySession (FIFO on insert order): each entry is a few small fields, but long
+// multi-workspace sessions accumulate keys; bounding it prevents unbounded growth.
+const FOLD_STATE_MAX = 50;
 
 // 稳定空对象引用，避免每次 render 创建新 {} 导致子组件重渲染
 const EMPTY_OBJ = {};
@@ -502,6 +511,17 @@ class ChatView extends React.Component {
     this._mobileSliceOffset = 0;
     this._totalItemCount = 0;
     this._autoFillRafId = null; // logfile 只读模式自动渐进扩窗的 rAF 句柄（_maybeScheduleLocalLogAutoFill）
+    // Fold early history (2026-12): on first entry beyond FOLD_THRESHOLD items, the older items
+    // are cut to a recent window; "View more conversation" expands them in one chunked pass;
+    // after expanding, live appends no longer cut the head. State is keyed per session (single
+    // ChatView instance is reused across conversations — keying prevents cross-session leaks).
+    // Entry: { inited, revealOffset, expanded }. revealOffset is the slice index (folded-region
+    // thickness): pinned at init to (len - FOLD_THRESHOLD), decremented each frame while expanding, 0 when expanded.
+    this._foldBySession = new Map();
+    this._foldExpandRafId = null;   // rAF handle for the chunked expand (live mode; localLog uses _autoFillRafId)
+    this._foldExpandingUi = false;  // spinner flag for the chunked expand (rafId is null mid-step, so can't gate the UI)
+    this._foldGen = 0;              // generation, ++ on identity/view switch to invalidate in-flight expand/anchor
+    this._pendingAnchor = null;     // { ts, gen } pending anchor (click a folded prompt / scrollToTimestamp)
 
     // PTY plan modal 触发：用 lastPendingPlanId（ExitPlanMode tool_use id）作权威信号源（与 inline 卡片同源）。
     // _currentLastPendingPlanId 由 buildAllItems 末尾镜像；componentDidUpdate 派生 pendingPtyPlan。
@@ -916,14 +936,15 @@ class ChatView extends React.Component {
       this._stopForceCompactWatch(); // 900K force: stop as soon as the turn ends (turn-end decisions go through the normal checkpoint)
       this._onCompactionTurnEnd();
     }
-    // Sharding (2026-11): a "load earlier history" prepend landed — expand the
-    // render window by the number of items it added and anchor the viewport, or
-    // the older history lands above the visible tail and the click looks like a
-    // no-op. Runs BEFORE the session-switch reset below so it isn't wiped.
+    // Sharding (2026-11): a "load earlier history" prepend landed. Under the fold anchor
+    // (2026-12): if the session is still folded, the prepended (older) items join the folded
+    // region — bump revealOffset so the anchor holds and nothing auto-expands; if expanded,
+    // they're simply visible. The identity guard below no longer wipes this (Commit 1).
     if (prevProps.shardPrependCount !== this.props.shardPrependCount) {
       const added = (this.props.shardPrependCount || 0) - (prevProps.shardPrependCount || 0);
       if (added > 0) {
-        this._mobileExtraItems += added;
+        const st = this._foldState();
+        if (!st.expanded) st.revealOffset += added;   // folded: older shard joins the folded region
         const prevLen = this.state.allItems?.length || 0;
         const rawItems = this.buildAllItems();
         const allItems = this._applyMobileSlice(rawItems);
@@ -1414,6 +1435,13 @@ class ChatView extends React.Component {
       // does not count as a switch. attachedSid changes are user-driven or a
       // terminal-side boundary release (_detachedView) — both real switches.
       if (viewSwitched || prevProps.attachedSid !== this.props.attachedSid) { this._clearPendingImages(); this._clearPendingQuotes(); this._hideSelectionPopup(); this._selQuoteText = ''; }
+      // A pure view switch (mainAgentSessions ref unchanged, so the sessions branch below is
+      // skipped) must also reset the load-earlier expansion — the new view starts at the recent
+      // window, matching the reset in the sessions-identity branch below.
+      if (viewSwitched || prevProps.attachedSid !== this.props.attachedSid) this._mobileExtraItems = 0;
+      // Fold state: view switch → bump the generation to drop any in-flight expand/anchor (the
+      // fold entries themselves are keyed per session, so the new view simply uses its own entry).
+      if (viewSwitched || prevProps.attachedSid !== this.props.attachedSid) { this._foldGen++; if (this._foldExpandRafId) { cancelAnimationFrame(this._foldExpandRafId); this._foldExpandRafId = null; } this._foldExpandingUi = false; this._pendingAnchor = null; }
     }
     if (prevProps.sessionUpperBoundTs !== this.props.sessionUpperBoundTs) {
       this._reconcileOptimisticQueueMessages();
@@ -1437,8 +1465,19 @@ class ChatView extends React.Component {
         const shardPrepended = (this.props.shardPrependCount || 0) > (prevProps.shardPrependCount || 0);
         const tailUnchanged = prevIds.length > 0 && nextIds.length >= prevIds.length
           && prevIds[prevIds.length - 1] === nextIds[nextIds.length - 1];
-        if (prevIds.length > 0 && !(shardPrepended && tailUnchanged)
-          && this._sessionListIdentityChanged(prevIds, nextIds)) { this._clearPendingImages(); this._clearPendingQuotes(); this._hideSelectionPopup(); this._selQuoteText = ''; }
+        const identityChanged = prevIds.length > 0 && !(shardPrepended && tailUnchanged)
+          && this._sessionListIdentityChanged(prevIds, nextIds);
+        if (identityChanged) { this._clearPendingImages(); this._clearPendingQuotes(); this._hideSelectionPopup(); this._selQuoteText = ''; }
+        // Only reset the load-earlier expansion on a REAL identity change; a streaming tick (new
+        // ref, same identity) and a shard prepend (same conversation growing backwards) keep it —
+        // otherwise an expanded history window would be thrown back to the default on every SSE
+        // tick. (This reset used to run unconditionally below, also wiping the shard-prepend bump.)
+        if (identityChanged) this._mobileExtraItems = 0;
+        // Fold state: real identity change → bump the generation to drop in-flight expand/anchor
+        // (entries are keyed per session, so the new session uses its own entry). A shard prepend
+        // does not trigger this (exempted by identityChanged), so the folded region can absorb the
+        // prepended older items.
+        if (identityChanged) { this._foldGen++; if (this._foldExpandRafId) { cancelAnimationFrame(this._foldExpandRafId); this._foldExpandRafId = null; } this._foldExpandingUi = false; this._pendingAnchor = null; }
         this._prevStableIds = nextIds;
       }
       // sessions 引用变化 → 仅在 session 对象真正变化时重置增量状态
@@ -1480,8 +1519,8 @@ class ChatView extends React.Component {
         }
         this._prevSessions = this.props.mainAgentSessions;
       }
-      // 会话/工作区切换：复位「加载更早」展开量，新会话从最近窗口开始（移动端+桌面端一致）
-      this._mobileExtraItems = 0;
+      // (The _mobileExtraItems reset moved up into the identityChanged block above — cleared only
+      // on a real session-identity change; streaming ticks / shard prepends keep the expansion.)
       this.startRender();
       if (this.state.pendingInput) {
         this.setState({ pendingInput: null });
@@ -1525,19 +1564,16 @@ class ChatView extends React.Component {
         prevProps.requests === this.props.requests) {
       this.startRender();
     }
-    // scrollToTimestamp 变化时（如从 raw 模式切回 chat），重建 items 并滚动定位
+    // scrollToTimestamp changed (e.g. switching back from raw mode to chat): rebuild and scroll.
     if (!prevProps.scrollToTimestamp && this.props.scrollToTimestamp) {
-      // 跳转目标若落在被裁剪（未渲染）的更早区域，先展开 _mobileExtraItems 把它纳入可见窗口，
-      // 否则跳转/搜索定位会失败。移动端与桌面端统一处理（桌面端启用渲染窗口裁剪后同样需要）。
+      // If the jump target is in the folded (unrendered) earlier region, drop revealOffset to just
+      // expose it (anchor mechanism) — otherwise the jump/search would fail. Mobile + desktop alike.
       const rawItems = this.buildAllItems();
       const targetIdx = this._scrollTargetIdx;
-      if (targetIdx != null) {
-        const limit = ITEM_LIMIT + this._mobileExtraItems;
-        const offset = rawItems.length > limit ? rawItems.length - limit : 0;
-        if (targetIdx < offset) {
-          this._mobileExtraItems = rawItems.length - targetIdx - ITEM_LIMIT;
-          if (this._mobileExtraItems < 0) this._mobileExtraItems = 0;
-        }
+      if (targetIdx != null && !this.props.isLocalLog) {
+        const st = this._foldState();
+        if (targetIdx < st.revealOffset) st.revealOffset = targetIdx; // expand just enough to include the target
+        if (st.revealOffset === 0) st.expanded = true;
       }
       const allItems = this._applyMobileSlice(rawItems);
       this.setState({ allItems, lastResponseItems: this._lastResponseItems, visibleCount: allItems.length }, () => this.scrollToBottom());
@@ -1656,6 +1692,9 @@ class ChatView extends React.Component {
     if (this._queueTimer) clearTimeout(this._queueTimer);
     this._clearOptimisticQueueSweepTimer();
     if (this._autoFillRafId) { cancelAnimationFrame(this._autoFillRafId); this._autoFillRafId = null; }
+    if (this._foldExpandRafId) { cancelAnimationFrame(this._foldExpandRafId); this._foldExpandRafId = null; }
+    this._foldExpandingUi = false;
+    this._pendingAnchor = null;
     this._ptyPrompt.dispose();
     this._toolFileMonitor.dispose();
     if (this._wsReconnectTimer) clearTimeout(this._wsReconnectTimer);
@@ -2496,6 +2535,9 @@ class ChatView extends React.Component {
     const isHistoryLog = this._getIsHistoryLog();
     this._lastResponseItems = null;
     this._lastResponseAskQuestions = null;
+    // Reset the full ts set (folded-region detection source) on every rebuild, so early-return
+    // paths like the teammate fallback don't leave a stale set from the previous conversation.
+    this._fullTsSet = new Set();
     if (!mainAgentSessions || mainAgentSessions.length === 0) {
       // Fallback: 无 MainAgent 时，从 requests 提取 teammate entries 渲染其对话历史，
       // 避免 JSONL 截断只剩 teammate 时界面完全空白。
@@ -3047,11 +3089,15 @@ class ChatView extends React.Component {
       this._toolRunCache.clear();
     }
 
-    // 记录滚动目标 item index
+    // Record the scroll-target item index (local tsItemMap; the instance field was removed — anchoring
+    // now resolves ts against the rendered visible, never this pre-filter/pre-slice index domain).
     const { scrollToTimestamp } = this.props;
     this._scrollTargetIdx = scrollToTimestamp && tsItemMap[scrollToTimestamp] != null
       ? tsItemMap[scrollToTimestamp] : null;
-    this._tsItemMap = tsItemMap;
+    // Full ts set (pre-slice): used for folded-region detection — keeps every ts (incl. the folded
+    // region) so _tsInFullItems can tell "ts is in the folded region" from "ts is not in the current
+    // universe".
+    this._fullTsSet = new Set(Object.keys(tsItemMap));
     // 镜像本轮最末活跃 lpid 给 componentDidUpdate 派生 pendingPtyPlan 用
     this._currentLastPendingPlanId = buildLpid;
 
@@ -3063,8 +3109,106 @@ class ChatView extends React.Component {
     return allItems;
   }
 
-  // 渲染窗口裁剪：只保留最近 ITEM_LIMIT(+已展开) 条 item。移动端与桌面端统一处理
-  // （桌面端启用裁剪以避免长任务全量渲染卡死，见 DESKTOP_ITEM_LIMIT 注释）。
+  // ── Fold early history (2026-12) ─────────────────────────────────────────────
+  // Render window changed from a "limit that slides with total count" to a "pinned anchor +
+  // one-shot expand": on first entry (cold load done) beyond FOLD_THRESHOLD, older items are cut
+  // to the recent window; the anchor does NOT move as live appends arrive (visible count grows
+  // naturally, the head is never cut); "View more conversation" expands it all in one chunked pass.
+  _foldKey() {
+    // Per-session key: scope + current session stable id. A single ChatView instance is reused
+    // across conversations, so keying isolates state and prevents cross-session leaks.
+    const p = this.props;
+    const sessions = p.mainAgentSessions || [];
+    const last = sessions[sessions.length - 1];
+    const stableId = (last && last.messages && last.messages[0] && last.messages[0]._timestamp) || '';
+    return `${p.viewProject || ''}\x00${p.viewInstance || ''}\x00${p.attachedSid || 'bound'}\x00${stableId}`;
+  }
+
+  _foldState() {
+    const key = this._foldKey();
+    let st = this._foldBySession.get(key);
+    if (!st) {
+      st = { inited: false, revealOffset: 0, expanded: false };
+      this._foldBySession.set(key, st);
+      // LRU cap: bound the map so long multi-workspace sessions don't grow it without limit.
+      if (this._foldBySession.size > FOLD_STATE_MAX) {
+        const oldest = this._foldBySession.keys().next().value;
+        this._foldBySession.delete(oldest);
+      }
+    }
+    return st;
+  }
+
+  // Pin the anchor synchronously before slicing (never in cDU, or the first commit would mount
+  // the full DOM). Only runs after cold load completes, so a mobile-reconnect partial baseline
+  // never gets anchored. A display-toggle rebuild that shrinks allItems re-clamps the anchor.
+  _ensureFoldAnchor(allItems) {
+    const st = this._foldState();
+    if (this.props.fileLoading) { st.inited = false; st.revealOffset = 0; st.expanded = false; return st; }
+    const len = allItems.length;
+    if (!st.inited) {
+      st.inited = true;
+      if (len > FOLD_THRESHOLD) {
+        st.revealOffset = len - FOLD_THRESHOLD;  // pin the anchor: keep only the newest FOLD_THRESHOLD
+        st.expanded = false;
+      } else {
+        st.revealOffset = 0; st.expanded = false; // no-fold: everything visible
+      }
+    } else if (st.revealOffset > len) {
+      // A rebuild branch (onlyCurrentSession / minimalChat / ...) shrank allItems a lot → clamp
+      // so the offset never goes negative (which would render the whole thing at once).
+      st.revealOffset = Math.max(0, len - FOLD_THRESHOLD);
+    }
+    return st;
+  }
+
+  // "View more conversation": expand the whole folded region in one go. Android's Virtuoso expands
+  // directly (DOM only mounts the viewport); desktop/iOS (non-virtualized) walk revealOffset down
+  // by STEP each rAF frame to avoid one long-task mount of thousands of nodes.
+  _expandFoldedHistory() {
+    const st = this._foldState();
+    if (st.expanded || st.revealOffset <= 0) return;
+    const gen = this._foldGen;
+    if (useVirtuoso) {
+      st.revealOffset = 0; st.expanded = true;
+      this.setState({ allItems: this._applyMobileSlice(this.buildAllItems()), lastResponseItems: this._lastResponseItems, visibleCount: this._totalItemCount }, () => {
+        this._afterExpandReveal(gen);
+      });
+      return;
+    }
+    if (this._foldExpandRafId) cancelAnimationFrame(this._foldExpandRafId);
+    this._foldExpandingUi = true; // drives the spinner; rafId alone is null mid-step so can't be the flag
+    const step = () => {
+      this._foldExpandRafId = null;
+      if (this._unmounted || gen !== this._foldGen) { this._foldExpandingUi = false; return; } // view/session switch → drop the in-flight expand
+      const s = this._foldState();
+      const el = this.containerRef.current;
+      const prevScrollHeight = el ? el.scrollHeight : 0;
+      const prevScrollTop = el ? el.scrollTop : 0;
+      s.revealOffset = Math.max(0, s.revealOffset - MOBILE_LOAD_MORE_STEP);
+      if (s.revealOffset === 0) s.expanded = true;
+      this.setState({ allItems: this._applyMobileSlice(this.buildAllItems()), lastResponseItems: this._lastResponseItems, visibleCount: this._totalItemCount }, () => {
+        // Expanding inserts content above; compensate the scroll to keep the viewport stable
+        // (same scrollHeight-delta compensation as loadMore).
+        if (el) { this._stickyController.suppressOnce(); el.scrollTop = prevScrollTop + (el.scrollHeight - prevScrollHeight); }
+        if (s.expanded) { this._foldExpandingUi = false; this._afterExpandReveal(gen); return; }
+        this._foldExpandRafId = requestAnimationFrame(step);
+      });
+    };
+    this._foldExpandRafId = requestAnimationFrame(step);
+  }
+
+  // After the expand completes: a folded-region prompt click triggered the expand; once done,
+  // scroll to the target ts.
+  _afterExpandReveal(gen) {
+    const pend = this._pendingAnchor;
+    if (!pend || pend.gen !== gen) return;
+    this._pendingAnchor = null;
+    this._scrollToTs(pend.ts);
+  }
+
+  // Render-window slice: keep only the recent window (+ expanded) of items. Mobile and desktop
+  // share this (desktop also clips to avoid the long-task full-DOM mount called out in DESKTOP_ITEM_LIMIT).
   _applyMobileSlice(allItems) {
     this._totalItemCount = allItems.length;
     // logfile 只读模式：虚拟化平台（Android，渲染 O(1)）直接一次性全量渲染；
@@ -3074,28 +3218,33 @@ class ChatView extends React.Component {
       this._mobileSliceOffset = 0;
       return allItems;
     }
-    const limit = ITEM_LIMIT + this._mobileExtraItems;
-    if (allItems.length <= limit) {
-      this._mobileSliceOffset = 0;
-      return allItems;
+    // localLog (non-virtualized): keep the original window + autofill chunked-expand semantics
+    // (the fold mechanism does not apply here — it wants the full log anyway).
+    if (this.props.isLocalLog) {
+      const limit = ITEM_LIMIT + this._mobileExtraItems;
+      const offset = allItems.length <= limit ? 0 : allItems.length - limit;
+      this._mobileSliceOffset = offset;
+      this._adjustSliceMaps(offset);
+      return allItems.slice(offset);
     }
-    const offset = allItems.length - limit;
+    // Live mode: anchor-driven. Live appends do not change revealOffset (head never cut);
+    // once expanded, revealOffset = 0 → everything visible.
+    const st = this._ensureFoldAnchor(allItems);
+    const offset = Math.max(0, Math.min(st.revealOffset, allItems.length));
     this._mobileSliceOffset = offset;
-    // Adjust scroll target index
+    this._adjustSliceMaps(offset);
+    return allItems.slice(offset);
+  }
+
+  // After slicing, shift the scroll-target index by the offset (was inline in _applyMobileSlice;
+  // extracted for reuse). The instance _tsItemMap was removed: ts anchoring resolves against the
+  // rendered visible, not this pre-filter/pre-slice index domain.
+  _adjustSliceMaps(offset) {
+    if (offset <= 0) return;
     if (this._scrollTargetIdx != null) {
       this._scrollTargetIdx -= offset;
       if (this._scrollTargetIdx < 0) this._scrollTargetIdx = null;
     }
-    // Adjust tsItemMap
-    if (this._tsItemMap) {
-      const newMap = {};
-      for (const [ts, idx] of Object.entries(this._tsItemMap)) {
-        const adjusted = idx - offset;
-        if (adjusted >= 0) newMap[ts] = adjusted;
-      }
-      this._tsItemMap = newMap;
-    }
-    return allItems.slice(offset);
   }
 
   _extractSuggestion() {
@@ -5600,18 +5749,41 @@ class ChatView extends React.Component {
     });
   }
 
+  // Content signature for the full prompt index cache. Must change exactly when the index's
+  // content could change: a new prompt/session, a shard prepend (more messages), a queued prompt
+  // add/resolve, a scope flip, or the language (display text is translated). A streaming tick that
+  // only swaps the sessions array reference (same prompts) keeps the same signature → cache hit.
+  _promptIndexSignature() {
+    const sessions = this.props.mainAgentSessions || [];
+    const startSi = this.props.onlyCurrentSession ? sessions.length - 1 : 0;
+    let msgs = 0, lastTs = '', queued = 0;
+    for (let si = Math.max(0, startSi); si < sessions.length; si++) {
+      const s = sessions[si];
+      const m = s && s.messages;
+      if (Array.isArray(m)) {
+        msgs += m.length;
+        const last = m[m.length - 1];
+        const ts = last && (last._generatedTs || last._timestamp);
+        if (ts && ts > lastTs) lastTs = ts;
+      }
+      const q = s && s._ccvQueuedPrompts;
+      if (Array.isArray(q)) queued += q.length;
+    }
+    return `${sessions.length - Math.max(0, startSi)}:${msgs}:${lastTs}:${queued}:${this.props.onlyCurrentSession ? 1 : 0}:${this.props.sessionUpperBoundTs || ''}:${this.props.lang || ''}`;
+  }
+
   /**
    * Build the user-prompt nav list content. Two call sites: the sidebar avatar's hover
    * popover (_renderNavSidebar) and the composer-hosted button's click popover
    * (promptNavPopover prop on ChatInputBar). Both share the same content; only the
    * trigger and placement differ.
    *
-   * Items are based on _currentVisible (currently rendered items), so every entry has a
-   * stable visibleIdx that can be scrolled to and highlighted precisely.
+   * Items come from buildFullPromptIndex over the current session scope (not just the render
+   * window), so every entry carries a ts used for scroll anchoring and highlight.
    */
   _buildUserPromptNav() {
-    const visible = this._currentVisible;
-    if (!visible || visible.length === 0) return null;
+    // The full index no longer depends on the render window (_currentVisible); no sessions → no nav.
+    if (!this.props.mainAgentSessions || this.props.mainAgentSessions.length === 0) return null;
 
     // Cache keyed on a content fingerprint, NOT the `visible` reference: render() rebuilds
     // `visible` via filteredItems.slice() every pass (see this._currentVisible assignment in
@@ -5623,7 +5795,21 @@ class ChatView extends React.Component {
     if (cacheKey != null && this._navCacheKeyUsed === cacheKey && this._navCacheResult) return this._navCacheResult;
 
     // 纯逻辑（会话边界标记 / 去重 / 图片清理 / 无 ts 容错）抽到 utils/promptNav，便于单测；此处只管缓存与渲染。
-    const prompts = buildPromptNavItems(visible, this.props.mainAgentSessions);
+    // Full index (2026-12): covers every user prompt in the current-session scope (incl. the folded
+    // early ones), no longer limited by the render window. Same scope as buildAllItems
+    // (onlyCurrentSession / sessionUpperBoundTs). Cached by a CONTENT signature (session count +
+    // per-session message count + last ts + scope) so a streaming tick — which only swaps the
+    // sessions array reference without changing prompt content — does NOT force a full rescan.
+    const sig = this._promptIndexSignature();
+    let prompts = (this._promptIndexSig === sig && this._promptIndexCache) ? this._promptIndexCache : null;
+    if (!prompts) {
+      prompts = buildFullPromptIndex(this.props.mainAgentSessions, {
+        onlyCurrentSession: !!this.props.onlyCurrentSession,
+        upperBoundTs: this.props.sessionUpperBoundTs || null,
+      });
+      this._promptIndexSig = sig;
+      this._promptIndexCache = prompts;
+    }
     if (prompts.length === 0) { this._navCacheKeyUsed = cacheKey; this._navCacheResult = null; return null; }
 
     const result = (
@@ -5640,7 +5826,7 @@ class ChatView extends React.Component {
         </div>
         <div className={styles.userPromptNavList}>
           {prompts.map((p, idx) => {
-            const timeStr = formatPromptNavTime(p.timestamp);
+            const timeStr = formatPromptNavTime(p.ts);
             // Plan/Ask/UltraPlan entries get a colored badge to set them apart from plain
             // prompts. When display is empty (streaming hollow / no plan title), the text falls
             // back to: plan → the approval label (ui.exitPlanModeResolved), ask/ultraplan → their
@@ -5655,12 +5841,12 @@ class ChatView extends React.Component {
             const badge = kindUi ? <span className={kindUi.badgeCls}>{kindUi.label}</span> : null;
             const text = p.display || (kindUi ? kindUi.fallback : '');
             return (
-              <React.Fragment key={`${p.kind}-${p.visibleIdx}-${idx}`}>
+              <React.Fragment key={`${p.kind}-${p.ts}-${idx}`}>
                 {p.newSession && (
                   <div className={styles.userPromptNavSessionSep}><span>{t('ui.session')}</span></div>
                 )}
                 <div className={styles.userPromptNavItem}
-                  onClick={() => this._scrollToUserPrompt(p.visibleIdx, p.timestamp)}>
+                  onClick={() => this._scrollToTs(p.ts)}>
                   {timeStr && <span className={styles.userPromptNavTime}>{timeStr}</span>}
                   {badge}
                   <span className={styles.userPromptNavText}>{text}</span>
@@ -5677,25 +5863,61 @@ class ChatView extends React.Component {
   }
 
   /**
-   * 滚动到指定用户消息，并触发蓝色虚线高亮动画。
-   * @param {number} visibleIdx — visible 数组中的索引（与 containerRef.children 一一对应）
-   * @param {string|null} timestamp — 消息时间戳（用于高亮，遗留消息可能为 null）
+   * ts anchor (2026-12): scroll to the message with the given timestamp and highlight it. Three cases:
+   *  1. ts is in the current visible window (found in _currentVisible) → scroll directly;
+   *  2. ts is in the folded region (in _fullTsSet but not visible) → record _pendingAnchor, expand
+   *     first, then scroll once expanded;
+   *  3. ts is not in the current render universe (earlier session hidden by onlyCurrentSession /
+   *     already gone) → terminal no-op.
+   * Uses ts throughout, never index — the container prepends shardBtn/loadMoreBtn so children[idx]
+   * is offset, and an index drifts under folding / live append.
+   * @param {string|null} ts
    */
-  _scrollToUserPrompt(visibleIdx, timestamp) {
-    if (visibleIdx == null || visibleIdx < 0) return;
-    // Close the composer-hosted nav popover on selection. The legacy sidebar hover
-    // popover dismisses itself on mouse-out and is unaffected by this flag flip.
+  _scrollToTs(ts) {
+    if (ts == null) return;
     if (this.state.promptNavOpen) this.setState({ promptNavOpen: false });
-    // 触发高亮（有 timestamp 时显示蓝色虚线动画）
-    if (timestamp) {
-      this.setState({ highlightTs: timestamp, highlightFading: false, highlightVisibleIdx: visibleIdx }, () => {
-        this._doScrollToVisibleIdx(visibleIdx);
-        this._scrollHighlight.bind();
-      });
-    } else {
-      // 无 timestamp 的遗留消息：仅滚动，不触发高亮
-      this._doScrollToVisibleIdx(visibleIdx);
+    // Find the index in the currently-rendered visible — never use _tsItemMap here: it is the
+    // unfiltered allItems domain (counted pre-slice, then shifted by _adjustSliceMaps), while
+    // visible is role-filtered then slice(0, visibleCount). The two index domains diverge under
+    // role filter / merge / slicing, so using _tsItemMap[ts] as a visible index scrolls to the
+    // wrong row (the bug this fixes).
+    const idx = this._findVisibleIdxByTs(ts);
+    if (idx != null && idx >= 0) { this._scrollToIdxWithHighlight(idx, ts); return; }
+    // ts not visible: if it exists in the full data (i.e. folded region), expand first then anchor; else terminal.
+    const inUniverse = this._tsInFullItems(ts);
+    if (inUniverse && this._mobileSliceOffset > 0) {
+      this._pendingAnchor = { ts, gen: this._foldGen };
+      this._expandFoldedHistory();
     }
+    // else: not in the current render universe (earlier session / gone) → terminal no-op.
+  }
+
+  // Find ts in the currently-rendered visible (_currentVisible). An assistant bubble's props.timestamp
+  // is the carrier (the NEXT entry's ts); props.displayTs is the producer ts — matching promptNav's
+  // ts convention (displayTs || timestamp); runMembers (absorbed into a minimalChat merged run) also match.
+  _findVisibleIdxByTs(ts) {
+    const visible = this._currentVisible;
+    if (!visible) return -1;
+    for (let i = 0; i < visible.length; i++) {
+      const p = visible[i] && visible[i].props;
+      if (!p) continue;
+      if ((p.displayTs || p.timestamp) === ts) return i;
+      const members = p.runMembers;
+      if (members && members.some(m => (m.props?.displayTs || m.props?.timestamp) === ts)) return i;
+    }
+    return -1;
+  }
+
+  // Whether ts is in this buildAllItems product (folded region counts). buildAllItems fills _fullTsSet at the end.
+  _tsInFullItems(ts) {
+    return !!(this._fullTsSet && this._fullTsSet.has(ts));
+  }
+
+  _scrollToIdxWithHighlight(idx, ts) {
+    this.setState({ highlightTs: ts, highlightFading: false, highlightVisibleIdx: idx }, () => {
+      this._doScrollToVisibleIdx(idx);
+      this._scrollHighlight.bind();
+    });
   }
 
   _doScrollToVisibleIdx(idx) {
@@ -5703,9 +5925,10 @@ class ChatView extends React.Component {
       this.virtuosoRef.current.scrollToIndex({ index: idx, align: 'center', behavior: 'smooth' });
     } else {
       const el = this.containerRef.current;
-      if (el && el.children[idx]) {
-        el.children[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      // The container renders shardBtn/loadMoreBtn before the items, so the children index needs + leading non-item count.
+      const leading = (this._shardBtnRendered ? 1 : 0) + (this._loadMoreBtnRendered ? 1 : 0);
+      const target = el && el.children[idx + leading];
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }
 
@@ -5943,7 +6166,7 @@ class ChatView extends React.Component {
     const targetIdx = this._scrollTargetIdx;
     const { highlightTs, highlightFading, highlightVisibleIdx } = this.state;
     const visible = filteredItems.slice(0, _isFiltering ? filteredItems.length : visibleCount);
-    // 缓存 visible，供 _buildUserPromptNav / _scrollToUserPrompt 使用
+    // Cache visible for _doScrollToVisibleIdx highlight (prompt nav now uses the full buildFullPromptIndex)
     this._currentVisible = visible;
     // Nav-build cache fingerprint. `visible` is a fresh slice every render, so the popover can't
     // key on its reference. Key on the inputs that actually change the nav list instead: the
@@ -6006,6 +6229,11 @@ class ChatView extends React.Component {
       </button>
     ) : null;
 
+    // "View more conversation": live mode expands the folded region in one chunked pass (rAF on
+    // desktop/iOS, spinner while expanding); localLog keeps its autofill loading state.
+    // count = folded-region size (before the anchor, stable — it does not drift).
+    const foldSt = !this.props.isLocalLog ? this._foldState() : null;
+    const foldExpanding = !!(foldSt && !foldSt.expanded && this._foldExpandingUi);
     const loadMoreBtn = this._mobileSliceOffset > 0 ? (
       <div className={styles.loadMoreWrap}>
         {this.props.isLocalLog ? (
@@ -6014,9 +6242,14 @@ class ChatView extends React.Component {
             <span className={styles.loadMoreSpinner} />
             {t('ui.loading')}
           </div>
+        ) : foldExpanding ? (
+          <div className={`${styles.loadMoreBtn} ${styles.loadMoreBtnLoading}`}>
+            <span className={styles.loadMoreSpinner} />
+            {t('ui.loading')}
+          </div>
         ) : (
-          <button className={styles.loadMoreBtn} onClick={this.handleLoadMore}>
-            {t('ui.loadMoreHistory', { count: this._mobileSliceOffset })}
+          <button className={styles.loadMoreBtn} onClick={() => this._expandFoldedHistory()}>
+            {t('ui.viewMoreConversation', { count: this._mobileSliceOffset })}
           </button>
         )}
       </div>
@@ -6043,6 +6276,10 @@ class ChatView extends React.Component {
         )}
       </div>
     ) : null;
+
+    // Record how many non-item nodes the container renders before the items (_doScrollToVisibleIdx adds it to children[idx]).
+    this._shardBtnRendered = !!shardBtn;
+    this._loadMoreBtnRendered = !!loadMoreBtn;
 
     const roleFilterBar = this.state.roleFilterOpen && collectedRoles.length > 0 ? (
       <RoleFilterBar roles={collectedRoles} selectedRoles={this.state.roleFilterSelected} onToggle={(key) => this.setState(prev => {

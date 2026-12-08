@@ -1,4 +1,7 @@
 import { getSlashCommandLabel } from './slashCommandLabels.js';
+import { isCcvRetryPrompt } from './ccvMarkers.js';
+import { classifyUserContent, extractDisplayText, isUltraplanText } from '@ccv/core/contentFilter';
+import { extractQueuedPromptWireMessage, queuedPromptDisplayText } from '@ccv/core/queued-prompt';
 
 // Whether the "User Prompt Nav" entry should live inside the chat composer (as a button +
 // click Popover) instead of the left sidebar avatar. Single source of truth shared by
@@ -44,6 +47,28 @@ const NAV_TOOL_KIND = { ExitPlanMode: 'plan', AskUserQuestion: 'ask' };
 // Truncate display text: same 80-char + ellipsis rule as plain prompts.
 function truncateDisplay(text) {
   return text.length > 80 ? text.substring(0, 80) + '...' : text;
+}
+
+// Strip non-text markers (image placeholders / upload temp paths) so the nav only shows the
+// meaningful prompt body. Shared by the visible-window nav and the full data-layer index.
+function cleanPromptText(raw) {
+  return raw
+    .replace(/\[Image(?:\s*#\d+)?(?::?\s*source)?:\s*[^\]]+\]/gi, '')
+    .replace(/"\/tmp\/cc-viewer-uploads\/[^"]+"/g, '')
+    .trim();
+}
+
+// Shared user-prompt text policy for the nav: clean markers, localize built-in slash commands
+// (falling back to the raw text), dedup on the first 100 chars, truncate the display to 80.
+// Returns null when the prompt should be skipped (empty after cleaning / duplicate).
+function acceptPromptText(raw, seen) {
+  const cleaned = cleanPromptText(raw);
+  if (!cleaned) return null;
+  const text = getSlashCommandLabel(cleaned) || cleaned;
+  const key = text.substring(0, 100);
+  if (seen.has(key)) return null;
+  seen.add(key);
+  return truncateDisplay(text);
 }
 
 // Resolve the session index for an item. An assistant bubble's carrier `props.timestamp` is the
@@ -125,24 +150,14 @@ export function buildPromptNavItems(visible, mainAgentSessions) {
     if (props.role !== 'user') continue;
     const raw = props.text || '';
     if (!raw) continue;
-    // 清理图片标记，只保留文字部分用于导航列表显示
-    const cleaned = raw
-      .replace(/\[Image(?:\s*#\d+)?(?::?\s*source)?:\s*[^\]]+\]/gi, '')
-      .replace(/"\/tmp\/cc-viewer-uploads\/[^"]+"/g, '')
-      .trim();
-    if (!cleaned) continue;
     // UltraPlan prompt: ChatView already computed isUltraplan and attached it to the element at
     // render time (the text itself has been stripped of the system-reminder template, so a
     // text-based isUltraplanText check would not match here) — read the prop directly. props.text
     // is the clean task blurb, used as-is for the nav title.
     const isUltra = props.isUltraplan === true;
-    // 内置 slash 命令(/theme /clear …)在 nav 列表里也显示本地化标签，与主气泡保持一致；
-    // 未命中白名单的命令/普通文本走原文。
-    const text = getSlashCommandLabel(cleaned) || cleaned;
-    const key = text.substring(0, 100);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const display = truncateDisplay(text);
+    // Image-marker cleaning / localized slash-command labels / 100-char dedup / 80-char display.
+    const display = acceptPromptText(raw, seen);
+    if (display == null) continue;
     // 使用 visible 索引作为定位标识（兼容无 timestamp 的遗留消息）
     const sessionIdx = sessionIdxOf(props, tsToSession);
     prompts.push({ display, visibleIdx: i, timestamp: props.timestamp || null, sessionIdx, kind: isUltra ? 'ultraplan' : 'prompt' });
@@ -157,4 +172,149 @@ export function buildPromptNavItems(visible, mainAgentSessions) {
   }
 
   return prompts;
+}
+
+// Extract the user-prompt texts a session message renders as bubbles, mirroring ChatView's
+// renderSessionMessages branch order. Returns [] when the message contributes no user bubble:
+//   - AskUserQuestion replies (SUGGESTION MODE text + tool_result blocks) are skipped entirely;
+//   - array content: classifyUserContent splits slash commands and plain text blocks; retry
+//     prompts are hidden and "Implement the following plan:" blocks render as plan-prompt
+//     (neither is a navigable user prompt). Every non-plan text block of an UltraPlan round
+//     keeps the round-level ultraplan tag (ChatView attaches it per bubble);
+//   - string content: extractDisplayText recovers the displayable body; retry / plan-prompt
+//     strings are skipped; isUltraplanText runs on the raw string (the stripped body would
+//     no longer match the marker).
+function extractUserPromptTexts(content) {
+  const out = [];
+  if (Array.isArray(content)) {
+    // Tolerate malformed blocks; classifyUserContent assumes block objects.
+    const blocks = content.filter((b) => b && typeof b === 'object');
+    // AskUserQuestion user reply: suggestion text + tool_result → no user bubble is rendered.
+    const suggestionText = blocks.find((b) => b.type === 'text' && /^\[SUGGESTION MODE:/i.test((b.text || '').trim()));
+    const toolResults = blocks.filter((b) => b.type === 'tool_result');
+    if (suggestionText && toolResults.length > 0) return out;
+
+    const { commands, textBlocks, ultraplan } = classifyUserContent(blocks);
+    // Slash commands render as their own user bubbles before the text blocks.
+    for (const cmd of commands) out.push({ text: cmd, ultraplan: false });
+    for (const block of textBlocks) {
+      const text = (block && block.text) || '';
+      // Synthetic [cc-viewer:retry] continue prompt — hidden by ChatView, not a user bubble.
+      if (isCcvRetryPrompt(text)) continue;
+      // Plan-approval prompt renders with role 'plan-prompt', which the nav never collects.
+      if (/Implement the following plan:/i.test(text)) continue;
+      out.push({ text, ultraplan: ultraplan === true });
+    }
+    return out;
+  }
+  if (typeof content === 'string') {
+    const text = extractDisplayText(content);
+    if (!text || isCcvRetryPrompt(text)) return out;
+    if (/Implement the following plan:/i.test(text)) return out;
+    out.push({ text, ultraplan: isUltraplanText(content) });
+  }
+  return out;
+}
+
+// Build the complete user-prompt navigation index from the authoritative session data rather
+// than the rendered (windowed / folded) item list, so prompts outside the visible slice stay
+// navigable. Pure data only — no React, no visibleIdx.
+//
+// Scanning scope mirrors ChatView.buildAllItems:
+//   - onlyCurrentSession=true processes only the LAST session (live "current session" mode);
+//   - upperBoundTs (session pin, = the start ts of the next hidden session) drops records
+//     whose ts is past the bound.
+//
+// Extraction mirrors the bubbles ChatView renders (renderSessionMessages):
+//   - user messages via extractUserPromptTexts (classifyUserContent / extractDisplayText /
+//     isCcvRetryPrompt / isUltraplanText);
+//   - system messages carrying the queued-prompt wire envelope (rendered as user bubbles);
+//   - assistant content blocks yielding ExitPlanMode / AskUserQuestion cards (NAV_TOOL_KIND);
+//   - session._ccvQueuedPrompts display records, interleaved at their afterIndex positions
+//     (same placement ChatView uses).
+//
+// Timestamps are the ChatView _tsItemMap keys: user/queued prompts use the message
+// _timestamp; plan/ask cards use the producer ts (_generatedTs) falling back to the carrier
+// _timestamp. Records without a usable ts cannot be scrolled to and are skipped; malformed
+// sessions/messages are tolerated and never throw.
+//
+// @param {Array<{messages?:Array, _ccvQueuedPrompts?:Array}>} mainAgentSessions
+// @param {{ onlyCurrentSession?: boolean, upperBoundTs?: string|null }} [options]
+// @returns {Array<{ts:string, display:string, sessionIdx:number, newSession:boolean, kind:'prompt'|'plan'|'ask'|'ultraplan'}>}
+export function buildFullPromptIndex(mainAgentSessions, { onlyCurrentSession = false, upperBoundTs = null } = {}) {
+  const sessions = Array.isArray(mainAgentSessions) ? mainAgentSessions : [];
+  if (sessions.length === 0) return [];
+  const startSi = onlyCurrentSession ? sessions.length - 1 : 0;
+  const bound = (typeof upperBoundTs === 'string' && upperBoundTs) ? upperBoundTs : null;
+  // A record is only included when its ts is usable and not past the pin bound.
+  const inScope = (ts) => ts != null && ts !== '' && (bound == null || !(ts > bound));
+
+  const out = [];
+  const seen = new Set();
+  const pushPrompt = (ts, sessionIdx, rawText, kind) => {
+    if (typeof rawText !== 'string' || !rawText) return;
+    const display = acceptPromptText(rawText, seen);
+    if (display == null) return;
+    out.push({ ts, display, sessionIdx, newSession: false, kind });
+  };
+
+  for (let si = startSi; si < sessions.length; si++) {
+    const session = sessions[si];
+    if (!session || typeof session !== 'object') continue;
+    const messages = Array.isArray(session.messages) ? session.messages : [];
+    const queuedPrompts = Array.isArray(session._ccvQueuedPrompts) ? session._ccvQueuedPrompts : [];
+
+    // Queued display records sit after a message index (-1 = before the first message), the
+    // same placement renderSessionMessages uses via appendQueuedPrompts.
+    const appendQueuedPrompts = (afterIndex) => {
+      for (const prompt of queuedPrompts) {
+        if (!prompt || prompt.afterIndex !== afterIndex) continue;
+        const ts = prompt._timestamp || null;
+        if (!inScope(ts)) continue;
+        pushPrompt(ts, si, queuedPromptDisplayText(prompt.content), 'prompt');
+      }
+    };
+
+    appendQueuedPrompts(-1);
+    for (let mi = 0; mi < messages.length; mi++) {
+      const msg = messages[mi];
+      const ts = msg && msg._timestamp;
+      // No ts → no _tsItemMap key to scroll to; skip tolerantly. Past the pin bound → hidden.
+      // Queued prompts after this index are independent records and still get a chance below.
+      if (inScope(ts)) {
+        if (msg.role === 'user') {
+          for (const { text, ultraplan } of extractUserPromptTexts(msg.content)) {
+            pushPrompt(ts, si, text, ultraplan ? 'ultraplan' : 'prompt');
+          }
+        } else if (msg.role === 'assistant') {
+          // Plan/Ask cards keep the producer ts (_generatedTs) so the time label and session
+          // attribution match the bubble (the carrier _timestamp is the NEXT request's ts).
+          const cardTs = msg._generatedTs || ts;
+          const content = Array.isArray(msg.content) ? msg.content : [];
+          for (const block of content) {
+            if (!block || block.type !== 'tool_use') continue;
+            const kind = Object.hasOwn(NAV_TOOL_KIND, block.name) ? NAV_TOOL_KIND[block.name] : undefined;
+            if (!kind) continue;
+            const display = kind === 'plan' ? planDisplayOf(block.input) : askDisplayOf(block.input);
+            out.push({ ts: cardTs, display, sessionIdx: si, newSession: false, kind });
+          }
+        } else if (msg.role === 'system') {
+          // Mid-conversation-system queued prompts render as user bubbles in ChatView.
+          const queued = extractQueuedPromptWireMessage(msg);
+          if (queued && queued.content) pushPrompt(ts, si, queued.content, 'prompt');
+        }
+      }
+      appendQueuedPrompts(mi);
+    }
+  }
+
+  // Session boundary flags — same rule as buildPromptNavItems: the first entry of a later
+  // session gets newSession; entries are session-scoped so the index is always non-null.
+  let lastSessionIdx = null;
+  for (const p of out) {
+    if (lastSessionIdx != null && p.sessionIdx !== lastSessionIdx) p.newSession = true;
+    lastSessionIdx = p.sessionIdx;
+  }
+
+  return out;
 }

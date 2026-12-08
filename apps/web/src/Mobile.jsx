@@ -979,8 +979,8 @@ class Mobile extends AppBase {
                     onLoadEarlierShard={this._loadEarlierShard}
                     showThinkingSummaries={prefs.showThinkingSummaries}
                     onViewRequest={null}
-                    scrollToTimestamp={null}
-                    onScrollTsDone={() => {}}
+                    scrollToTimestamp={this.state.chatScrollToTs}
+                    onScrollTsDone={this.handleScrollTsDone}
                     cliMode={this.state.cliMode}
                     sdkMode={this.state.sdkMode}
                     onSdkModel={this.handleSdkModel}
@@ -1534,7 +1534,9 @@ class Mobile extends AppBase {
                     </div>
                     <div className={styles.mobilePromptList}>
                       {prompts.map((p, i) => (
-                        <div key={i} className={styles.mobilePromptItem}>
+                        <div key={i} className={styles.mobilePromptItem}
+                          onClick={p.timestamp ? () => this.setState({ chatScrollToTs: p.timestamp, mobilePromptVisible: false }) : undefined}
+                          style={p.timestamp ? { cursor: 'pointer' } : undefined}>
                           {p.timestamp && (
                             <div className={styles.mobilePromptTimestamp}>
                               {new Date(p.timestamp).toLocaleString()}
