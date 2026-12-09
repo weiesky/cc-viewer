@@ -1,0 +1,33 @@
+.changeset/short-active-agents-title.md
+  s_385fe54810d32b::t_43a54a385410d1 1-5
+apps/web/src/i18n.js
+  s_385fe54810d32b::t_b2e48274633e67 7111-7130
+apps/web/src/components/chat/ActiveAgentsBar.jsx
+  s_385fe54810d32b::t_ac19c6f6c4d586 101
+  s_385fe54810d32b::t_5646d6dc96648c 102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5734be0bd6a6f9b203bfb51052ec0534071f3679",
+  "prompts": {},
+  "sessions": {
+    "s_385fe54810d32b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "925bf383-cc63-4ea7-bdac-5784b959355e",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_43a54a385410d1": 4,
+    "t_5502d006f8abbe": 2,
+    "t_5646d6dc96648c": 2,
+    "t_85edd663e0d3fd": 3,
+    "t_8ede3d6fae11b3": 2,
+    "t_ac19c6f6c4d586": 3,
+    "t_b2e48274633e67": 2
+  }
+}
