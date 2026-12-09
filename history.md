@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix(web): **对话中点击 HTML 文件改用 HTML 预览（与文件浏览器一致）** — 对话里命中的 `.html/.htm` 此前被强制塞进通用文本查看器；现按类型分发到沙箱 iframe 预览（`HtmlPreviewModal`），桌面端在 ChatView 点击链路补齐 `getPreviewKind(...) === 'html'` 分支，移动端在 MobileFileExplorer 渲染期统一分发（覆盖聊天与文件树两条入口），其余文件类型维持既有分发不变。Coverage: `chat-html-preview.test.js`。
 - style(web): **活跃代理卡片标题精简为「活跃 SubAgent」+ 计数改为 `(N)`** — 顶栏浮动卡片标题去掉「/ Teammate」后缀，计数由「N 个代理」改为 `(N)`，新增 `ui.activeAgents.titleShort` 全语言词条（`ui.activeAgents.title` 保留作 aria-label）。
 
 - style(web): **激活工作区 tab 的 × hover 改蓝色系** — 多工作区下被激活（主色蓝底）tab 的关闭按钮 hover 由灰底 `--border-light` 换成 `--color-primary-bg-medium` 实底 + `--color-primary-light` 亮蓝字，与普通 tab 的灰底 hover 区分开；暗色主题下用亮蓝 token 保证对比度。

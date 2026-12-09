@@ -2,11 +2,13 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { t } from '../../i18n';
 import { apiUrl, withViewParams } from '../../utils/apiUrl';
 import { isImageFile } from '../../utils/commandValidator';
+import { getPreviewKind } from '../../utils/previewKind.js';
 import { getFileIcon } from '../../utils/fileIcons';
 import { loadExpandedPaths, saveExpandedPaths } from '../../utils/fileExpandedPathsStorage';
 import { useSessionStoragePersistedSet } from '../../hooks/useSessionStoragePersistedSet';
 import FileContentView from '../files/FileContentView';
 import ImageViewer from '../viewers/ImageViewer';
+import HtmlPreviewModal from '../common/HtmlPreviewModal';
 import styles from './MobileFileExplorer.module.css';
 
 function MobileTreeNode({ item, path, depth, expandedPaths, onToggleExpand, currentFile, onFileClick, project, instance }) {
@@ -193,7 +195,9 @@ export default function MobileFileExplorer({ visible, onClose, targetFile, proje
       {/* 下半部分：复用 PC 端文件详情组件 */}
       <div className={styles.contentSection}>
         {currentFile ? (
-          isImageFile(currentFile) ? (
+          getPreviewKind(currentFile) === 'html' ? (
+            <HtmlPreviewModal path={currentFile} onClose={handleFileClose} project={project} instance={instance} />
+          ) : isImageFile(currentFile) ? (
             <ImageViewer filePath={currentFile} onClose={handleFileClose} project={project} instance={instance} />
           ) : (
             <FileContentView filePath={currentFile} onClose={handleFileClose} project={project} instance={instance} />

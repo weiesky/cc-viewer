@@ -7,6 +7,7 @@ import FileExplorer from '../files/FileExplorer';
 import FileContentView from '../files/FileContentView';
 import ImageViewer from '../viewers/ImageViewer';
 import ImageLightbox from '../common/ImageLightbox';
+import HtmlPreviewModal from '../common/HtmlPreviewModal';
 import GitChanges from '../git/GitChanges';
 import GitDiffView from '../git/GitDiffView';
 import ToolApprovalPanel from '../approval/ToolApprovalPanel';
@@ -366,6 +367,7 @@ class ChatView extends React.Component {
         : (isPad ? localStorage.getItem('ccv_fileExplorerOpen') === 'true' : false),
       currentFile: null,
       currentGitDiff: null,
+      htmlPreviewFile: null,
       scrollToLine: null,
       scrollToMatch: null,
       // Refresh persistence: restore the search panel's open flag from localStorage,
@@ -1000,7 +1002,7 @@ class ChatView extends React.Component {
         this.setState({ fileExplorerExpandedPaths: loadExpandedPaths(this.props.viewProject) });
       }
       this._fileScrollSnapshot = null;
-      this.setState({ currentFile: null, currentGitDiff: null });
+      this.setState({ currentFile: null, currentGitDiff: null, htmlPreviewFile: null });
       this._detectGit();
       // The slow-upstream toast is cleared in the shared viewSwitched/planLostView/
       // instanceTransition block below (covers this transition too) — see
@@ -5594,6 +5596,11 @@ class ChatView extends React.Component {
       this.props.onMobileOpenFile(resolved, ancestors);
       return;
     }
+    // HTML 与文件浏览器对齐：开沙箱 iframe 预览，而非通用文本查看器
+    if (getPreviewKind(resolved) === 'html') {
+      this.setState({ htmlPreviewFile: resolved });
+      return;
+    }
     this._setFileExplorerOpen(true);
     this.setState(prev => {
       const newSet = new Set(prev.fileExplorerExpandedPaths);
@@ -6654,6 +6661,15 @@ class ChatView extends React.Component {
                   />
                 )}
               </div>
+            )}
+            {this.state.htmlPreviewFile && (
+              <HtmlPreviewModal
+                path={this.state.htmlPreviewFile}
+                onClose={() => this.setState({ htmlPreviewFile: null })}
+                zIndex={1190}
+                project={this.props.viewProject || this.props.projectName}
+                instance={this.props.viewInstance}
+              />
             )}
             {messageList}
             {/* inputStack 把审批面板 + 输入栏包成同一个定位容器，
