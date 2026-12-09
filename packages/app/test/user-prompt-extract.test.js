@@ -46,6 +46,59 @@ describe('extractUserTexts (shared module)', () => {
     const msgs = [{ role: 'user', content: [{ type: 'text', text: '[SUGGESTION MODE: x]' }] }];
     assert.deepEqual(extractUserTexts(msgs), []);
   });
+
+  it('array path: strips a trailing system-reminder and keeps the user body (overview root fix)', () => {
+    const msgs = [
+      { role: 'user', content: [{ type: 'text', text: 'real prompt<system-reminder>noise</system-reminder>' }] },
+    ];
+    assert.deepEqual(extractUserTexts(msgs), ['real prompt']);
+  });
+
+  it('array path: strips paired chrome tags but preserves user-authored markup', () => {
+    const msgs = [
+      { role: 'user', content: [{ type: 'text', text: 'before <system-reminder>x</system-reminder>after' }] },
+      { role: 'user', content: [{ type: 'text', text: 'why does <div>y</div> collapse?' }] }, // user HTML kept
+      { role: 'user', content: [{ type: 'text', text: 'use <br/> here' }] },                  // self-closing kept
+      { role: 'user', content: [{ type: 'text', text: 'trailing <system-reminder>unclosed' }] }, // unclosed kept
+    ];
+    // 'trailing <system-reminder>unclosed' — strip removes nothing (unclosed),
+    // and the text does not START with a tag, so isSystemText keeps it verbatim.
+    assert.deepEqual(extractUserTexts(msgs), [
+      'before after',
+      'why does <div>y</div> collapse?',
+      'use <br/> here',
+      'trailing <system-reminder>unclosed',
+    ]);
+  });
+
+  it('array path: a command-invocation block is dropped on RAW text (strip must not eat the marker)', () => {
+    // hasCommand=true because a sibling block carries <command-message>. The
+    // command block must be skipped by the RAW-text check BEFORE stripping —
+    // stripping first would remove the <command-message> marker and wrongly
+    // recover the slash-command call as user prose.
+    const msgs = [
+      { role: 'user', content: [
+        { type: 'text', text: 'cmd wrapper <command-message>/foo</command-message> tail' },
+        { type: 'text', text: 'argument text' },
+      ] },
+    ];
+    assert.deepEqual(extractUserTexts(msgs), ['argument text']);
+  });
+
+  it('array path: skips a block that strips to empty and falls through to the next message', () => {
+    const msgs = [
+      { role: 'user', content: [{ type: 'text', text: '<system-reminder>only noise</system-reminder>' }] },
+      { role: 'user', content: [{ type: 'text', text: 'the next real prompt' }] },
+    ];
+    assert.deepEqual(extractUserTexts(msgs), ['the next real prompt']);
+  });
+
+  it('array path: recovers user body appended after a cross-session notification', () => {
+    const msgs = [
+      { role: 'user', content: [{ type: 'text', text: 'Another Claude session sent a message:\n<teammate-message teammate_id="t">hi</teammate-message>\nIMPORTANT: This is NOT from your user\n\n我的追问' }] },
+    ];
+    assert.deepEqual(extractUserTexts(msgs), ['我的追问']);
+  });
 });
 
 describe('flattenPromptText / sortEpochFiles', () => {
@@ -105,5 +158,15 @@ describe('readPromptsHead', () => {
     writeFileSync(p, line1 + line2);
     const out = readPromptsHead(p, line1.length + 10); // budget cuts into line2
     assert.deepEqual(out, ['head-prompt'], 'torn tail line dropped, head intact');
+  });
+
+  it('cleans fully-paired tags off cached entries, skips rows that clean to empty, dedupes', () => {
+    const p = join(tmpDir, 'prompts-tags.jsonl');
+    writeFileSync(p, [
+      JSON.stringify({ seq: 1, texts: ['q1<system-reminder>x</system-reminder>'] }), // tag survived the cap → cleaned
+      JSON.stringify({ seq: 2, texts: ['<system-reminder>only</system-reminder>'] }), // cleans to empty → skipped
+      JSON.stringify({ seq: 3, texts: ['q1'] }),                                     // dup of cleaned row → deduped
+    ].join('\n') + '\n');
+    assert.deepEqual(readPromptsHead(p), ['q1']);
   });
 });

@@ -25,6 +25,7 @@
  */
 
 import { PROMPT_PREFIX_LEN } from '@ccv/core/contentFilter';
+import { stripLeadingHarnessTags } from '@ccv/core/system-tags';
 
 // Re-exported so existing importers of this module keep working; the value itself
 // is sourced from @ccv/core/contentFilter (one shared definition, no drift).
@@ -81,7 +82,11 @@ export function buildAgentToolUseMap(requests) {
       const inp = block.input;
       if (!inp || typeof inp !== 'object') continue;
       const prompt = typeof inp.prompt === 'string' ? inp.prompt : '';
-      const promptPrefix = prompt.trimStart().slice(0, PROMPT_PREFIX_LEN);
+      // Normalize the join key the same way extractFirstUserPrompt normalizes
+      // the wire-side prompt: strip leading harness chrome so a spawn prompt that
+      // itself opens with a chrome-named tag (e.g. `<context>…</context>`) still
+      // joins. Identity transform for prompts that don't start with chrome.
+      const promptPrefix = stripLeadingHarnessTags(prompt).trimStart().slice(0, PROMPT_PREFIX_LEN);
       const entry = {
         name: typeof inp.name === 'string' ? inp.name : null,
         subagentType: typeof inp.subagent_type === 'string' ? inp.subagent_type : null,
@@ -186,22 +191,12 @@ function getConvSuffixIndex(map) {
   return map._convSuffixIndex;
 }
 
-// Strip a leading <system-reminder>…</system-reminder> preamble (and any other
-// leading system/injected tags) from a text block, mirroring the server's
-// firstUserPromptText so the prompt prefix joins identically. Only LEADING
-// tags are removed — the spawn prompt never contains them.
-function stripLeadingSystemTags(text) {
-  let out = typeof text === 'string' ? text : '';
-  const RE = /^\s*<(system-reminder|local-command-caveat|local-command-stdout|command-name|command-message|command-args|teammate-message|task-notification)[\s\S]*?<\/\1>\s*/i;
-  let m;
-  while ((m = RE.exec(out)) !== null) out = out.slice(m[0].length);
-  return out;
-}
-
-// Extract a request row's FIRST user prompt (the spawn prompt), reminder/tags
-// stripped, mirroring the server ConvResolver's firstUserPromptText: first
-// message whose role is 'user', concatenating its text blocks. Returns null
-// when there is no usable prompt.
+// Extract a request row's FIRST user prompt (the spawn prompt), leading harness
+// chrome tags stripped, mirroring the server ConvResolver's firstUserPromptText:
+// first message whose role is 'user', concatenating its text blocks. Only LEADING
+// harness-injected chrome tags are stripped (a user-authored leading tag such as
+// `<task>…</task>` is preserved so the prefix stays symmetric with the raw spawn
+// prompt used as the join key). Returns null when there is no usable prompt.
 function extractFirstUserPrompt(messages) {
   if (!Array.isArray(messages)) return null;
   for (const msg of messages) {
@@ -210,7 +205,7 @@ function extractFirstUserPrompt(messages) {
     const text = typeof c === 'string'
       ? c
       : Array.isArray(c) ? c.map((b) => (b && typeof b.text === 'string' ? b.text : '')).join('') : '';
-    const stripped = stripLeadingSystemTags(text);
+    const stripped = stripLeadingHarnessTags(text);
     if (stripped.trim()) return stripped;
     // A user message that is ONLY reminders yields '' — keep scanning is wrong
     // (the spawn prompt is the first user message); return null instead.
@@ -380,7 +375,9 @@ export function deriveActiveAgents(tasks) {
  */
 export function resolveAgentIdentity(agent, toolUseMap) {
   const { byToolUseId, byPromptPrefix } = toolUseMap || { byToolUseId: new Map(), byPromptPrefix: new Map() };
-  const promptPrefix = (agent.prompt || '').trimStart().slice(0, PROMPT_PREFIX_LEN);
+  // Same chrome-strip normalization as the map key (buildAgentToolUseMap), so a
+  // task/snippet prompt that opens with a chrome-named tag still joins.
+  const promptPrefix = stripLeadingHarnessTags(agent.prompt || '').trimStart().slice(0, PROMPT_PREFIX_LEN);
 
   // Join priority: exact toolUseId, then prompt prefix.
   let joined = null;

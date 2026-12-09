@@ -23,6 +23,7 @@ const TEAMMATE_SYSTEM_RE = /running as an agent in a team|Agent Teammate Communi
 // compatibility
 // Extensioned for server-side reuse (see requestType.js header note).
 import { isNativeTeammate, extractNativeTeammateName } from './teammateDetector.js';
+import { stripHarnessTags } from './system-tags.js';
 
 // ============== cross-session / teammate "protocol notification" detection ==============
 // The harness injects cross-session / teammate notifications into the main session as
@@ -279,23 +280,15 @@ export function isSkillText(text) {
 }
 
 /**
- * Determine whether text is system-injected text (should not be shown as a user message)
- */
-/**
- * Strip known system/command tags from a text block, returning only user-authored content.
+ * Strip system/command tag blocks from a text block, returning only user-authored content.
  * Used to extract user input embedded in system-reminder-wrapped blocks (e.g., /ultraplan).
+ * The tag-block removal is the shared stripHarnessTags primitive (paired harness-chrome
+ * tags only — user-authored markup like `<div>x</div>` is preserved); the teammate wrapper
+ * lead/disclaimer and protocol-JSON handling below stay specific to this module.
  */
 function stripSystemTags(text) {
   if (!text) return '';
-  let out = text
-    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gi, '')
-    .replace(/<local-command-caveat>[\s\S]*?<\/local-command-caveat>/gi, '')
-    .replace(/<local-command-stdout>[\s\S]*?<\/local-command-stdout>/gi, '')
-    .replace(/<command-name>[\s\S]*?<\/command-name>/gi, '')
-    .replace(/<command-message>[\s\S]*?<\/command-message>/gi, '')
-    .replace(/<command-args>[\s\S]*?<\/command-args>/gi, '')
-    .replace(/<teammate-message[\s\S]*?<\/teammate-message>/gi, '')
-    .replace(/<task-notification>[\s\S]*?<\/task-notification>/gi, '')
+  let out = stripHarnessTags(text)
     // harness-injected wrapper text for a teammate-message round: leading line + trailing
     // IMPORTANT disclaimer segment. The trailing segment uses ^...m multiline anchoring —
     // a paragraph must start at a line to be stripped, so mid-body user quotes of the
@@ -397,8 +390,8 @@ export function isSystemText(text) {
 //   Pass1: non-system text → returned as-is (preserving paired tags quoted mid-body by the
 //           user, word-for-word identical to current behavior, zero regression);
 //   Pass2: system blocks (judged true by isSystemText, e.g. starting with chrome tags) →
-//           strip known chrome, then re-judge; return the stripped body if it is still real
-//           body, otherwise '' (should be hidden).
+//           strip paired chrome tag blocks, then re-judge; return the stripped body if it
+//           is still real body, otherwise '' (should be hidden).
 // Fixes the case where a "system-tag-prefixed + real body" string was fully swallowed by
 // isSystemText (the array path had this recovery; the string path previously did not).
 // Note: a user-typed unclosed <system-reminder> (no pairing) is still judged system text

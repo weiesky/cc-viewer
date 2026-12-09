@@ -530,6 +530,11 @@ describe('extractDisplayText', () => {
     assert.equal(CF.extractDisplayText(s), s);
   });
 
+  it('二次回收对配对 chrome 标签生效（起首 + 真实正文 → 回收正文）', () => {
+    assert.equal(CF.extractDisplayText('<system-reminder>bar</system-reminder>real body'), 'real body');
+    assert.equal(CF.extractDisplayText('<task-notification>t</task-notification>真实正文'), '真实正文');
+  });
+
   it('含 Implement the following plan → 原样返回（与数组路径 line 432 一致；plan 检测在调用点对返回值生效）', () => {
     // isSystemText 对含「Implement the following plan:」的串返回 false（plan 优先保留），故 Pass1 原样返回，
     // 与 classifyUserContent 数组路径行为一致（不剥）。调用点对返回值跑 /Implement.../ → 渲染为 plan-prompt。

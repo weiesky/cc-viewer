@@ -358,6 +358,47 @@ describe('activeAgents.js', () => {
       assert.equal(resolveSubAgentIdentity(requests, sub, 2, map).toolUseId, id);
     });
 
+    it('strips a leading non-reminder chrome tag before prompt-prefix join', () => {
+      const id = 'toolu_anytag';
+      const spawn = spawnRow(id, 'do the thing', 'the thing');
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Bash', input: {} },
+      ] } } }; // keeps the test non-vacuous: blocks the tier-3 positional fallback
+      const sub = subRow(null, '<task-notification>\nN\n</task-notification>\ndo the thing');
+      const requests = [spawn, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 2, map).toolUseId, id);
+    });
+
+    it('preserves a user-authored leading tag so the raw spawn prompt still joins', () => {
+      // A real spawn prompt can itself start with a paired tag (e.g. <task>…</task>);
+      // stripping it would break the prefix join against the RAW spawn prompt key.
+      const id = 'toolu_usertag';
+      const spawn = spawnRow(id, '<task>refactor foo</task> make it nice', 'the thing');
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Bash', input: {} },
+      ] } } };
+      const sub = subRow(null, '<system-reminder>\nR\n</system-reminder>\n<task>refactor foo</task> make it nice');
+      const requests = [spawn, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 2, map).toolUseId, id);
+    });
+
+    it('joins a spawn prompt that opens with a chrome-NAMED tag (<context>)', () => {
+      // Regression: both sides strip the reminder preamble, so a spawn prompt
+      // opening with a chrome-named user tag keeps that tag on BOTH the map key
+      // and the wire-side prompt — the join must still hit.
+      const id = 'toolu_chrometag';
+      const spawn = spawnRow(id, '<context>my code</context> make it nice', 'the thing');
+      const filler = { response: { body: { content: [
+        { type: 'tool_use', id: 'toolu_filler', name: 'Bash', input: {} },
+      ] } } };
+      const sub = subRow(null, '<system-reminder>\nR\n</system-reminder>\n<context>my code</context> make it nice');
+      const requests = [spawn, filler, sub];
+      const map = buildAgentToolUseMap(requests);
+      assert.equal(resolveSubAgentIdentity(requests, sub, 2, map).toolUseId, id);
+    });
+
     it('resolves a background spawn far from its first request via conv', () => {
       const id = 'toolu_backgroundx'; // suffix 'backgroundx' (11) — pad to 12 below
       const realId = `${id}0`; // make suffix 12 chars: 'backgroundx0'

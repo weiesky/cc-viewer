@@ -6,11 +6,12 @@
 //
 // NOTE: this is a deliberate server-side SUBSET of the frontend classifier.
 // The full classification (synthetic prompts, secondary recycling, …) lives in
-// @ccv/core/contentFilter:isSystemText — frontend (dist) and server are two
-// separate bundles that cannot share a module, so only the rules that would
-// LEAK into previews are mirrored here: system tags + cross-session teammate
-// notifications.
+// @ccv/core/contentFilter:isSystemText. The tag-block stripping itself is now
+// shared with the frontend via @ccv/core/system-tags (stripHarnessTags); only the
+// preview-leak classification rules (system tags + cross-session teammate
+// notifications) remain mirrored here as a subset.
 import { openSync, readSync, closeSync } from 'node:fs';
+import { stripHarnessTags } from '@ccv/core/system-tags';
 
 // Cross-session / teammate protocol notification `type` whitelist (must match
 // @ccv/core/contentFilter INTER_SESSION_NOTIFICATION_TYPES; add new types in
@@ -94,12 +95,13 @@ function stripProtocolJson(s) {
 }
 
 /**
- * Strip system-injected tags, keeping the user text outside them (only for
- * string-typed content where system chrome and user text can be mixed).
+ * Strip system-injected tags, keeping the user text outside them. The tag-block
+ * removal is the shared stripHarnessTags primitive (paired harness-chrome tags
+ * only — user-authored markup like `<div>x</div>` is preserved); the cross-session
+ * chrome + protocol-JSON handling below stays specific to this module.
  */
 export function stripSystemTags(text) {
-  let out = text
-    .replace(/<(system-reminder|local-command-caveat|project-reminder|important-instruction-reminders|file-modified-reminder|todo-reminder|user-prompt-submit-hook|local-command-stdout|command-name|task-notification|environment_details|context|teammate-message)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+  let out = stripHarnessTags(text)
     // Unwrapped cross-session notification chrome: prefix line + both caveat
     // generations + bare protocol JSON (incl. nested) — strip, keep any user
     // text mixed into the body.
@@ -130,9 +132,17 @@ export function extractUserTexts(messages) {
       const userParts = [];
       for (const b of msg.content) {
         if (b.type !== 'text') continue;
-        const text = (b.text || '').trim();
+        // A command-invocation block is detected on the RAW text (before tag
+        // stripping): stripping would remove the <command-message> marker that
+        // identifies the block, wrongly recovering a slash-command call as user
+        // prose. Skip it before any stripping.
+        if (hasCommand && /<command-message>/i.test(b.text || '')) continue;
+        // strip tags first (symmetric with the string path) so a block of
+        // "user body + trailing <system-reminder>…</system-reminder>" keeps the
+        // body instead of leaking the tag into the preview truncation; a block
+        // that strips to empty is skipped.
+        const text = stripSystemTags(b.text || '');
         if (!text || isSystemText(text)) continue;
-        if (hasCommand && /<command-message>/i.test(text)) continue;
         if (/^Implement the following plan:/i.test(text)) continue;
         userParts.push(text);
       }
@@ -239,7 +249,10 @@ export function readPromptsHead(path, maxBytes = 256 * 1024) {
     if (!obj || !Array.isArray(obj.texts)) continue;
     for (const t of obj.texts) {
       if (typeof t !== 'string') continue;
-      const flat = flattenPromptText(t);
+      // Clean any fully-paired chrome tag off the cached (already-truncated)
+      // entry too, so older prompts.jsonl rows whose tag survived the 100-char
+      // cap still lose the tag in the overview; rows that clean to empty skip.
+      const flat = flattenPromptText(stripHarnessTags(t));
       if (flat && !seen.has(flat)) {
         seen.add(flat);
         out.push(flat);

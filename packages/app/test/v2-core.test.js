@@ -413,6 +413,43 @@ describe('ConvResolver', () => {
     assert.ok(trailing.includes('<system-reminder>'), 'trailing reminder is NOT stripped (leading-only contract)');
   });
 
+  it('firstUserPromptText preserves a user-authored leading tag (chrome-named or not)', () => {
+    // A real spawn prompt can open with a paired tag — including one that shares
+    // a name with harness chrome (e.g. <context>). Only the reminder preamble is
+    // stripped; the user's own tag block survives so the registry key (raw spawn
+    // prompt) and the wire-side prompt stay symmetric.
+    assert.equal(
+      firstUserPromptText([{ role: 'user', content: `${REMINDER}<task>x</task>body` }]),
+      '<task>x</task>body',
+    );
+    assert.equal(
+      firstUserPromptText([{ role: 'user', content: `${REMINDER}<context>my code</context>make it nice` }]),
+      '<context>my code</context>make it nice',
+    );
+    // A stacked UNTERMINATED reminder (after a closed one) is still unusable → ''.
+    assert.equal(
+      firstUserPromptText([{ role: 'user', content: `${REMINDER}<system-reminder>broken` }]),
+      '',
+    );
+  });
+
+  it('parallel spawns whose prompt opens with a chrome-named tag do NOT merge', () => {
+    // Regression: stripping the user's own <context> block made the wire prefix
+    // lose the tag while the registry key kept it → 0-hit → both parallel spawns
+    // fell back to the same fingerprint conv (merged). Both sides now strip only
+    // the reminder preamble, so each spawn claims its own tool_use.id.
+    const prompt = '<context>my code</context>make it nice';
+    const r = new ConvResolver();
+    r.registerSpawns({ content: [{ type: 'tool_use', name: 'Agent', id: 'toolu_AAAAAAAAAAAA', input: { prompt } }] });
+    r.registerSpawns({ content: [{ type: 'tool_use', name: 'Agent', id: 'toolu_BBBBBBBBBBBB', input: { prompt } }] });
+    const wire = [{ role: 'user', content: `${REMINDER}${prompt}` }];
+    const k1 = r.resolveSub(wire);
+    const k2 = r.resolveSub(wire);
+    assert.equal(k1.convKey, `sub-${'toolu_AAAAAAAAAAAA'.slice(-12)}`);
+    assert.equal(k2.convKey, `sub-${'toolu_BBBBBBBBBBBB'.slice(-12)}`);
+    assert.notEqual(k1.convKey, k2.convKey, 'parallel same-prompt spawns must stay distinct');
+  });
+
   it('tool_use.id keying survives the harness reminder preamble (plan 关键事实 2026-07-14: 0-hit bug)', () => {
     const r = new ConvResolver();
     r.registerSpawns({ content: [{ type: 'tool_use', name: 'Agent', id: 'toolu_DDDDDDDDDDDD4', input: { prompt: 'explore the code' } }] });

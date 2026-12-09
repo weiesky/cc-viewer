@@ -9,6 +9,8 @@
 //     parallel same-prompt subagents via the spawning Agent block's tool_use.id
 //     (which v1's prompt-prefix registry loses, plan risk #7).
 
+import { stripLeadingPairedTags } from '@ccv/core/system-tags';
+
 // Matches v1's extractAgentSpawnPairs keying so both sides observe the same
 // prefix (server/lib/interceptor-core.js TEAMMATE_PROMPT_PREFIX_LEN).
 export const SPAWN_PROMPT_PREFIX_LEN = 60;
@@ -18,7 +20,7 @@ export const SPAWN_PROMPT_PREFIX_LEN = 60;
 export { parseUserId } from '../session-id.js';
 
 const REMINDER_OPEN = '<system-reminder>';
-const REMINDER_CLOSE = '</system-reminder>';
+const REMINDER_ONLY = ['system-reminder'];
 
 /**
  * Strip harness-injected <system-reminder>…</system-reminder> preambles from
@@ -26,18 +28,25 @@ const REMINDER_CLOSE = '</system-reminder>';
  * message on the wire, but Agent/Task tool_use.input.prompt (the spawn-registry
  * key) never contains them — without stripping, the prompt-prefix lookup gets
  * 0 hits and every parallel sub shares one boilerplate fingerprint (real-data
- * finding, plan "关键事实" 2026-07-14). Only leading reminders are removed:
- * callers fingerprint the prompt START.
+ * finding, plan "key facts" 2026-07-14). Only leading reminder blocks are
+ * removed, one at a time: a user-authored leading tag (e.g. `<task>…</task>`,
+ * `<context>…</context>`) must survive so the prefix stays symmetric with the
+ * registry key (which is normalized the same way — see registerSpawns).
+ *
+ * Loops block by block so the "unterminated → ''" contract holds for ANY
+ * unterminated leading reminder (not just the first): after consuming a closed
+ * reminder, if the remainder still opens with an unclosed reminder the whole
+ * head is unusable and '' is returned. Pairing/close-matching itself is the
+ * shared stripLeadingPairedTags primitive (restricted to system-reminder).
  */
 function stripLeadingReminders(text) {
-  let t = text;
-  for (;;) {
-    const s = t.trimStart();
-    if (!s.startsWith(REMINDER_OPEN)) return s;
-    const end = s.indexOf(REMINDER_CLOSE);
-    if (end < 0) return ''; // unterminated reminder — no usable prompt text
-    t = s.slice(end + REMINDER_CLOSE.length);
+  let rest = text.trimStart();
+  while (rest.startsWith(REMINDER_OPEN)) {
+    const next = stripLeadingPairedTags(rest, REMINDER_ONLY);
+    if (next === rest) return ''; // unterminated reminder — no usable prompt text
+    rest = next;
   }
+  return rest;
 }
 
 /**
@@ -104,7 +113,12 @@ export class ConvResolver {
       if (block.name !== 'Agent' && block.name !== 'Task') continue;
       const prompt = block.input && typeof block.input.prompt === 'string' ? block.input.prompt : '';
       if (!prompt || typeof block.id !== 'string' || block.id === '') continue;
-      const prefix = prompt.trimStart().slice(0, SPAWN_PROMPT_PREFIX_LEN);
+      // Normalize the registry key the same way firstUserPromptText normalizes
+      // the wire-side prompt (stripLeadingReminders): strip only leading
+      // system-reminder preambles so a spawn prompt that itself opens with a
+      // user-authored tag (e.g. `<context>…</context>`) still joins. Identity
+      // transform for prompts that don't start with a reminder.
+      const prefix = stripLeadingReminders(prompt).trimStart().slice(0, SPAWN_PROMPT_PREFIX_LEN);
       if (!this._spawnIds.has(prefix)) this._spawnIds.set(prefix, []);
       this._spawnIds.get(prefix).push(block.id);
     }
