@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
 import * as Diff from 'diff';
+import { t } from '../../i18n';
 import hljs from 'highlight.js/lib/core';
 import javascript from 'highlight.js/lib/languages/javascript';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -24,6 +25,7 @@ import sql from 'highlight.js/lib/languages/sql';
 import 'highlight.js/styles/github-dark.css';
 import styles from './FullFileDiffView.module.css';
 import DiffMiniMap from './DiffMiniMap';
+import { buildSplitRows, buildSplitInlineHighlights, buildCollapsibleRows, flattenDisplayRows, escapeHtml } from '../../utils/splitDiff';
 
 // 注册语言
 hljs.registerLanguage('javascript', javascript);
@@ -91,13 +93,6 @@ function getLanguage(filePath) {
   return LANG_MAP[ext] || null;
 }
 
-function escapeHtml(text) {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
 function highlightLines(content, lang) {
   if (!content) return [];
   // 与 computeDiffLines 保持一致：CRLF 归一化后再切行，
@@ -140,12 +135,38 @@ function computeDiffLines(oldStr, newStr) {
   return lines;
 }
 
-export default function FullFileDiffView({ file_path, old_string, new_string }) {
+// Side-by-side layout is rendered from a single vertical scroll container whose rows each
+// hold both the old (left) and new (right) cells, so no two-pane scroll-sync JS is needed.
+// Changed lines render as plain escaped text + <em> word segments (hljs escapes quotes
+// differently and spans <span> boundaries, so word highlights cannot be overlaid on its
+// HTML); context lines keep the hljs syntax color. Mode is resolved by the caller
+// (GitDiffView) — this component only honors the `viewMode` prop.
+
+export default function FullFileDiffView({ file_path, old_string, new_string, viewMode = 'unified' }) {
   const lineNumScrollRef = useRef(null);
   const codeScrollRef = useRef(null);
+  const splitScrollRef = useRef(null);
+  const isSplit = viewMode === 'split';
 
-  // 纵向滚动同步：代码区滚动时同步行号列
+  // Collapsed-by-default unchanged runs: ids of the gaps the user has expanded. Reset
+  // synchronously during render when the file/mode identity changes (rather than in a
+  // post-paint effect) so a stale expansion set never flashes one frame on mode/file switch.
+  const [expandedGaps, setExpandedGaps] = useState(() => new Set());
+  const [gapResetKey, setGapResetKey] = useState(() => `${file_path}${viewMode}`);
+  const currentGapKey = `${file_path}${viewMode}`;
+  if (gapResetKey !== currentGapKey) {
+    setGapResetKey(currentGapKey);
+    setExpandedGaps(new Set());
+  }
+  const toggleGap = (id) => setExpandedGaps(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  // 纵向滚动同步：代码区滚动时同步行号列（仅 unified 布局有独立行号列）
   useEffect(() => {
+    if (isSplit) return;
     const codeEl = codeScrollRef.current;
     const lineEl = lineNumScrollRef.current;
     if (!codeEl || !lineEl) return;
@@ -214,6 +235,129 @@ export default function FullFileDiffView({ file_path, old_string, new_string }) 
   const addedCount = highlightedDiffLines.filter(l => l.type === 'add').length;
   const deletedCount = highlightedDiffLines.filter(l => l.type === 'del').length;
 
+  // Split rows + per-changed-pair inline word highlights (split mode only).
+  const splitRows = useMemo(
+    () => (isSplit ? buildSplitRows(diffLines) : []),
+    [isSplit, diffLines]
+  );
+  // Aggregate-capped so a large diff can't run a word-diff for every changed pair at once.
+  const splitInline = useMemo(
+    () => (isSplit ? buildSplitInlineHighlights(splitRows) : null),
+    [isSplit, splitRows]
+  );
+  // Collapse long unchanged runs into gap bars (both modes). The classification depends only
+  // on the diff rows; flattening depends on which gaps are expanded — split into two memos so
+  // toggling one gap doesn't recompute the whole classification. Each entry carries the
+  // source `index`; renderer and minimap share the flattened rows so they always agree.
+  const unifiedCollapsible = useMemo(
+    () => (isSplit ? [] : buildCollapsibleRows(highlightedDiffLines)),
+    [isSplit, highlightedDiffLines]
+  );
+  const unifiedRows = useMemo(
+    () => flattenDisplayRows(unifiedCollapsible, expandedGaps),
+    [unifiedCollapsible, expandedGaps]
+  );
+  const splitCollapsible = useMemo(
+    () => (isSplit ? buildCollapsibleRows(splitRows, { isContext: r => r.left?.kind === 'context' && r.right?.kind === 'context' }) : []),
+    [isSplit, splitRows]
+  );
+  const splitRenderRows = useMemo(
+    () => flattenDisplayRows(splitCollapsible, expandedGaps),
+    [splitCollapsible, expandedGaps]
+  );
+
+  // Minimap inputs derived from the flattened (expanded-aware) rows. Split rows have no
+  // `.type`, so reuse the kind-mapping; gap bars count as context.
+  const unifiedMiniMapLines = useMemo(
+    () => unifiedRows.map(r => (r.type === 'gapbar' ? { type: 'context' } : { type: r.item.type })),
+    [unifiedRows]
+  );
+  const splitMiniMapLines = useMemo(
+    () => splitRenderRows.map(r => {
+      if (r.type === 'gapbar') return { type: 'context' };
+      const row = r.item;
+      return {
+        type: row.left?.kind === 'context' && row.right?.kind === 'context'
+          ? 'context'
+          : (row.right?.kind === 'add' ? 'add' : 'del'),
+      };
+    }),
+    [splitRenderRows]
+  );
+
+  // A collapsed-run "expand" bar. One-way: once a gap is expanded the bar is replaced by
+  // its lines (no collapse-back bar), so it never re-occupies a row. `variant` picks CSS.
+  const renderGapBar = (entry, variant) => (
+    <button
+      key={entry.id}
+      type="button"
+      className={`${styles.gapRow} ${variant === 'split' ? styles.gapRowSplit : styles.gapRowUnified}`}
+      aria-expanded={false}
+      onClick={() => toggleGap(entry.id)}
+    >
+      {t('ui.diffExpandLines', { count: entry.count })}
+    </button>
+  );
+
+  // Render one side's content for a split cell. Changed (del/add) lines use escaped text +
+  // <em> word segments; context lines reuse the hljs-highlighted HTML.
+  const renderSplitCellContent = (cell, segs, highlighted) => {
+    if (!cell || cell.kind === 'empty') return ' ';
+    if ((cell.kind === 'del' || cell.kind === 'add') && segs) {
+      return segs.map(s => (s.em ? `<em class="${styles.wordEm}">${escapeHtml(s.text)}</em>` : escapeHtml(s.text))).join('') || ' ';
+    }
+    return highlighted || ' ';
+  };
+
+  if (isSplit) {
+    return (
+      <div className={styles.fullFileDiffView}>
+        <div className={styles.diffSummary}>
+          {addedCount > 0 && <span className={styles.addedBadge}>+{addedCount}</span>}
+          {deletedCount > 0 && <span className={styles.deletedBadge}>-{deletedCount}</span>}
+        </div>
+        <div className={styles.splitCodeContainer}>
+          <div className={styles.splitScroll} ref={splitScrollRef}>
+            <div className={styles.splitInner}>
+              {splitRenderRows.map((entry) => {
+                if (entry.type === 'gapbar') return renderGapBar(entry, 'split');
+                const row = entry.item;
+                return (
+                  <div key={`l${entry.index}`} className={styles.splitRow}>
+                    {['left', 'right'].map(side => {
+                      const cell = row[side];
+                      // Word highlights keyed by the ORIGINAL splitRows index, not the
+                      // display position (a collapsed gap shifts display indices).
+                      const segs = splitInline ? splitInline[entry.index]?.[side] : null;
+                      const highlighted = side === 'left'
+                        ? oldHighlightedLines[(cell?.num ?? 0) - 1]
+                        : newHighlightedLines[(cell?.num ?? 0) - 1];
+                      const kindClass =
+                        cell?.kind === 'del' ? styles.splitCellDel
+                        : cell?.kind === 'add' ? styles.splitCellAdd
+                        : cell?.kind === 'empty' ? styles.splitCellEmpty
+                        : styles.splitCellContext;
+                      return (
+                        <div key={side} className={`${styles.splitCell} ${kindClass}`}>
+                          <span className={styles.splitGutter}>{cell?.num ?? ''}</span>
+                          <span
+                            className={styles.splitCellContent}
+                            dangerouslySetInnerHTML={{ __html: renderSplitCellContent(cell, segs, highlighted) }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <DiffMiniMap diffLines={splitMiniMapLines} scrollRef={splitScrollRef} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.fullFileDiffView}>
       <div className={styles.diffSummary}>
@@ -222,12 +366,18 @@ export default function FullFileDiffView({ file_path, old_string, new_string }) 
       </div>
       <div className={styles.codeContainer}>
         <div className={styles.lineNumberCol} ref={lineNumScrollRef}>
-          {highlightedDiffLines.map((dl, idx) => {
+          {unifiedRows.map((entry) => {
+            if (entry.type === 'gapbar') {
+              // Gutter twin of the expand bar: same row height + opaque bg so the column's
+              // border-right divider is hidden behind it (the bar reads as one continuous row).
+              return <div key={entry.id} className={`${styles.gapRow} ${styles.gapRowGutter}`} aria-hidden="true" />;
+            }
+            const dl = entry.item;
             let numClass = styles.lineNumNormal;
             if (dl.type === 'add') numClass = styles.lineNumAdd;
             else if (dl.type === 'del') numClass = styles.lineNumDelete;
             return (
-              <div key={idx} className={`${styles.lineNumRow} ${numClass}`}>
+              <div key={`n${entry.index}`} className={`${styles.lineNumRow} ${numClass}`}>
                 <span className={styles.oldLineNum}>{dl.oldNum ?? ''}</span>
                 <span className={styles.newLineNum}>{dl.newNum ?? ''}</span>
               </div>
@@ -237,7 +387,9 @@ export default function FullFileDiffView({ file_path, old_string, new_string }) 
         <div className={styles.codeColWrap}>
           <div className={styles.codeCol} ref={codeScrollRef}>
             <div className={styles.codeInner}>
-              {highlightedDiffLines.map((dl, idx) => {
+              {unifiedRows.map((entry) => {
+                if (entry.type === 'gapbar') return renderGapBar(entry, 'unified');
+                const dl = entry.item;
                 let lineClass;
                 if (dl.type === 'add') lineClass = styles.lineAdd;
                 else if (dl.type === 'del') lineClass = styles.lineDelete;
@@ -246,7 +398,7 @@ export default function FullFileDiffView({ file_path, old_string, new_string }) 
                 const prefix = dl.type === 'add' ? '+' : dl.type === 'del' ? '-' : ' ';
 
                 return (
-                  <div key={idx} className={`${styles.codeLine} ${lineClass}`}>
+                  <div key={`c${entry.index}`} className={`${styles.codeLine} ${lineClass}`}>
                     <span className={styles.linePrefix}>{prefix}</span>
                     <span
                       className={styles.lineContent}
@@ -257,7 +409,7 @@ export default function FullFileDiffView({ file_path, old_string, new_string }) 
               })}
             </div>
           </div>
-          <DiffMiniMap diffLines={highlightedDiffLines} scrollRef={codeScrollRef} />
+          <DiffMiniMap diffLines={unifiedMiniMapLines} scrollRef={codeScrollRef} />
         </div>
       </div>
     </div>

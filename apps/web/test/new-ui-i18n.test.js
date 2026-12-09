@@ -182,6 +182,12 @@ const KEYS = [
   'ui.im.proxyProfileDeleted',
   'ui.im.proxyProfileRestartHint',
   'ui.im.proxyProfileLoadFailed',
+  // Git full-file diff view: Unified/Split side-by-side toggle (GitDiffView.jsx):
+  'ui.diffViewUnified',
+  'ui.diffViewSplit',
+  'ui.diffViewMode',
+  // Git diff unchanged-run expand bar (FullFileDiffView.jsx):
+  'ui.diffExpandLines',
 ];
 
 describe('new UI key i18n coverage', () => {
@@ -226,6 +232,8 @@ describe('new UI key i18n coverage', () => {
     // IM proxy-profile selector interpolation keys (ImPlatformSettings.jsx).
     ['ui.im.proxyProfileFollowGlobal', '{name}'],
     ['ui.im.proxyProfileDeleted', '{id}'],
+    // Diff unchanged-run expand bar interpolation key (FullFileDiffView.jsx).
+    ['ui.diffExpandLines', '{count}'],
   ];
   for (const [key, placeholder] of PLACEHOLDER_KEYS) {
     it(`${key} 每个 locale 保留占位符 ${placeholder}`, () => {

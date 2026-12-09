@@ -1,7 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useContext } from 'react';
+import { Segmented } from 'antd';
 import { apiUrl, withViewParams } from '../../utils/apiUrl';
 import { t } from '../../i18n';
 import { isImageFile } from '../../utils/commandValidator';
+import { isMobile } from '../../env';
+import { SettingsContext } from '../../contexts/SettingsContext';
+import { resolveDiffViewMode } from '../../utils/splitDiff';
 import FullFileDiffView from './FullFileDiffView';
 import ImageLightbox from '../common/ImageLightbox';
 import styles from './GitDiffView.module.css';
@@ -15,7 +19,18 @@ function getFirstChangedLine(oldStr, newStr) {
   return 1;
 }
 
-export default function GitDiffView({ filePath, repoPath, commitHash, onClose, onOpenFile, project, instance }) {
+// Single source for "which renderer does this diff use" — the Unified/Split toggle and the
+// content branch below must agree, or the toggle could stay visible over a non-text diff.
+function getDiffRenderKind(diffData, filePath) {
+  if (!diffData) return null;
+  if (diffData.is_large) return 'large';
+  if (isImageFile(filePath) && !diffData.is_deleted) return 'image';
+  if (diffData.is_binary) return 'binary';
+  return 'text';
+}
+
+export default function GitDiffView({ filePath, repoPath, commitHash, onClose, onOpenFile, project, instance, sdkMode = false }) {
+  const { preferences, updatePreferences } = useContext(SettingsContext);
   const [diffData, setDiffData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -77,6 +92,20 @@ export default function GitDiffView({ filePath, repoPath, commitHash, onClose, o
 
   const resolvedPath = repoPath && repoPath !== '.' ? `${repoPath}/${filePath}` : filePath;
 
+  // Split (side-by-side) is desktop-only: this overlay is also reachable from the Mobile
+  // tree (iPad / ?mobile=1 / ?ipad=1) via ChatView, so gate on env isMobile rather than on
+  // which entry rendered us. A stored preference always wins; otherwise ccv --sdk defaults
+  // to split for users who have never chosen.
+  const allowSplit = !isMobile;
+  const diffViewMode = resolveDiffViewMode({
+    prefValue: preferences?.diffViewMode,
+    sdkDefault: !!sdkMode,
+    allowSplit,
+  });
+  // Only offer the toggle when a text diff is actually shown (not image / binary / large).
+  const renderKind = getDiffRenderKind(diffData, filePath);
+  const isTextDiff = renderKind === 'text';
+
   return (
     <div ref={containerRef} className={`${styles.gitDiffView}${closing ? ` ${styles.closing}` : ''}`}>
       <div className={styles.header}>
@@ -109,6 +138,19 @@ export default function GitDiffView({ filePath, repoPath, commitHash, onClose, o
           )}
         </div>
         <div className={styles.headerRight}>
+          {isTextDiff && allowSplit && (
+            <Segmented
+              className={styles.diffViewToggle}
+              size="small"
+              aria-label={t('ui.diffViewMode')}
+              value={diffViewMode}
+              onChange={(value) => updatePreferences({ diffViewMode: value })}
+              options={[
+                { label: t('ui.diffViewUnified'), value: 'unified' },
+                { label: t('ui.diffViewSplit'), value: 'split' },
+              ]}
+            />
+          )}
           <button className={styles.closeBtn} onClick={handleClose} title={t('ui.backToChat')}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -121,14 +163,14 @@ export default function GitDiffView({ filePath, repoPath, commitHash, onClose, o
         {error && <div className={styles.error}>{error}</div>}
         {!loading && !error && diffData && (
           <>
-            {diffData.is_large ? (
+            {renderKind === 'large' ? (
               <div className={styles.largeFileWarning}>
                 <p>{t('ui.largeFileWarning')}</p>
                 <p className={styles.fileSize}>
                   {t('ui.fileSize')}: {(diffData.size / (1024 * 1024)).toFixed(2)} MB
                 </p>
               </div>
-            ) : isImageFile(filePath) && !diffData.is_deleted ? (
+            ) : renderKind === 'image' ? (
               <div className={styles.imagePreviewWrap}>
                 <img
                   className={styles.imagePreview}
@@ -144,13 +186,14 @@ export default function GitDiffView({ filePath, repoPath, commitHash, onClose, o
                   />
                 )}
               </div>
-            ) : diffData.is_binary ? (
+            ) : renderKind === 'binary' ? (
               <div className={styles.binaryNotice}>{t('ui.binaryFileNotice')}</div>
             ) : (
               <FullFileDiffView
                 file_path={filePath}
                 old_string={diffData.old_content}
                 new_string={diffData.new_content}
+                viewMode={diffViewMode}
               />
             )}
           </>

@@ -6586,6 +6586,7 @@ class ChatView extends React.Component {
                   project={this.props.viewProject || this.props.projectName}
                   instance={this.props.viewInstance}
                   onClose={() => this.setState({ currentGitDiff: null })}
+                  sdkMode={this.props.sdkMode}
                   onOpenFile={(path, line) => {
                     const repo = this.state.currentGitDiff?.repo;
                     const resolvedPath = repo && repo !== '.' ? `${repo}/${path}` : path;

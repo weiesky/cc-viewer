@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat(web): **Git 文件 diff 新增左右分屏模式 + 未修改行折叠 + 中线分割（桌面端）** — Git 变更全文件 diff 顶栏新增「统一/分屏」切换；分屏为 GitHub 风格左右双栏（旧左新右 + 行内词级高亮 + 中线分割）。选择持久化为个人偏好（`diffViewMode`）；`ccv --sdk` 且未选择时默认分屏。两种模式下超长未修改连续行默认折叠为可点击「展开 N 行」条（单向展开，留 3 行上下文）。移动端保持单栏。Coverage: `split-diff.test.js, git-diff-view-mode-persist.test.js, new-ui-i18n.test.js`。
 - fix(web): **对话中点击 HTML 文件改用 HTML 预览（与文件浏览器一致）** — 对话里命中的 `.html/.htm` 此前被强制塞进通用文本查看器；现按类型分发到沙箱 iframe 预览（`HtmlPreviewModal`），桌面端在 ChatView 点击链路补齐 `getPreviewKind(...) === 'html'` 分支，移动端在 MobileFileExplorer 渲染期统一分发（覆盖聊天与文件树两条入口），其余文件类型维持既有分发不变。Coverage: `chat-html-preview.test.js`。
 - style(web): **活跃代理卡片标题精简为「活跃 SubAgent」+ 计数改为 `(N)`** — 顶栏浮动卡片标题去掉「/ Teammate」后缀，计数由「N 个代理」改为 `(N)`，新增 `ui.activeAgents.titleShort` 全语言词条（`ui.activeAgents.title` 保留作 aria-label）。
 

@@ -77,9 +77,10 @@ describe('ActiveAgentsBar source contract', () => {
   });
 
   it('header: live dot + title + count + collapse chevron, whole header is the toggle button', () => {
-    assert.ok(jsx.includes("t('ui.activeAgents.title')"), 'title i18n');
-    assert.ok(jsx.includes('title={t(\'ui.activeAgents.title\')}'), 'title has a hover reveal (truncation)');
-    assert.ok(jsx.includes("t('ui.workflow.agentsShort', { count: rows.length })"), 'count stat i18n');
+    assert.ok(jsx.includes("t('ui.activeAgents.title')"), 'title i18n (region aria-label)');
+    assert.ok(jsx.includes("t('ui.activeAgents.titleShort')}"), 'short title i18n (visible text)');
+    assert.ok(jsx.includes('title={t(\'ui.activeAgents.titleShort\')}'), 'title has a hover reveal (truncation)');
+    assert.ok(jsx.includes('({rows.length})'), 'count stat rendered as (N)');
     assert.ok(jsx.includes('aria-expanded={!collapsed}'), 'collapse a11y state');
     assert.ok(jsx.includes("t('ui.expand')"), 'expand tooltip i18n');
     assert.ok(jsx.includes("t('ui.collapse')"), 'collapse tooltip i18n');

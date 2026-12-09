@@ -55,13 +55,15 @@
   flex-shrink: 0;
   overflow: hidden;
   background: var(--bg-base-alt);
-  border-right: 1px solid var(--border-primary);
   user-select: none;
 }
 
 .lineNumRow {
   display: flex;
   min-height: 20px;
+  /* The gutter/code divider is drawn per-row (not as a column border) so a gap-bar row omits
+     it and the expand bar reads as one continuous strip across both columns. */
+  border-right: 1px solid var(--border-primary);
 }
 
 .oldLineNum,
@@ -173,4 +175,171 @@
 .lineDelete .lineContent {
   text-decoration: line-through;
   opacity: 0.8;
+}
+
+/* ---------- side-by-side (split) layout ---------- */
+
+.splitCodeContainer {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  min-height: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.splitScroll {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+}
+
+.splitInner {
+  /* Full container width (NOT fit-content): each cell must be 50% of the visible
+     container, not of the combined content width — otherwise a line longer than its
+     paired line overflows its own pane and is covered by / overlaps the other pane. */
+  width: 100%;
+  position: relative;
+}
+
+/* Continuous vertical divider between the old (left) and new (right) panes. An overlay
+   (rather than per-cell borders) so the line also spans full-width gap bars. */
+.splitInner::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-primary);
+  pointer-events: none;
+}
+
+.splitRow {
+  display: flex;
+  min-height: 20px;
+}
+
+.splitCell {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  box-sizing: border-box;
+}
+
+.splitCellContent {
+  flex: 1;
+  min-width: 0;
+  padding-right: 16px;
+  white-space: pre;
+  color: var(--text-secondary);
+  /* Long lines scroll horizontally within their own cell instead of overflowing the pane. */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.splitGutter {
+  display: inline-block;
+  width: 44px;
+  flex-shrink: 0;
+  text-align: right;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--text-disabled);
+  background: var(--bg-base-alt);
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.splitCellContext {
+  background: #00000000;
+}
+
+.splitCellDel {
+  background: var(--color-error-bg-faint);
+}
+
+.splitCellAdd {
+  background: var(--color-diff-add-bg);
+}
+
+.splitCellEmpty {
+  background: var(--bg-base-alt);
+}
+
+.wordEm {
+  font-style: normal;
+  font-weight: 600;
+  border-radius: 2px;
+}
+
+.splitCellDel .wordEm {
+  background: var(--color-error-bg-medium);
+  color: var(--color-diff-delete-text);
+}
+
+.splitCellAdd .wordEm {
+  background: var(--color-success-bg-medium);
+  color: var(--color-diff-add);
+}
+
+/* ---------- collapsed unchanged-run gap bars ---------- */
+
+/* Fixed 20px so a gap bar is exactly one normal row — required to keep the unified view's
+   one-way line-number/code scroll sync aligned. Opaque background (white in light theme,
+   near-black in dark) with a clear hover change so it reads as a clickable region. */
+.gapRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* box-sizing keeps the button (border-box by UA default) and the gutter-twin div at the
+     same total height, so the unified two columns stay row-aligned across gap bars. */
+  box-sizing: border-box;
+  min-height: 20px;
+  height: 20px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--bg-container);
+  color: var(--text-tertiary);
+  border: none;
+  border-top: 1px solid var(--border-primary);
+  border-bottom: 1px solid var(--border-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 0;
+  width: 100%;
+  user-select: none;
+}
+
+.gapRow:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.gapRowSplit {
+  flex: 1 1 100%;
+  /* Float the expand bar above the split center divider (`.splitInner::after`). */
+  position: relative;
+  z-index: 1;
+}
+
+/* The unified code column can be horizontally widened by long lines; pin the whole bar to
+   the visible left edge so the "展开 N 行" label stays on screen instead of being centered
+   on the (much wider) content. */
+.gapRowUnified {
+  position: sticky;
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 16px;
+}
+
+/* Gutter twin of the unified expand bar. The per-row divider is drawn via .lineNumRow's
+   border-right, so this row simply omits it (gapRow has no border-right) and uses the same
+   opaque background — the bar reads as one continuous strip across both columns. */
+.gapRowGutter {
+  cursor: default;
+  background: var(--bg-container);
 }
