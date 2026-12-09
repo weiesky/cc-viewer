@@ -1,0 +1,87 @@
+packages/app/test/checkpoint-ts.test.js
+  s_7f42d641e070e9::t_5219365bdb043b 14,19,24,29,34,39,44,52,67,82,93,110,115,132,153,172,182,192,210,233,244
+  s_7f42d641e070e9::t_95e2c0fabb0285 133-135,138-142,144-146,148,150-152,154-165,167-171
+  s_7f42d641e070e9::t_fdd3e9c520a768 75,88,101,112,125,147,166,179,189,204,225
+  s_7f42d641e070e9::t_6677f7ccc54414 136-137,143,149
+  s_7f42d641e070e9::t_46e751593396f3 209,211-224,226-229
+packages/app/server/lib/log-stream.js
+  s_7f42d641e070e9::t_5e70d8fa77b725 378
+  s_7f42d641e070e9::t_b713a3e63e46f2 16
+apps/web/src/Mobile.jsx
+  s_7f42d641e070e9::t_408a0d58f1dfca 514-549
+  s_7f42d641e070e9::t_c23758c2be3fbb 550-556,560-563,565,568-569,572-573
+  s_7f42d641e070e9::t_a2074cfd3520f8 1550
+packages/app/server/lib/v2/meta-rows.js
+  s_7f42d641e070e9::t_ca686a96381015 216-221,224-231
+  s_7f42d641e070e9::t_5a4ef6785898f5 242-243
+  s_7f42d641e070e9::t_351291be0e496a 130-135
+apps/web/test/chat-load-more-window-guard.test.js
+  s_7f42d641e070e9::t_d69800263d569e 143-152
+  s_7f42d641e070e9::t_8eaf4b997d241d 193-222,224-234
+packages/app/test/events-stamp-checkpoint-ts.test.js
+  s_7f42d641e070e9::t_3d5d018fae27e3 37
+  s_7f42d641e070e9::t_129bf862d1d706 1-17,27-28,39-40
+  s_7f42d641e070e9::t_77fda94c0e1f42 18-26,29-36,38
+apps/web/test/live-processes-refresh.test.js
+  s_7f42d641e070e9::t_81378c629b02df 167-169,172
+  s_7f42d641e070e9::t_5f2b314f0c72bc 170
+apps/web/src/AppBase.jsx
+  s_7f42d641e070e9::t_b73032cfed036a 3718-3722
+packages/app/server/lib/checkpoint-ts.js
+  s_7f42d641e070e9::t_0a752f152f4556 28-37,69
+  s_7f42d641e070e9::t_76e76dfa3b3a62 72-79
+  s_7f42d641e070e9::t_e6783f29905dcf 207-211,215,232-233
+  s_7f42d641e070e9::t_a9f81d5a012ccf 53,55-60
+  s_7f42d641e070e9::t_c3d9743d410f70 24
+  s_7f42d641e070e9::t_6864b3267cbe19 42-49,51,54,61-68
+  s_7f42d641e070e9::t_62121f3ed23459 70-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ac0389ba1c7c0efcf42ffe91c749f8b7075ba3dc",
+  "prompts": {},
+  "sessions": {
+    "s_7f42d641e070e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f333dda-b398-4670-af5a-9ffa68802f49",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0a752f152f4556": 22,
+    "t_129bf862d1d706": 22,
+    "t_1b0003043455d2": 22,
+    "t_351291be0e496a": 22,
+    "t_3d5d018fae27e3": 22,
+    "t_408a0d58f1dfca": 22,
+    "t_46e751593396f3": 22,
+    "t_5219365bdb043b": 22,
+    "t_5a4ef6785898f5": 22,
+    "t_5e70d8fa77b725": 22,
+    "t_5f2b314f0c72bc": 22,
+    "t_6677f7ccc54414": 22,
+    "t_6864b3267cbe19": 22,
+    "t_76e76dfa3b3a62": 22,
+    "t_77fda94c0e1f42": 22,
+    "t_81378c629b02df": 22,
+    "t_8a994cc1f16458": 22,
+    "t_8eaf4b997d241d": 22,
+    "t_95e2c0fabb0285": 22,
+    "t_a2074cfd3520f8": 22,
+    "t_a9f81d5a012ccf": 22,
+    "t_aabe420616267f": 22,
+    "t_b713a3e63e46f2": 22,
+    "t_b73032cfed036a": 22,
+    "t_c23758c2be3fbb": 22,
+    "t_c3d9743d410f70": 22,
+    "t_ca686a96381015": 22,
+    "t_d69800263d569e": 22,
+    "t_e09e9c6bb2ac42": 22,
+    "t_e6783f29905dcf": 22,
+    "t_fdd3e9c520a768": 22
+  }
+}
