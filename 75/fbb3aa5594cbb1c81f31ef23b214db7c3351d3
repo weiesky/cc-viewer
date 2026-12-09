@@ -1,0 +1,117 @@
+apps/web/test/deep-link-hash-sync.test.js
+  s_7f42d641e070e9::t_b4986edd7a7643 649,651
+  s_7f42d641e070e9::t_4b9a93cfacca2a 463-474,479
+  s_7f42d641e070e9::t_9ed0d70910ea22 347
+  s_7f42d641e070e9::t_29bb73d9ac77b2 448
+  s_7f42d641e070e9::t_e08dae4baccf11 381-404
+  s_7f42d641e070e9::t_7b2850354fe972 405-406
+  s_7f42d641e070e9::t_aa06422a51a699 371-373,378
+  s_7f42d641e070e9::t_2d77d8a469eb0d 557
+  s_7f42d641e070e9::t_bb04b10abc537c 1-346,348-370,374-377,379-380,407-429,431-447,449-462,475-478,480-556,558-648,650,652-685
+  s_7f42d641e070e9::t_bbca05723ad87e 430
+apps/web/src/AppBase.jsx
+  s_7f42d641e070e9::t_88e95e28a689d0 2823-2824
+  s_7f42d641e070e9::t_16bbe05be88137 2847-2851
+  s_7f42d641e070e9::t_afe68bd8d8f6de 2825
+  s_7f42d641e070e9::t_a3c4c5b8e56a34 1286-1288
+  s_7f42d641e070e9::t_d454b2fc09a65b 3428-3436
+  s_7f42d641e070e9::t_5536a5a870f71e 1197-1203,1210-1213,1225-1228,1231-1232,1234-1245,1250-1259,1262
+  s_7f42d641e070e9::t_8b9bdbcf671f62 2826
+  s_7f42d641e070e9::t_6174bbdad16745 1214-1219,1221-1224
+  s_7f42d641e070e9::t_15f81490b4b69a 1477-1485,1488,1491-1494
+  s_7f42d641e070e9::t_48539882fd0a52 34
+  s_7f42d641e070e9::t_2436a2cb26399d 773-776
+  s_7f42d641e070e9::t_54f064ae7f4171 1260-1261,1263-1265
+  s_7f42d641e070e9::t_304e9946467444 851
+  s_7f42d641e070e9::t_f858bfbaefbb80 991-992
+  s_7f42d641e070e9::t_751990776c280b 993-994
+  s_7f42d641e070e9::t_5de1a41d689c86 364-367
+  s_7f42d641e070e9::t_1e98db18e7c495 2888-2889
+  s_7f42d641e070e9::t_ef5bfa2bd217b4 2884-2886
+  s_7f42d641e070e9::t_5ed19ce3376c54 1150
+  s_7f42d641e070e9::t_087b59421ddc9d 1486-1487,1489-1490
+  s_7f42d641e070e9::t_a8e35c7dcb504a 2890-2891
+  s_7f42d641e070e9::t_0459b36d756957 1196,1205-1206,1208-1209,1220,1229-1230,1233,1247-1248,1266-1285,1289-1295
+  s_7f42d641e070e9::t_04c898517fabc3 2858
+  s_7f42d641e070e9::t_48d44c73027b0c 2853-2857
+.changeset/deep-link-hash-preposition.md
+  s_7f42d641e070e9::t_c8d5945c9a3ce9 1-5
+apps/web/test/session-manager.test.js
+  s_7f42d641e070e9::t_22d76df8c3e1f8 840,842,846,848,852-855,863,870,874,876,881,883
+  s_7f42d641e070e9::t_ac8961f2dddf6e 19
+  s_7f42d641e070e9::t_44d5d8e40def3b 833-839,841,843-845,847,849-851,856-862,864-869,871-873,875,877-880,882,884-885
+apps/web/test/view-cache-restore.test.js
+  s_7f42d641e070e9::t_2082cbcb9f98d3 112
+  s_7f42d641e070e9::t_eb8bb173f24501 109-111
+apps/web/src/utils/sessionManager.js
+  s_7f42d641e070e9::t_0e13bf648b768c 168-175,182-184,186-188,190-191,193-195,198-199
+  s_7f42d641e070e9::t_c14c025537c747 176-181,185,189,192,196-197
+  s_7f42d641e070e9::t_313f5e30a7699b 167
+history.md
+  s_7f42d641e070e9::t_03ade01d3fccdc 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "75fbb3aa5594cbb1c81f31ef23b214db7c3351d3",
+  "prompts": {},
+  "sessions": {
+    "s_7f42d641e070e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f333dda-b398-4670-af5a-9ffa68802f49",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_03ade01d3fccdc": 19,
+    "t_0459b36d756957": 19,
+    "t_04c898517fabc3": 21,
+    "t_087b59421ddc9d": 21,
+    "t_0e13bf648b768c": 19,
+    "t_15f81490b4b69a": 19,
+    "t_16bbe05be88137": 21,
+    "t_1e98db18e7c495": 19,
+    "t_2082cbcb9f98d3": 19,
+    "t_22d76df8c3e1f8": 21,
+    "t_2436a2cb26399d": 21,
+    "t_29bb73d9ac77b2": 19,
+    "t_2d77d8a469eb0d": 19,
+    "t_304e9946467444": 19,
+    "t_3eabc673e937c1": 21,
+    "t_44d5d8e40def3b": 19,
+    "t_48539882fd0a52": 19,
+    "t_48d44c73027b0c": 19,
+    "t_4b9a93cfacca2a": 19,
+    "t_54f064ae7f4171": 21,
+    "t_5536a5a870f71e": 21,
+    "t_5aa67ca4379f65": 21,
+    "t_5de1a41d689c86": 19,
+    "t_5ed19ce3376c54": 19,
+    "t_6174bbdad16745": 21,
+    "t_751990776c280b": 19,
+    "t_7b2850354fe972": 21,
+    "t_88e95e28a689d0": 19,
+    "t_8b9bdbcf671f62": 21,
+    "t_9904da3e2fadab": 21,
+    "t_9ed0d70910ea22": 19,
+    "t_a3c4c5b8e56a34": 21,
+    "t_a8e35c7dcb504a": 21,
+    "t_a9a39adfe58110": 19,
+    "t_aa06422a51a699": 19,
+    "t_ac8961f2dddf6e": 19,
+    "t_afba47e26d8cb3": 19,
+    "t_afe68bd8d8f6de": 21,
+    "t_b4986edd7a7643": 21,
+    "t_bb04b10abc537c": 19,
+    "t_bbca05723ad87e": 19,
+    "t_c14c025537c747": 21,
+    "t_c8d5945c9a3ce9": 19,
+    "t_d454b2fc09a65b": 21,
+    "t_e08dae4baccf11": 21,
+    "t_ef5bfa2bd217b4": 21,
+    "t_f858bfbaefbb80": 19
+  }
+}
