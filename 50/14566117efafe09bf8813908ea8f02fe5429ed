@@ -1,0 +1,41 @@
+.changeset/short-active-agents-title.md
+  s_385fe54810d32b::t_43a54a385410d1 1-5
+history.md
+  s_385fe54810d32b::t_2f483c57f6cf76 5-10
+apps/web/src/global.css
+  s_385fe54810d32b::t_4bed4274af2e1a 695-698,700-701,704,708-711,713-715
+apps/web/src/components/chat/ActiveAgentsBar.jsx
+  s_385fe54810d32b::t_5646d6dc96648c 102
+  s_385fe54810d32b::t_ac19c6f6c4d586 101
+apps/web/src/i18n.js
+  s_385fe54810d32b::t_b2e48274633e67 7111-7130
+apps/web/src/components/dashboard/AppHeader.module.css
+  s_385fe54810d32b::t_86d1b0ecf3fe29 821-823,826
+  s_385fe54810d32b::t_9675c7a3130c2d 820,824-825,827
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5014566117efafe09bf8813908ea8f02fe5429ed",
+  "prompts": {},
+  "sessions": {
+    "s_385fe54810d32b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "925bf383-cc63-4ea7-bdac-5784b959355e",
+        "model": "k3"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_2f483c57f6cf76": 7,
+    "t_43a54a385410d1": 4,
+    "t_4bed4274af2e1a": 6,
+    "t_5646d6dc96648c": 2,
+    "t_86d1b0ecf3fe29": 5,
+    "t_9675c7a3130c2d": 5,
+    "t_ac19c6f6c4d586": 3,
+    "t_b2e48274633e67": 2
+  }
+}
