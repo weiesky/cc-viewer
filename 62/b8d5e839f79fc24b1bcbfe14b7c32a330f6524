@@ -1,0 +1,165 @@
+apps/web/src/utils/sessionMerge.js
+  s_11ae235f13560e::t_9836fe765b8b16 131,161,280,287
+packages/app/server/lib/v2/session-select.js
+  s_11ae235f13560e::t_9836fe765b8b16 25,44,318
+.changeset/workspace-launch-scope.md
+  s_11ae235f13560e::t_b5c4a5cdd170a3 1-4
+  s_11ae235f13560e::t_37b1d4d228566d 5
+packages/app/server/workspace-registry.js
+  s_11ae235f13560e::t_9836fe765b8b16 199-200
+packages/app/server/lib/attach-buffer.js
+  s_11ae235f13560e::t_61785190d1851f 97
+  s_11ae235f13560e::t_b0fd27d5fc4e08 18-21
+  s_11ae235f13560e::t_acb003669c1321 55,58
+packages/app/server/lib/v2/shard-manager.js
+  s_11ae235f13560e::t_9836fe765b8b16 17
+apps/web/src/utils/viewChannelState.js
+  s_11ae235f13560e::t_9836fe765b8b16 20,36,70
+packages/app/server/lib/v2/convert.js
+  s_11ae235f13560e::t_9836fe765b8b16 36,294,348,351-353,356-357,367,369,373,376,395
+packages/app/server/lib/stats-worker.js
+  s_11ae235f13560e::t_9836fe765b8b16 10,176,189,194-196,225,237
+packages/app/server/routes/workspace-launch.js
+  s_11ae235f13560e::t_8d3895716e8f51 220-221
+  s_11ae235f13560e::t_3586d751595c7e 26
+  s_11ae235f13560e::t_01e658f9614f49 223
+  s_11ae235f13560e::t_70681cdbd822d2 217-219,224
+  s_11ae235f13560e::t_cc12faec485ffb 222
+  s_11ae235f13560e::t_0b5e33ba26c1a2 85-89
+  s_11ae235f13560e::t_6796ac6337c19d 184-190,198-216,225-234,236,238,240-243
+packages/app/server/lib/v2/replay.js
+  s_11ae235f13560e::t_9836fe765b8b16 30-32
+apps/web/test/view-cache-restore.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 28,53
+apps/web/test/view-state-cache.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 21,36
+apps/web/test/timestamp-assignment.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 522,541,559,570-571
+packages/app/test/view-router.test.js
+  s_11ae235f13560e::t_10512a38bbedf8 161,163-172,174-177,179-181,183,185,187-191,193-195
+  s_11ae235f13560e::t_7f5ca188242c8d 173,178,184,186,192
+  s_11ae235f13560e::t_88eee5311c9c01 182
+  s_11ae235f13560e::t_6f9d0d4f5b170b 14
+  s_11ae235f13560e::t_a71855005892c1 162
+apps/web/test/workspace-launch-crosstalk.test.js
+  s_11ae235f13560e::t_714503e7f84930 177-180
+  s_11ae235f13560e::t_12e5c82813f472 375-376
+  s_11ae235f13560e::t_4d10ebda4b3ca1 411
+  s_11ae235f13560e::t_ee5412b7171d34 497
+  s_11ae235f13560e::t_f7df94086e19f2 441-445,451-452,455-461,469-488,494-495,498-528
+  s_11ae235f13560e::t_34829c60b3c92e 446,450
+  s_11ae235f13560e::t_bb6ff600e4606b 491-492,496
+  s_11ae235f13560e::t_2edc491f07a609 454
+  s_11ae235f13560e::t_163fa7fa4075e8 490
+  s_11ae235f13560e::t_7a5b26fe9917a4 489,493
+  s_11ae235f13560e::t_349039147f7a22 447-449,453,462-468
+  s_11ae235f13560e::t_5839bf6c6e267f 1-176,181-330,332-334,342-343,347,350,354-374,377-410,412-440,529
+  s_11ae235f13560e::t_8132d55b6532fd 331,335-341,344-346,348-349,351-353
+apps/web/test/stream-switch-bleed.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 52,63
+test/session-boundary-parity.test.js
+  s_11ae235f13560e::t_52537389afac65 84
+apps/web/test/live-processes-refresh.test.js
+  s_11ae235f13560e::t_e1854e836f7e09 182
+  s_11ae235f13560e::t_be17b969bb5754 146,150-153,157-160
+  s_11ae235f13560e::t_f382a02288a161 190
+  s_11ae235f13560e::t_317a0a25848ae6 173-177,191
+  s_11ae235f13560e::t_f97c26e8c97ee8 183-185
+packages/app/server/lib/v2/assistant-history.js
+  s_11ae235f13560e::t_9836fe765b8b16 20,73
+packages/app/test/api-workspaces-launch-scope.test.js
+  s_11ae235f13560e::t_774984042d1692 1-197,211-278
+  s_11ae235f13560e::t_5abf032ea83e74 198-200,202-210
+  s_11ae235f13560e::t_537137e1418141 201
+packages/app/server/lib/v2/verify.js
+  s_11ae235f13560e::t_9836fe765b8b16 32,64-65,68,70,90
+packages/app/server/lib/v2/resume-list.js
+  s_11ae235f13560e::t_9836fe765b8b16 23,80-81,85
+packages/app/server/lib/log-zip.js
+  s_11ae235f13560e::t_9836fe765b8b16 16,59,69,120-121,123
+apps/web/src/AppBase.jsx
+  s_11ae235f13560e::t_ab73024a095b3f 3126-3132
+  s_11ae235f13560e::t_3fe778b02af826 3117-3125
+  s_11ae235f13560e::t_8122132c93f404 3479,3502-3507,3514-3525
+  s_11ae235f13560e::t_b8184bb8064983 3496
+  s_11ae235f13560e::t_97d53499c95de0 3488-3491
+  s_11ae235f13560e::t_98c409128e6b64 3480-3487
+  s_11ae235f13560e::t_6c01dd15caa5ff 3508
+  s_11ae235f13560e::t_4644f213dcf1bf 1066-1074
+  s_11ae235f13560e::t_95f53d9e2c880c 3526
+  s_11ae235f13560e::t_4587f441752c15 2011-2013
+  s_11ae235f13560e::t_9b5ba095fec055 1994-1999,2002-2010,2014-2019
+  s_11ae235f13560e::t_8f3243a4c66559 2000-2001
+  s_11ae235f13560e::t_1d6fe85a0dd544 3071
+  s_11ae235f13560e::t_cb2c1f1033e919 3492-3495
+  s_11ae235f13560e::t_55a9acc91c4407 3409
+  s_11ae235f13560e::t_26ca3911423194 3497-3501
+  s_11ae235f13560e::t_d20857781713e3 3407-3408
+  s_11ae235f13560e::t_152223172e768b 2804,2806
+  s_11ae235f13560e::t_9836fe765b8b16 196,644,778,830,981,995,1049,1086,1093,1110-1111,1134,1140-1141,1148,1161,1174,1202,1208,1249,1257,2611,3424,3426,3448,3538,3559,3614,3785,3791,4260,4262,4285-4286,4310-4311,4341,4347,4592,4600
+  s_11ae235f13560e::t_0c4ddbd45e5f0b 3358-3363
+  s_11ae235f13560e::t_1066f74740a489 2994-2999
+  s_11ae235f13560e::t_e7859ea39c142e 3397-3406
+  s_11ae235f13560e::t_20a166e04a5c1e 2814-2829
+  s_11ae235f13560e::t_c0ba4862780ffc 2857-2866
+apps/web/test/force-new-view-blank.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 31,68,73,98,165
+packages/app/server/lib/log-management.js
+  s_11ae235f13560e::t_9836fe765b8b16 8,17-19,24,38,153,314,350
+apps/web/test/response-thinking.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 41,110-111,139-140,165,168,187,215
+packages/app/test/sse-attach-buffer.test.js
+  s_11ae235f13560e::t_f5bf113c925bc4 47-48,51,55
+packages/app/server/lib/v2/view-router.js
+  s_11ae235f13560e::t_b107ffc5b8875d 90-97,100,102
+  s_11ae235f13560e::t_5bb23fc47f20ef 98-99,101,103-108
+  s_11ae235f13560e::t_8f869113a636e0 89
+apps/web/src/utils/sessionManager.js
+  s_11ae235f13560e::t_9836fe765b8b16 80,172,325,362,366-367,387,413,426,428,431,555
+  s_11ae235f13560e::t_52537389afac65 91
+apps/web/src/utils/viewStateCache.js
+  s_11ae235f13560e::t_9836fe765b8b16 95,111
+packages/app/server/routes/workspace-close.js
+  s_11ae235f13560e::t_542e66b3c576a9 279-285
+apps/web/test/detach-view-reset.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 6,29,53
+packages/app/test/v2-adapter.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 395
+history.md
+  s_11ae235f13560e::t_265be7e1c27abb 8
+  s_11ae235f13560e::t_8f2613538eb542 7
+  s_11ae235f13560e::t_27ea8166d4767d 5-6
+.changeset/sessionid-terminology-converge.md
+  s_11ae235f13560e::t_cbd7620a51ec57 1-5
+packages/app/server/routes/events.js
+  s_11ae235f13560e::t_a6140fce972a46 391
+  s_11ae235f13560e::t_83211e052584d9 383-386
+  s_11ae235f13560e::t_4d67af7c161aee 786-789
+apps/web/test/sid-not-found-live-empty.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 339
+apps/web/test/session-manager.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 25,605,623,627,637,647,656,668,681
+packages/app/test/v2-convert.test.js
+  s_11ae235f13560e::t_9836fe765b8b16 22,221,252
+packages/app/server/lib/v2/session-list.js
+  s_11ae235f13560e::t_9836fe765b8b16 18-19,25,69-70,72-73,82,108,126,149,172-173,180-182,185,187,207,212,214,238,242-243,245-246,265,267,269
+apps/web/src/utils/responseThinking.js
+  s_11ae235f13560e::t_9836fe765b8b16 55,96,220-222
+  s_11ae235f13560e::t_52537389afac65 219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "62b8d5e839f79fc24b1bcbfe14b7c32a330f6524",
+  "prompts": {},
+  "sessions": {
+    "s_11ae235f13560e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e06667d-7e68-454c-bf92-4d92b34d34f2",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
