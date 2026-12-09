@@ -13,7 +13,7 @@
 import { existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { open as fsOpen, stat as fsStat } from 'node:fs/promises';
 import { isCheckpointEntry, isDeltaEntry, reconstructSegment } from '@ccv/core/delta-reconstructor';
-import { inferCheckpointTsSeed, spliceSeedIntoRaw } from './checkpoint-ts.js';
+import { inferCheckpointTsSeed, spliceSeedIntoRaw, isMainAgentCheckpointRawLine } from './checkpoint-ts.js';
 import { isV2SessionDir, iterateV2RawEntries, iterateV2RawEntriesAsync, readV2WindowedEntries, streamV2WindowedEntries } from './v2/adapter.js';
 
 const READ_CHUNK_SIZE = 1024 * 1024; // 1MB
@@ -375,7 +375,7 @@ export async function streamRawEntriesAsync(filePath, onRawEntry, opts = {}) {
     // timeline into its accumulators (chat cold-load only, opts.stampCheckpointTs).
     if (opts.stampCheckpointTs && hasMore && sliced.length > 0) {
       const raws = allEntries.map(([, raw]) => raw);
-      const seed = inferCheckpointTsSeed(raws, startIdx);
+      const seed = await inferCheckpointTsSeed(raws, startIdx);
       if (seed) {
         const i = seed.targetIdx - startIdx; // target's position within sliced
         sliced[i] = [sliced[i][0], spliceSeedIntoRaw(sliced[i][1], seed.tsSeed, seed.genTsSeed)];

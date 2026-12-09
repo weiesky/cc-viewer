@@ -21,25 +21,62 @@
 
 import { isPostClearCheckpoint, isCompactContinuation } from '@ccv/core/session-boundary';
 import { reportSwallowed } from './error-report.js';
+import { isMainAgentRequest } from './interceptor-core.js';
 
 function _regexTs(raw) { const m = raw.match(/"timestamp"\s*:\s*"([^"]+)"/); return m ? m[1] : null; }
 function _regexNum(raw, key) { const m = raw.match(new RegExp(`"${key}"\\s*:\\s*(\\d+)`)); return m ? parseInt(m[1], 10) : null; }
-function _regexStr(raw, key) { const m = raw.match(new RegExp(`"${key}"\\s*:\\s*"([^"]+)"`)); return m ? m[1] : null; }
+// Capture a JSON string value including its escapes (e.g. metadata.user_id is a JSON-encoded
+// string with \" quotes), then unescape via JSON.parse so the value matches the full string the
+// client sees. A naive [^"]+ would truncate at the first escape, so a delta line's user_id read
+// as `{"` — never equal to a checkpoint's parsed value, and every delta-then-checkpoint pair
+// would be misread as a user switch (resetting the whole seed).
+function _regexStr(raw, key) {
+  const m = raw.match(new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`));
+  if (!m) return null;
+  try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; }
+}
 function _isCheckpointRawLine(raw) {
   if (/"_isCheckpoint"\s*:\s*true/.test(raw)) return true;
   return !raw.includes('"_deltaFormat"'); // legacy full entry
 }
-// Mirror the client's isMainAgent exclusions (contentFilter.js) at the raw level: an old log may
-// carry mainAgent:true on a sub-agent / teammate request, and the client drops those before they
-// reach the accumulator. Counting them here would shift (or, past the big-drop threshold, flatten)
-// the whole seed — so a main-looking line carrying any sub/teammate marker is excluded, matching
-// the client. KEEP IN SYNC: packages/core/src/contentFilter.js SUBAGENT_*/TEAMMATE_SYSTEM_RE.
+// Mirror the client's isMainAgent exclusions at the raw level. A naive whole-line marker scan
+// would ALSO match markers embedded in message/response CONTENT (e.g. a main-agent user message
+// that merely quotes "file search specialist") — the client only tests the SYSTEM text, so that
+// line is a legitimate main-agent entry and dropping it here would shift every later seed position.
+// When a marker hits, re-parse the line and re-check with the SAME predicate the client uses
+// (isMainAgentRequest — system/tools only, identical to contentFilter.isMainAgent, including the
+// native-teammate "You are a Claude agent" exclusion). Only lines that genuinely fail the check
+// are dropped. KEEP IN SYNC: packages/core/src/contentFilter.js, server/lib/interceptor-core.js.
 const _SUBAGENT_MARK_RE = /cc_is_subagent=true\b|command execution specialist|file search specialist|planning specialist|general-purpose agent|security monitor|performing a web search/i;
-const _TEAMMATE_MARK_RE = /"teammate"|running as an agent in a team|Agent Teammate Communication/i;
+const _TEAMMATE_MARK_RE = /"teammate"|running as an agent in a team|Agent Teammate Communication|You are a Claude agent/i;
 function _isMainAgentRawLine(raw) {
-  if (!(raw.includes('"mainAgent":true') || raw.includes('"mainAgent": true'))) return false;
-  if (_TEAMMATE_MARK_RE.test(raw) || _SUBAGENT_MARK_RE.test(raw)) return false;
-  return true;
+  const tagged = raw.includes('"mainAgent":true') || raw.includes('"mainAgent": true');
+  const marked = _TEAMMATE_MARK_RE.test(raw) || _SUBAGENT_MARK_RE.test(raw);
+  if (tagged && !marked) return true;
+  // Either an explicit mainAgent tag with a marker hit, or NO tag at all (older logs where the
+  // interceptor never stamped mainAgent). The client decides those by BODY heuristic
+  // (contentFilter.isMainAgent: system prompt + tools), so mirror it here instead of trusting the
+  // raw tag scan — otherwise an un-tagged main entry would be dropped from the seed while the
+  // client keeps it, shifting every later position.
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.body) {
+      return isMainAgentRequest(parsed.body) === true;
+    }
+  } catch { /* unparseable — fall through to the conservative drop below */ }
+  // Unparseable / no body: better to drop (better no seed than a wrong one).
+  return false;
+}
+
+/**
+ * A main-conversation checkpoint line (used to back a cold window up to the nearest mainAgent
+ * checkpoint, NOT just any checkpoint). Backing to a sub/teammate full-entry checkpoint would put
+ * the seed target behind one or more main deltas that the client processes FIRST — those fill the
+ * accumulator, so the seed on the later main checkpoint is never consumed (a stranded seed, and
+ * the window's folded region stays flattened). KEEP IN SYNC: log-stream.js window back-off.
+ */
+export function isMainAgentCheckpointRawLine(raw) {
+  return _isCheckpointRawLine(raw) && _isMainAgentRawLine(raw);
 }
 
 /**
@@ -167,10 +204,15 @@ export function replayPositionalTimeline(entries) {
  * checkpoint at-or-after `startIdx` (the window start). Returns { tsSeed, genTsSeed, targetIdx }
  * or null when there is nothing to seed (no trim / no mainAgent checkpoint target).
  *
+ * Async + periodically yields to the event loop: the per-checkpoint JSON.parse of the folded
+ * prefix can be hundreds of MB on a large legacy log, and a synchronous parse here would block
+ * every online client (the exact "giant checkpoint parse stalls the event loop" failure this
+ * server's own comments warn against). Callers must await the result.
+ *
  * @param {string[]} raws - all dedup-ordered raw lines (the full Pass-1 map values)
  * @param {number} startIdx - window start index into raws
  */
-export function inferCheckpointTsSeed(raws, startIdx) {
+export async function inferCheckpointTsSeed(raws, startIdx) {
   // Find the seed target: the first mainAgent checkpoint within the window.
   let targetIdx = -1;
   for (let i = startIdx; i < raws.length; i++) {
@@ -187,6 +229,8 @@ export function inferCheckpointTsSeed(raws, startIdx) {
     const s = _summarize(raws[i]);
     if (s && s.unusable === true) return null;
     if (s) summaries.push(s);
+    // Yield periodically — _summarize JSON.parses each checkpoint line in this prefix.
+    if (i % 50 === 49) await new Promise((resolve) => setImmediate(resolve));
   }
   const { timestamps, generatedTimestamps } = replayPositionalTimeline(summaries);
   return { tsSeed: timestamps, genTsSeed: generatedTimestamps, targetIdx };

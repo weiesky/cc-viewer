@@ -140,6 +140,16 @@ function session(ts) {
   return { messages: [{ role: 'user', content: `prompt ${ts}`, _timestamp: ts }], response: null };
 }
 
+// A session large enough to trip the FOLD_THRESHOLD (1000) fold anchor: N user messages with
+// distinct timestamps so buildAllItems yields >1000 items and revealOffset pins at len-1000.
+function bigSession(n, baseTs = 't0') {
+  const messages = [];
+  for (let i = 0; i < n; i++) {
+    messages.push({ role: i % 2 === 0 ? 'user' : 'assistant', content: `msg-${i}`, _timestamp: `${baseTs}-${String(i).padStart(4, '0')}` });
+  }
+  return { messages, response: null };
+}
+
 before(async () => {
   globalThis.window = globalThis;
   Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node' }, configurable: true });
@@ -180,17 +190,48 @@ describe('ChatView load-earlier expansion (_mobileExtraItems) vs conversation up
     assert.equal(view._mobileExtraItems, 600, 'value-identical rebuild must keep the expansion');
   });
 
-  it('keeps expansion across a load-earlier shard prepend and does not wipe the prepend bump', () => {
+  it('shard prepend thickens the folded region via revealOffset (folded state, not _mobileExtraItems)', () => {
+    // Live mode no longer consumes _mobileExtraItems — the shard-prepend bump moved to
+    // st.revealOffset (ChatView: !expanded → revealOffset += added). Assert the fold anchor's
+    // revealOffset grows by the prepended count, and that an expanded session is NOT re-folded.
     const view = makeView();
-    const s2 = session('t2');
-    updateSessions(view, [s2]);
-    view._mobileExtraItems = 300;
-    // AppBase commits the prepended list and bumps shardPrependCount together.
-    // The prepend block adds `added` (2 new items here) to _mobileExtraItems;
-    // the unguarded reset used to wipe it back to 0 in the same commit.
-    const before = view._mobileExtraItems;
-    updateSessions(view, [session('t1'), s2], { shardPrependCount: 1 });
-    assert.ok(view._mobileExtraItems >= before, `shard prepend must not reduce the expansion (got ${view._mobileExtraItems}, was ${before})`);
+    const big = bigSession(1200); // > FOLD_THRESHOLD(1000) → fold anchor pins revealOffset = 200
+    updateSessions(view, [big]);
+    const st0 = view._foldState();
+    assert.equal(st0.revealOffset, 200, 'fold anchor pins revealOffset at len-1000');
+    assert.equal(st0.expanded, false);
+
+    // Prepend a shard of 50 older entries (props.shardPrependCount = the entry count bumped).
+    updateSessions(view, [big], { shardPrependCount: 50 });
+    const st1 = view._foldState();
+    assert.equal(st1.revealOffset, 250, 'folded shard prepend thickens the folded region by `added`');
+    assert.equal(st1.expanded, false, 'shard prepend must not auto-expand or re-fold');
+  });
+
+  it('fold anchor: streaming append does NOT consume the fold budget (revealOffset stable)', () => {
+    const view = makeView();
+    const big = bigSession(1200);
+    updateSessions(view, [big]);
+    const before = view._foldState().revealOffset;
+    // A streaming tick appends 10 newer messages — the anchor must NOT move (no budget consumed).
+    const appended = bigSession(1210);
+    updateSessions(view, [appended]);
+    assert.equal(view._foldState().revealOffset, before, 'streaming append must not shift the fold anchor');
+  });
+
+  it('fold anchor: expanded session reveals everything and is NOT re-folded on append', () => {
+    const view = makeView();
+    const big = bigSession(1200);
+    updateSessions(view, [big]);
+    const st = view._foldState();
+    assert.equal(st.revealOffset, 200);
+    // Simulate the one-shot expand completing: revealOffset drains to 0 and expanded flips true.
+    st.revealOffset = 0; st.expanded = true;
+    const appended = bigSession(1250);
+    updateSessions(view, [appended]);
+    const st2 = view._foldState();
+    assert.equal(st2.revealOffset, 0, 'expanded session keeps everything visible after append');
+    assert.equal(st2.expanded, true, 'expanded session must not be re-folded');
   });
 
   it('resets expansion when a new session is appended', () => {

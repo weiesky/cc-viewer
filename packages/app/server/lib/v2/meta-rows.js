@@ -127,6 +127,12 @@ function foldDir(dir) {
       inProgress: !d,
       typeTag: null,   // Pass B
       cacheLoss: null, // Pass B
+      // Internal seed-validation field (stripped before return): the journal's recorded wire
+      // message count after this request. Used to verify the seed target's replayed count matches
+      // the journal — a conv line whose journal req is missing (a write-order crash orphan) would
+      // otherwise produce a seed shorter than the client's assembled state (a WRONG seed, worse
+      // than none).
+      _msgTo: typeof r.msgTo === 'number' ? r.msgTo : null,
     });
   }
   return rows;
@@ -207,10 +213,22 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
   // msgTo, so it stays aligned with the client's conv replay even when a conv line is missing.
   // v3 mainAgent (kind==='main' && !leader) matches the descriptor isMain semantics exactly.
   if (opts.stampCheckpointTs && hasMore && !before) {
-    const target = rows.find((r) => r.mainAgent === true);
+    // Target = the window's first STATE-BEARING mainAgent row (r.conv truthy). A conv-less main
+    // row (a heartbeat / countTokens probe — hollow entry) has no conversation state, so the
+    // client's accumulator would be empty when it arrives; a seed stamped on it would be consumed
+    // at count=0 and break the messages[0]._timestamp === stableId invariant (mirrors the v2
+    // adapter's isOrganicCheckpoint gate — "conv-less main must never carry the seed").
+    const target = rows.find((r) => r.mainAgent === true && r.conv);
     if (target) {
       const seed = await buildLeaderTsSeed(sessionDir, target);
-      if (seed) { target.tsSeed = seed.tsSeed; target.generatedTsSeed = seed.genTsSeed; }
+      // Crash-orphan guard: the journal's recorded wire count (msgTo) must equal the seed's
+      // replayed length. A conv line whose journal req is missing (a write-order crash orphan)
+      // produces a seed SHORTER than the client's assembled state — withhold rather than risk it.
+      if (seed && typeof target._msgTo === 'number' && seed.tsSeed.length !== target._msgTo) {
+        // do not stamp — the timeline has already diverged from the client's conv replay.
+      } else if (seed) {
+        target.tsSeed = seed.tsSeed; target.generatedTsSeed = seed.genTsSeed;
+      }
     }
   }
 
@@ -221,6 +239,8 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
   if (opts.passB !== false && rows.length > 0) {
     await attachBodyFields(sessionDir, rows);
   }
+  // Strip the internal seed-validation field — the client never sees it.
+  for (const r of rows) delete r._msgTo;
   return { rows, totalCount, hasMore, oldestTimestamp };
 }
 

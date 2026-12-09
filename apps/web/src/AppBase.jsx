@@ -3715,7 +3715,11 @@ class AppBase extends React.Component {
         // never read this.state here (setState hasn't flushed).
         if (isRebound) {
           this._closeReboundChannels(data.reboundFrom);
-          this._activateScope({ sid: null, project: null, instance: null }, { reason: 'rebound' });
+          // forceCold (symmetric with the launch-rebind branch below): a SAME-channel warm
+          // re-activation would reuse the still-fresh-but-stale-stamped socket (it was committed
+          // and the heartbeat is alive), so the rebind must bypass the warm gate to open a fresh,
+          // correctly-stamped connection — otherwise the bound tab stays blank on a dead feed.
+          this._activateScope({ sid: null, project: null, instance: null }, { reason: 'rebound', forceCold: true });
         } else if (boundView) {
           // Bound view: re-scope COLD when this connection's server-side stamp
           // is now stale — the scope-filtered reload no longer targets stale

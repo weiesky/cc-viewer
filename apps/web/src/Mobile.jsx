@@ -511,29 +511,66 @@ class Mobile extends AppBase {
     return { userMsgs, fullTexts, slashCmd };
   }
 
-  extractUserPrompts(requests) {
+  // Per-message variant of extractUserTexts: returns one prompt per USER message, each carrying
+  // its own `_timestamp` (the seed-backfilled per-message ts), NOT the owning request's ts. The
+  // prompt-list anchor (`chatScrollToTs`) resolves against message timestamps, so stamping every
+  // prompt with the newest request's ts (after entry-slim keeps only the last request's
+  // body.messages) made every row scroll to the newest prompt. Mirrors extractUserTexts' cleaning
+  // (extractDisplayText / classifyUserContent / plan-prompt skip).
+  static extractUserPromptsWithTs(messages) {
+    const out = [];
+    let slashCmd = null;
+    for (const msg of messages) {
+      if (msg.role !== 'user') continue;
+      const ts = msg._timestamp || null;
+      if (typeof msg.content === 'string') {
+        const text = extractDisplayText(parseImOrigin(msg.content).text);
+        if (!text) continue;
+        if (/Implement the following plan:/i.test(text)) continue;
+        out.push({ text, fullText: text, ts });
+      } else if (Array.isArray(msg.content)) {
+        const { commands, textBlocks } = classifyUserContent(msg.content);
+        if (commands.length > 0) slashCmd = commands[commands.length - 1];
+        const userParts = [];
+        for (const b of textBlocks) {
+          if (/Implement the following plan:/i.test((b.text || '').trim())) continue;
+          userParts.push(b.text.trim());
+        }
+        const allParts = msg.content
+          .filter(b => b.type === 'text' && b.text?.trim())
+          .map(b => b.text.trim());
+        if (userParts.length > 0) {
+          out.push({ text: userParts.join('\n'), fullText: allParts.join('\n'), ts });
+        }
+      }
+    }
+    return { prompts: out, slashCmd };
+  }
+
+  // Build the prompt list from mainAgentSessions (the per-message timeline), NOT from
+  // filteredRequests: each prompt carries its own message `_timestamp` so the anchor
+  // (`chatScrollToTs`) resolves to that exact bubble. The old request-based extraction stamped
+  // every prompt with the owning request's ts — after entry-slim kept only the last request's
+  // body.messages, all rows collapsed onto the newest request's ts and every click scrolled to
+  // the newest prompt.
+  extractUserPrompts(sessions) {
     const prompts = [];
     const seen = new Set();
     let prevSlashCmd = null;
-    const mainAgentRequests = requests.filter(r => isMainAgent(r));
-
-    for (let ri = 0; ri < mainAgentRequests.length; ri++) {
-      const req = mainAgentRequests[ri];
-      const messages = req.body?.messages || [];
-      const timestamp = req.timestamp || '';
-      const { userMsgs, fullTexts, slashCmd } = Mobile.extractUserTexts(messages);
-
+    const sessionList = Array.isArray(sessions) ? sessions : [];
+    for (const session of sessionList) {
+      const messages = (session && Array.isArray(session.messages)) ? session.messages : [];
+      const { prompts: msgs, slashCmd } = Mobile.extractUserPromptsWithTs(messages);
       if (slashCmd && slashCmd !== '/compact' && slashCmd !== prevSlashCmd) {
-        prompts.push({ type: 'prompt', segments: [{ type: 'text', content: slashCmd }], timestamp });
+        prompts.push({ type: 'prompt', segments: [{ type: 'text', content: slashCmd }], timestamp: null });
       }
       prevSlashCmd = slashCmd;
-
-      for (let i = 0; i < userMsgs.length; i++) {
-        const key = userMsgs[i];
+      for (const m of msgs) {
+        const key = m.text;
         if (seen.has(key)) continue;
         seen.add(key);
-        const raw = fullTexts[i] || key;
-        prompts.push({ type: 'prompt', segments: Mobile.parseSegments(raw), timestamp });
+        const raw = m.fullText || key;
+        prompts.push({ type: 'prompt', segments: Mobile.parseSegments(raw), timestamp: m.ts });
       }
     }
     return prompts;
@@ -1510,7 +1547,7 @@ class Mobile extends AppBase {
             </div>
             <div className={styles.mobilePromptBody}>
               {(() => {
-                const prompts = this.extractUserPrompts(filteredRequests);
+                const prompts = this.extractUserPrompts(displaySessions);
                 if (prompts.length === 0) {
                   return (
                     <div className={styles.mobilePromptEmpty}>

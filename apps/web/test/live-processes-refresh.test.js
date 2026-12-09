@@ -164,10 +164,12 @@ describe('AppBase.jsx workspace_started rebound wiring (2026-10)', () => {
     // A rebound-afflicted tab's channels stay stamped with the OLD bound name,
     // so the survivor's live feed never arrives (label updates, pane stays
     // silent). The rebound closes the dead-domain channels and re-activates the
-    // bound scope cold with an explicit empty scope.
-    const re = /if \(isRebound\) \{[\s\S]{0,300}?this\._closeReboundChannels\(data\.reboundFrom\);[\s\S]{0,200}?this\._activateScope\(\{ sid: null, project: null, instance: null \}, \{ reason: 'rebound' \}\);/;
+    // bound scope COLD with an explicit empty scope. forceCold:true (symmetric
+    // with the launch-rebind branch): a warm re-activation would reuse the
+    // still-fresh-but-stale-stamped socket, so the warm gate must be bypassed.
+    const re = /if \(isRebound\) \{[\s\S]{0,300}?this\._closeReboundChannels\(data\.reboundFrom\);[\s\S]{0,600}?this\._activateScope\(\{ sid: null, project: null, instance: null \}, \{ reason: 'rebound', forceCold: true \}\);/;
     assert.ok(re.test(handler),
-      'an affected rebound must close the dead-domain channels and activateScope({sid:null,project:null,instance:null})');
+      'an affected rebound must close the dead-domain channels and activateScope({sid:null,project:null,instance:null}) with forceCold');
   });
 
   it('re-scopes the bound view cold on a normal bound-domain change; scoped views are untouched', () => {
