@@ -1,0 +1,199 @@
+apps/web/test/entry-cache.test.js
+  s_7f42d641e070e9::t_5044aa58f4afaa 293
+  s_7f42d641e070e9::t_ac19cdcdc6ff75 315-327,338-344
+  s_7f42d641e070e9::t_221f5160c060a5 310
+  s_7f42d641e070e9::t_c4b466ffcdfcbc 328-337
+scripts/tarball-baseline.json
+  s_7f42d641e070e9::t_46e196a76a307d 1423
+packages/app/server/lib/log-stream.js
+  s_f78c25d9d0310c::t_0b31e71bedfd12 16
+  s_7f42d641e070e9::t_3711d1d06a6d73 335
+  s_f78c25d9d0310c::t_6761e9d2a37f8d 383
+  s_f78c25d9d0310c::t_c248c6644c9147 372-382
+packages/app/test/v2-meta-rows-seed.test.js
+  s_7f42d641e070e9::t_fa17014da87452 1-267
+.changeset/checkpoint-ts-seed.md
+  s_7f42d641e070e9::t_ed276bfdefa265 5
+  s_f78c25d9d0310c::t_e432fef1bb8463 1-4
+packages/app/server/routes/events.js
+  s_7f42d641e070e9::t_15bf3de1e47a9e 669-671
+  s_f78c25d9d0310c::t_8d7d9da0669f8f 615-617
+packages/app/test/log-stream-checkpoint-ts.test.js
+  s_f78c25d9d0310c::t_422afbf3dcc854 1-73
+packages/app/server/lib/v2/meta-rows.js
+  s_7f42d641e070e9::t_7ca41224de370e 165,169-171
+  s_7f42d641e070e9::t_31b1ef12e789aa 151-153,156-157
+  s_7f42d641e070e9::t_52cf9a401d60f4 202-216
+  s_7f42d641e070e9::t_cf88e57c55e007 240-243,245
+  s_7f42d641e070e9::t_f5d4b5c6308197 136-140,147-150
+  s_7f42d641e070e9::t_8f585d8a9e7c5e 22
+  s_7f42d641e070e9::t_25274f7a0ed9d2 141-146,154-155
+  s_7f42d641e070e9::t_ff5c95536c9a77 135
+apps/web/test/v3-assembler-seed.test.js
+  s_7f42d641e070e9::t_d19dc9bd0ae29b 121-125,130-140,142-145
+  s_7f42d641e070e9::t_a1e4cce0f0bc46 128-129
+  s_7f42d641e070e9::t_11d6fd4001e863 1-120,126-127,141,146-147
+packages/app/server/lib/v2/adapter.js
+  s_7f42d641e070e9::t_bb61b3a7c93223 34
+  s_7f42d641e070e9::t_e851466aab6580 422-425
+  s_7f42d641e070e9::t_f87312acef6897 953-955,957-958,971,976
+  s_7f42d641e070e9::t_47330c0f469ad8 918
+  s_7f42d641e070e9::t_089ff918eb4b88 978
+  s_7f42d641e070e9::t_2b46271200c58a 890-895,897-901,903,906,908,923,925
+  s_7f42d641e070e9::t_7477f52a2413c4 896,902,904-905,907,909-916,919-922,924,926-929,964-970,972-974,977,979-981
+  s_7f42d641e070e9::t_c96afe5a219619 975
+  s_7f42d641e070e9::t_9991a326177864 1038-1041,1047-1049,1051-1054
+  s_7f42d641e070e9::t_cf5bb1d3c2d58e 917
+  s_7f42d641e070e9::t_2e3b7f217d0efb 426-433
+  s_7f42d641e070e9::t_319d52c894cf70 1149-1151
+  s_7f42d641e070e9::t_78d8eaf30450a5 889
+test/checkpoint-ts-replay-parity.test.js
+  s_7f42d641e070e9::t_d8c8d3e3ffb47a 1-5,11,18,20-21
+  s_7f42d641e070e9::t_1047dbe08013f6 6-10,12-17,19,22-92
+history.md
+  s_7f42d641e070e9::t_e41fc41c0068cb 9
+  s_f78c25d9d0310c::t_2c1ffc4ebe7339 10
+packages/app/test/v2-boundary-seed.test.js
+  s_7f42d641e070e9::t_688235356b946c 1-43,45-415
+  s_7f42d641e070e9::t_aa5243fbfe5177 44
+apps/web/src/utils/sessionManager.js
+  s_f78c25d9d0310c::t_377f1e4f3df2cc 394-395,400-404,406-409,414,431-434
+  s_7f42d641e070e9::t_72c86d003fb36c 396-399
+  s_f78c25d9d0310c::t_9b9c8f0ca0970e 441-446
+packages/app/test/checkpoint-ts.test.js
+  s_7f42d641e070e9::t_5f4b4d2937f834 9-11
+  s_7f42d641e070e9::t_a103b99e7fbc90 93-109
+  s_f78c25d9d0310c::t_cd88486190269e 26
+  s_f78c25d9d0310c::t_03662dd40265a5 1-4,7-8,14-15,19-20,24-25,29-30,34-38,40,44-45,50-92,110-112,171-187
+  s_f78c25d9d0310c::t_413e9432b051ea 5-6,12-13,16-18,21-23,27-28,31-33,39,41-43,46-49,113,169-170,188-189
+  s_7f42d641e070e9::t_69494ba332c42d 114-168
+packages/app/test/v2-checkpoint-ts-seed.test.js
+  s_7f42d641e070e9::t_8f368caeb5d95f 1-385
+apps/web/src/utils/entryCache.js
+  s_f78c25d9d0310c::t_a0ea888bfd7b7d 115-118
+  s_f78c25d9d0310c::t_5dfa29451d7a61 80-84
+apps/web/src/components/chat/ChatView.jsx
+  s_f78c25d9d0310c::t_fdf601f942e128 3174-3176
+  s_f78c25d9d0310c::t_2bbd1a1cd68a96 3170-3173
+  s_f78c25d9d0310c::t_15fca731f7c91e 5908-5910,5914,5918-5922,5924
+  s_f78c25d9d0310c::t_7993f52e94a224 3207-3209,3214-3217
+apps/web/src/utils/v3Assembler.js
+  s_7f42d641e070e9::t_86e0d921c196c7 99-104
+packages/app/server/lib/checkpoint-ts.js
+  s_f78c25d9d0310c::t_f9fa2820b219ef 21,24-29,31,44-45,47,53,55-58,60-61,67,70-71,74,81-82,86-87,89-90,94-95
+  s_7f42d641e070e9::t_4718dc0fd3755f 125-132
+  s_7f42d641e070e9::t_e81743754ff71c 112-117
+  s_7f42d641e070e9::t_63cc001d19ce2d 182-184,188
+  s_f78c25d9d0310c::t_b90212d82bb2ae 1,3-8,10-20,22,30,39,43,46,54,59,75,80,91-93,98-100,134,136,138-139,146,165-168,170-171,173-177,179-181,185-187,189-207
+  s_f78c25d9d0310c::t_63b8948eec56db 101,122
+  s_7f42d641e070e9::t_e8149b66cd4bcb 23
+  s_7f42d641e070e9::t_bc3d22e1dbafe0 118,135,137
+  s_f78c25d9d0310c::t_4d7d63f6f8d4cd 2,9,96-97,102-111,119-121,123-124,133,140-145,147-164,169,172,178,208
+  s_7f42d641e070e9::t_9761e85ad4a393 32-38,40-42,48-52,62-66,68-69,72-73,76-79,83-85,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b21c67482337d8840d9a8f7c79f5b5393408b799",
+  "prompts": {},
+  "sessions": {
+    "s_7f42d641e070e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f333dda-b398-4670-af5a-9ffa68802f49",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    },
+    "s_f78c25d9d0310c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b99ee8cf-67a4-4b58-bf77-df0c48c7648b",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_00f0746955fee6": 9,
+    "t_03662dd40265a5": 41,
+    "t_069898c2976870": 41,
+    "t_089ff918eb4b88": 13,
+    "t_0b31e71bedfd12": 41,
+    "t_1047dbe08013f6": 8,
+    "t_11d6fd4001e863": 8,
+    "t_15bf3de1e47a9e": 8,
+    "t_15fca731f7c91e": 37,
+    "t_221f5160c060a5": 9,
+    "t_25274f7a0ed9d2": 13,
+    "t_2b46271200c58a": 13,
+    "t_2b880b6dab3e6c": 41,
+    "t_2bbd1a1cd68a96": 40,
+    "t_2c1ffc4ebe7339": 41,
+    "t_2dc3d8d6b29235": 13,
+    "t_2e3b7f217d0efb": 8,
+    "t_319d52c894cf70": 8,
+    "t_31b1ef12e789aa": 8,
+    "t_3711d1d06a6d73": 8,
+    "t_377f1e4f3df2cc": 41,
+    "t_413e9432b051ea": 41,
+    "t_422afbf3dcc854": 41,
+    "t_46e196a76a307d": 9,
+    "t_4718dc0fd3755f": 13,
+    "t_47330c0f469ad8": 13,
+    "t_4d7d63f6f8d4cd": 41,
+    "t_4e875cdf42b406": 13,
+    "t_5044aa58f4afaa": 9,
+    "t_52cf9a401d60f4": 8,
+    "t_5dfa29451d7a61": 41,
+    "t_5f4b4d2937f834": 8,
+    "t_63b8948eec56db": 41,
+    "t_63cc001d19ce2d": 13,
+    "t_6761e9d2a37f8d": 41,
+    "t_688235356b946c": 13,
+    "t_69494ba332c42d": 13,
+    "t_72c86d003fb36c": 8,
+    "t_7477f52a2413c4": 8,
+    "t_7993f52e94a224": 37,
+    "t_7ca41224de370e": 13,
+    "t_8385a0a858ef7b": 9,
+    "t_86e0d921c196c7": 8,
+    "t_8d7d9da0669f8f": 41,
+    "t_8f368caeb5d95f": 8,
+    "t_8f585d8a9e7c5e": 13,
+    "t_927867fca0404f": 8,
+    "t_9761e85ad4a393": 13,
+    "t_9991a326177864": 8,
+    "t_9b9c8f0ca0970e": 41,
+    "t_a0ea888bfd7b7d": 41,
+    "t_a103b99e7fbc90": 8,
+    "t_a1e4cce0f0bc46": 8,
+    "t_aa5243fbfe5177": 13,
+    "t_ac19cdcdc6ff75": 9,
+    "t_b5001fe426e13c": 13,
+    "t_b90212d82bb2ae": 41,
+    "t_bb61b3a7c93223": 8,
+    "t_bc3d22e1dbafe0": 13,
+    "t_c248c6644c9147": 41,
+    "t_c4b466ffcdfcbc": 13,
+    "t_c69d1ae89acbb6": 41,
+    "t_c96afe5a219619": 9,
+    "t_cd88486190269e": 41,
+    "t_cf5bb1d3c2d58e": 13,
+    "t_cf88e57c55e007": 8,
+    "t_d19dc9bd0ae29b": 11,
+    "t_d8c8d3e3ffb47a": 8,
+    "t_e41fc41c0068cb": 13,
+    "t_e432fef1bb8463": 41,
+    "t_e8149b66cd4bcb": 13,
+    "t_e81743754ff71c": 8,
+    "t_e851466aab6580": 9,
+    "t_ed276bfdefa265": 13,
+    "t_f5d4b5c6308197": 13,
+    "t_f87312acef6897": 8,
+    "t_f9fa2820b219ef": 41,
+    "t_fa17014da87452": 8,
+    "t_fceefd303f5df8": 13,
+    "t_fdf601f942e128": 40
+  }
+}
