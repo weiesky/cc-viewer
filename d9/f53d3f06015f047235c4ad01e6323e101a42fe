@@ -1,0 +1,38 @@
+apps/web/src/components/chat/ChatView.jsx
+  s_32ccba5f3bb024::t_6ab2868b9b8016 1005
+  s_32ccba5f3bb024::t_2040c2ea5f9b5a 370
+  s_32ccba5f3bb024::t_3c8c82977b0e38 5599-5603
+  s_32ccba5f3bb024::t_5afa74494a0480 10
+  s_32ccba5f3bb024::t_61e3d92dfa9430 6665-6673
+apps/web/src/components/mobile/MobileFileExplorer.jsx
+  s_32ccba5f3bb024::t_fbad5ca803849d 5,11
+  s_32ccba5f3bb024::t_849283630efdcc 198-200
+history.md
+  s_32ccba5f3bb024::t_64faaf8d1e3898 5
+apps/web/test/chat-html-preview.test.js
+  s_32ccba5f3bb024::t_dd567d90276eb7 1-35
+.changeset/chat-html-preview.md
+  s_32ccba5f3bb024::t_c97d8d3b3d3801 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d9f53d3f06015f047235c4ad01e6323e101a42fe",
+  "prompts": {},
+  "sessions": {
+    "s_32ccba5f3bb024": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "771108bc-2758-4a23-a374-6da5690fc8f4",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_64faaf8d1e3898": 2,
+    "t_c97d8d3b3d3801": 2,
+    "t_dd567d90276eb7": 2,
+    "t_ea73eba7a8ef97": 2
+  }
+}
