@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- style(web): **活跃代理卡片标题精简为「活跃 SubAgent」+ 计数改为 `(N)`** — 顶栏浮动卡片标题去掉「/ Teammate」后缀，计数由「N 个代理」改为 `(N)`，新增 `ui.activeAgents.titleShort` 全语言词条（`ui.activeAgents.title` 保留作 aria-label）。
+
+- style(web): **激活工作区 tab 的 × hover 改蓝色系** — 多工作区下被激活（主色蓝底）tab 的关闭按钮 hover 由灰底 `--border-light` 换成 `--color-primary-bg-medium` 实底 + `--color-primary-light` 亮蓝字，与普通 tab 的灰底 hover 区分开；暗色主题下用亮蓝 token 保证对比度。
+
+- style(web): **新建工作区弹窗对齐其他弹窗** — 弹窗面板由磨砂玻璃改为纯色 `--bg-elevated`(light 白 / dark 黑，对齐 antd `colorBgElevated` 的其他弹窗），磨砂效果移到蒙层（`backdrop-filter` 模糊 + 半透明暗底），仅作用于该弹窗专用类，不影响其他弹窗默认蒙层。
+
 - fix(web): **切工作区时 URL 会话锚点及时更新（前置写入 + 与 pin 解耦）** — `#/<sessionId>` 不再等「pin 变化」才写：warm 切换与冷加载 cache 命中在渲染提交的同一拍从 `mainAgentSessions` 同步解析目标会话并写入（不再被恢复阻塞）；纯冷加载在 load_end 提交时无条件写；boot、实时新会话边界、detach/边界释放、workspace 重置、pin hydrate 采纳等场景由 componentDidUpdate 兜底（只依赖当前渲染视图的目标会话，不依赖 pin 推进）。空会话视图清除锚点而非保留旧链接（attach 锚点在空提交时保留）；`tmp-*` 占位 id 按会话稳定 id 绑定，杜绝跨会话误改写。Coverage: `deep-link-hash-sync.test.js`, `session-manager.test.js`。
 
 - feat(web): **大历史会话折叠早期 + 一次性展开 + 完整 user prompt 导航** — 首次进入超 1000 条时只保留最新 1000 条、早期折叠进顶部「查看更多对话」（点击一次性分帧展开，展开后不再折叠）；折叠锚点在初始化时钉死，后续流式追加不占用名额、不再裁掉顶部。user prompt 导航改为覆盖当前会话全量（含折叠区），点击折叠区 prompt 先展开再锚定到该条；移动端 prompt 列表同步可点击锚定。顺带修复：「加载更早」展开量此前在每个流式 tick 被重置、shard prepend 的扩窗被同 commit 抹掉。Coverage: `chat-load-more-window-guard.test.js`, `promptFullIndex.test.js`。

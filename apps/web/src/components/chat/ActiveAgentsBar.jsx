@@ -98,8 +98,8 @@ export default function ActiveAgentsBar({ requests, onVisibleChange, sdkMode = f
         title={collapsed ? t('ui.expand') : t('ui.collapse')}
       >
         <span className={`${styles.liveDot} ${styles.statePulse}`} aria-hidden="true" />
-        <span className={styles.title} title={t('ui.activeAgents.title')}>{t('ui.activeAgents.title')}</span>
-        <span className={styles.stat}>{t('ui.workflow.agentsShort', { count: rows.length })}</span>
+        <span className={styles.title} title={t('ui.activeAgents.titleShort')}>{t('ui.activeAgents.titleShort')}</span>
+        <span className={styles.stat}>({rows.length})</span>
         <span className={styles.chevron} aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
       </button>
       {!collapsed && (

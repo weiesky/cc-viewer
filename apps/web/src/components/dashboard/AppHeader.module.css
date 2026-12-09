@@ -817,6 +817,14 @@
   background: var(--border-light);
   color: var(--text-primary);
 }
+/* 激活 tab 的 × hover 用蓝色系（主色实底 + 亮蓝字），与普通 tab 的灰底区分开，
+   避免在主色浅底 (.projectTabActive) 上出现一块突兀的灰色。文字用
+   --color-primary-light（暗 #3b82f6 / 亮 #0969DA），在两主题下都能压在
+   bg-medium 的实底上（暗主题下 --color-primary 的 #1668dc 对比不足）。 */
+.projectTabActive .projectTabClose:hover {
+  background: var(--color-primary-bg-medium);
+  color: var(--color-primary-light);
+}
 
 /* 钉住的快捷方式：汉堡右侧常驻入口图标。与 logoImage 同色系，hover 提亮。
    盒高 24px + margin-top 对齐 logoWrap(汉堡按钮)，否则会浮到行顶比汉堡高一截。 */

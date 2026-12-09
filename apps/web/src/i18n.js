@@ -7108,6 +7108,26 @@ const i18nData = {
     "tr": "Etkin alt ajanlar / takım arkadaşları",
     "uk": "Активні субагенти / тімейти"
   },
+  "ui.activeAgents.titleShort": {
+    "zh": "活跃 SubAgent",
+    "en": "Active SubAgents",
+    "zh-TW": "活躍 SubAgent",
+    "ko": "활성 SubAgent",
+    "ja": "アクティブな SubAgent",
+    "de": "Aktive SubAgents",
+    "es": "SubAgentes activos",
+    "fr": "Sous-agents actifs",
+    "it": "SubAgent attivi",
+    "da": "Aktive SubAgents",
+    "pl": "Aktywne SubAgenty",
+    "ru": "Активные субагенты",
+    "ar": "وكلاء فرعيون نشطون",
+    "no": "Aktive SubAgenter",
+    "pt-BR": "SubAgentes ativos",
+    "th": "SubAgent ที่ใช้งานอยู่",
+    "tr": "Etkin alt ajanlar",
+    "uk": "Активні субагенти"
+  },
   "ui.binaryFileNotice": {
     "zh": "二进制文件（无法显示差异）",
     "en": "Binary file (cannot show diff)",
