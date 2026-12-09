@@ -290,7 +290,7 @@ describe('loadEntries expiry (MAX_AGE 7 days)', () => {
   it('evicts and returns null for cache older than 7 days, and clears it', async () => {
     // 直接写入一条 ts 超过 7 天的记录到 fake store
     const stale = Date.now() - (8 * 24 * 60 * 60 * 1000);
-    idb._stores.set('entries', new Map([[CACHE_KEY, { projectName: 'projOld', entries: [{ id: 1 }], ts: stale }]]));
+    idb._stores.set('entries', new Map([[CACHE_KEY, { projectName: 'projOld', entries: [{ id: 1 }], ts: stale, protocolVersion: 2 }]]));
     idb.needUpgrade = false; // store 已存在，跳过 upgrade
     // 先放一条 meta，验证过期淘汰会经由 clearEntries -> clearMeta 删除
     storage.setItem(META_KEY, JSON.stringify({ projectName: 'projOld', lastTs: 't', count: 1 }));
@@ -307,10 +307,40 @@ describe('loadEntries expiry (MAX_AGE 7 days)', () => {
 
   it('keeps fresh cache (ts within 7 days)', async () => {
     const fresh = Date.now() - (1 * 24 * 60 * 60 * 1000);
-    idb._stores.set('entries', new Map([[CACHE_KEY, { projectName: 'projFresh', entries: [{ id: 7 }], ts: fresh }]]));
+    idb._stores.set('entries', new Map([[CACHE_KEY, { projectName: 'projFresh', entries: [{ id: 7 }], ts: fresh, protocolVersion: 2 }]]));
     idb.needUpgrade = false;
     const loaded = await mod.loadEntries('projFresh');
     assert.deepEqual(loaded, [{ id: 7 }]);
+  });
+
+  it('drops a pre-ts-seed (protocolVersion 1) cache even when fresh — re-fetch with correct per-message ts', async () => {
+    // The v1→v2 bump exists precisely to invalidate stale caches holding the pre-fix flattened
+    // per-message _timestamp; a fresh but v1 record must be discarded (and cleared), not served.
+    const fresh = Date.now() - (1 * 24 * 60 * 60 * 1000);
+    idb._stores.set('entries', new Map([[CACHE_KEY, { projectName: 'projV1', entries: [{ id: 9 }], ts: fresh, protocolVersion: 1 }]]));
+    idb.needUpgrade = false;
+    const loaded = await mod.loadEntries('projV1');
+    assert.equal(loaded, null, 'v1 cache must be dropped');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(idb._stores.get('entries').has(CACHE_KEY), false, 'v1 entry must be cleared');
+  });
+
+  it('drops a NEWER protocolVersion (v3+) cache — version skew in either direction is discarded', async () => {
+    // The check is `!==` (not `>`): a cache written by a newer build than this one must also be
+    // dropped, not served with a shape this build does not understand.
+    const fresh = Date.now() - (1 * 24 * 60 * 60 * 1000);
+    idb._stores.set('entries', new Map([[CACHE_KEY, { projectName: 'projV3', entries: [{ id: 13 }], ts: fresh, protocolVersion: 3 }]]));
+    idb.needUpgrade = false;
+    const loaded = await mod.loadEntries('projV3');
+    assert.equal(loaded, null, 'newer-version cache must be dropped');
+  });
+
+  it('drops a cache with NO protocolVersion (pre-versioning) even when fresh', async () => {
+    const fresh = Date.now() - (1 * 24 * 60 * 60 * 1000);
+    idb._stores.set('entries', new Map([[CACHE_KEY, { projectName: 'projNoVer', entries: [{ id: 11 }], ts: fresh }]]));
+    idb.needUpgrade = false;
+    const loaded = await mod.loadEntries('projNoVer');
+    assert.equal(loaded, null, 'unversioned cache must be dropped');
   });
 });
 

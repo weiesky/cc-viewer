@@ -96,6 +96,12 @@ export function createV3Assembler() {
         _v3Row: row,
       };
       if (row.teammate) entry.teammate = row.teammate;
+      // Positional ts seed (v3 cold window): the server stamps it on the window's first
+      // mainAgent row. Carry it onto the assembled entry so applyBatchEntryTimestamps
+      // (sessionManager.js) can pour the folded prefix's real per-message timeline into its
+      // accumulators — entry-level fields survive the slim pass that empties body.messages.
+      if (Array.isArray(row.tsSeed)) entry._tsSeed = row.tsSeed;
+      if (Array.isArray(row.generatedTsSeed)) entry._generatedTsSeed = row.generatedTsSeed;
       // Wire agent identity (x-claude-code-agent-id) — display name for native
       // teammates, persisted server-side (see agent-id.js).
       if (row.agent) entry.agent = row.agent;

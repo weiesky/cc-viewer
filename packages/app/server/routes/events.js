@@ -612,6 +612,9 @@ export async function serveEventStream(sink, params, deps) {
   }, {
     since: useIncremental ? sinceParam : undefined,
     limit: useLimit ? effectiveLimit : undefined,
+    // Stamp per-message ts onto the window-start checkpoint so the client's prompt nav can anchor
+    // folded prompts (positional backfill; chat cold-load only — export/upload paths stay verbatim).
+    stampCheckpointTs: true,
     onScan: (raw) => {
       // 只做子串检测 + 入环，不 parse（巨型 checkpoint 逐条 parse 会阻塞 event loop）。
       // teammate 条目恒带 "teammate" 字段，子串预过滤减少环污染；结构化判定留给
@@ -663,6 +666,9 @@ export async function serveEventStream(sink, params, deps) {
       const { meta, native } = await readV2ColdBundle(src, {
         limit: useLimit ? effectiveLimit : 0,
         since: useIncremental ? sinceParam : null,
+        // Stamp the positional ts seed onto the window's first mainAgent row so the prompt nav
+        // can anchor folded prompts (chat cold-load only — export/upload paths stay verbatim).
+        stampCheckpointTs: true,
       });
       // Conv coverage for the attach buffer flush: replayed v3_conv frames whose
       // seq the cold bundle already carried are skipped (client conv replay is

@@ -391,13 +391,27 @@ export function applyBatchEntryTimestamps(st, entry) {
   // A synthetic v2 entry is never transient — it is a complete /clear-segmented
   // session, so it must start a session even right after a long legacy one.
   const isTransient = !isSyntheticV2 && isNewSession && !postClearCheckpoint && !epochChanged && count <= 4 && prevCount > 4 && count < prevCount * 0.5;
+  // Server-provided positional seed: a cold window that starts on a checkpoint carries the whole
+  // folded prefix with no per-message ts, so the server replays the entries BEFORE the window and
+  // attaches entry-level _tsSeed/_generatedTsSeed onto that first checkpoint. Three sources all
+  // land here: v1 legacy (checkpoint-ts.js splices into the raw line), v2 wire (adapter.js stamps
+  // the promoted / organic window-start checkpoint object), and v3 wire (meta-rows.js stamps the
+  // window's first mainAgent row; the v3 assembler maps row.tsSeed → entry._tsSeed upstream).
+  // Consumed ONLY when the accumulator is empty (this entry is the window's first mainAgent entry)
+  // so a stale/foreign seed can never overwrite already-established positions.
+  const tsSeed = Array.isArray(entry._tsSeed) ? entry._tsSeed : null;
+  const genSeed = Array.isArray(entry._generatedTsSeed) ? entry._generatedTsSeed : null;
+  const useSeed = tsSeed && st.timestamps.length === 0;
   if (isNewSession && !isTransient) {
-    st.currentStableId = timestamp;
+    // Seed-align the stable id to the conversation's true start (seed[0]) so a trimmed view's
+    // messages[0]._timestamp === _stableId === currentStableId keeps holding; a real boundary
+    // (post-clear / epoch / user switch) still uses this entry's own ts.
+    st.currentStableId = (useSeed && tsSeed[0]) || timestamp;
     st.timestamps = [];
     st.generatedTimestamps = [];
     st.prevMainAgentTs = null; // new session start: reset to avoid cross-session bleed
   } else if (st.currentStableId === null) {
-    st.currentStableId = timestamp;
+    st.currentStableId = (useSeed && tsSeed[0]) || timestamp;
   } else if (entry._compactContinuation === true && count < st.timestamps.length) {
     // /compact continuation (same session, NOT a boundary): the conversation was
     // rewritten to a shorter message list. Truncate the positional accumulators so
@@ -414,16 +428,22 @@ export function applyBatchEntryTimestamps(st, entry) {
   // batch path this entry may be _slimmed (body.messages=[]) with only _messageCount,
   // so messages[j] can be undefined here.
   for (let j = st.timestamps.length; j < count; j++) {
-    st.timestamps.push(timestamp);
-    st.generatedTimestamps.push(st.prevMainAgentTs || null);
+    const seededTs = (useSeed && j < tsSeed.length) ? tsSeed[j] : null;
+    st.timestamps.push(seededTs != null ? seededTs : timestamp);
+    const seededGen = (useSeed && genSeed && j < genSeed.length) ? genSeed[j] : null;
+    st.generatedTimestamps.push(seededGen != null ? seededGen : (st.prevMainAgentTs || null));
   }
   entry._stableId = st.currentStableId;
   if (messages.length > 0) {
     for (let j = 0; j < messages.length; j++) {
       const m = messages[j];
       if (!m) continue;
-      if (!isSyntheticV2 || m._timestamp == null) m._timestamp = st.timestamps[j];
-      if (m.role === 'assistant' && st.generatedTimestamps[j] && (!isSyntheticV2 || m._generatedTs == null)) {
+      // Backfill-only: never overwrite a message that already carries a ts. The server now stamps
+      // per-message _timestamp on cold-window checkpoint prefixes (positional backfill), and v2
+      // synthetic rows arrive pre-stamped — overwriting either would re-flatten the folded region
+      // to one carrier ts (the nav-anchor bug). Only truly ts-less messages take the positional fallback.
+      if (m._timestamp == null) m._timestamp = st.timestamps[j];
+      if (m.role === 'assistant' && st.generatedTimestamps[j] && m._generatedTs == null) {
         m._generatedTs = st.generatedTimestamps[j];
       }
     }

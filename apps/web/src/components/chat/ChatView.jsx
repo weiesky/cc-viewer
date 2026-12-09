@@ -3167,7 +3167,13 @@ class ChatView extends React.Component {
   // by STEP each rAF frame to avoid one long-task mount of thousands of nodes.
   _expandFoldedHistory() {
     const st = this._foldState();
-    if (st.expanded || st.revealOffset <= 0) return;
+    // Early-out with nothing to expand: drop any pending anchor so it isn't consumed later by an
+    // unrelated expand completing (a stale target would anchor to the wrong place).
+    if (st.expanded || st.revealOffset <= 0) { this._pendingAnchor = null; return; }
+    // Re-entrancy: an expand is already walking the revealOffset down — a second call must not
+    // start a parallel rAF chain that decrements the same offset twice per frame. _foldExpandingUi
+    // stays true across the whole chain (rafId is null mid-step, so it can't gate this).
+    if (this._foldExpandingUi) return;
     const gen = this._foldGen;
     if (useVirtuoso) {
       st.revealOffset = 0; st.expanded = true;
@@ -3176,7 +3182,6 @@ class ChatView extends React.Component {
       });
       return;
     }
-    if (this._foldExpandRafId) cancelAnimationFrame(this._foldExpandRafId);
     this._foldExpandingUi = true; // drives the spinner; rafId alone is null mid-step so can't be the flag
     const step = () => {
       this._foldExpandRafId = null;
@@ -3199,12 +3204,17 @@ class ChatView extends React.Component {
   }
 
   // After the expand completes: a folded-region prompt click triggered the expand; once done,
-  // scroll to the target ts.
+  // scroll to the target ts. Deferred one frame so the just-expanded DOM / _currentVisible is
+  // fully settled before we resolve the index (the last expand frame's setState callback can run
+  // before the browser has laid out the freshly-mounted bubbles).
   _afterExpandReveal(gen) {
     const pend = this._pendingAnchor;
     if (!pend || pend.gen !== gen) return;
     this._pendingAnchor = null;
-    this._scrollToTs(pend.ts);
+    requestAnimationFrame(() => {
+      if (this._unmounted || gen !== this._foldGen) return;
+      this._scrollToTs(pend.ts);
+    });
   }
 
   // Render-window slice: keep only the recent window (+ expanded) of items. Mobile and desktop
@@ -5895,17 +5905,23 @@ class ChatView extends React.Component {
   // Find ts in the currently-rendered visible (_currentVisible). An assistant bubble's props.timestamp
   // is the carrier (the NEXT entry's ts); props.displayTs is the producer ts — matching promptNav's
   // ts convention (displayTs || timestamp); runMembers (absorbed into a minimalChat merged run) also match.
+  // The prompt nav anchors to USER prompts, so a user bubble wins over an assistant bubble that
+  // happens to share the same ts (an assistant's carrier/displayTs can equal the producing request's
+  // ts); otherwise a folded-region click lands on the wrong (earlier) bubble.
   _findVisibleIdxByTs(ts) {
     const visible = this._currentVisible;
     if (!visible) return -1;
+    let firstMatch = -1;
     for (let i = 0; i < visible.length; i++) {
       const p = visible[i] && visible[i].props;
       if (!p) continue;
-      if ((p.displayTs || p.timestamp) === ts) return i;
-      const members = p.runMembers;
-      if (members && members.some(m => (m.props?.displayTs || m.props?.timestamp) === ts)) return i;
+      const hit = (p.displayTs || p.timestamp) === ts
+        || (p.runMembers && p.runMembers.some(m => (m.props?.displayTs || m.props?.timestamp) === ts));
+      if (!hit) continue;
+      if (p.role === 'user' || p.role === 'plan-prompt') return i; // a user prompt is the real target
+      if (firstMatch < 0) firstMatch = i;
     }
-    return -1;
+    return firstMatch;
   }
 
   // Whether ts is in this buildAllItems product (folded region counts). buildAllItems fills _fullTsSet at the end.

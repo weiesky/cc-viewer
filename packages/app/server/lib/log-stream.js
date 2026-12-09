@@ -13,6 +13,7 @@
 import { existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { open as fsOpen, stat as fsStat } from 'node:fs/promises';
 import { isCheckpointEntry, isDeltaEntry, reconstructSegment } from '@ccv/core/delta-reconstructor';
+import { inferCheckpointTsSeed, spliceSeedIntoRaw } from './checkpoint-ts.js';
 import { isV2SessionDir, iterateV2RawEntries, iterateV2RawEntriesAsync, readV2WindowedEntries, streamV2WindowedEntries } from './v2/adapter.js';
 
 const READ_CHUNK_SIZE = 1024 * 1024; // 1MB
@@ -331,7 +332,7 @@ export async function streamRawEntriesAsync(filePath, onRawEntry, opts = {}) {
     // singleflight.js cached=false note.
     const res = await streamV2WindowedEntries(
       filePath,
-      { limit: opts.limit, since: sinceFilter, onReady, cached: opts.cached === true },
+      { limit: opts.limit, since: sinceFilter, onReady, cached: opts.cached === true, stampCheckpointTs: opts.stampCheckpointTs === true },
       onRawEntry,
     );
     await new Promise(resolve => setImmediate(resolve));
@@ -368,6 +369,18 @@ export async function streamRawEntriesAsync(filePath, onRawEntry, opts = {}) {
     }
     hasMore = startIdx > 0;
     const sliced = allEntries.slice(startIdx);
+    // Positional ts seed: the window's first mainAgent checkpoint carries the whole folded prefix
+    // with no per-message ts. Replay the entries before the window and splice entry-level
+    // _tsSeed/_generatedTsSeed onto that checkpoint so the client can pour the real per-position
+    // timeline into its accumulators (chat cold-load only, opts.stampCheckpointTs).
+    if (opts.stampCheckpointTs && hasMore && sliced.length > 0) {
+      const raws = allEntries.map(([, raw]) => raw);
+      const seed = inferCheckpointTsSeed(raws, startIdx);
+      if (seed) {
+        const i = seed.targetIdx - startIdx; // target's position within sliced
+        sliced[i] = [sliced[i][0], spliceSeedIntoRaw(sliced[i][1], seed.tsSeed, seed.genTsSeed)];
+      }
+    }
     sendMap = new Map(sliced);
     // 提取最早条目的 timestamp
     if (sliced.length > 0) {

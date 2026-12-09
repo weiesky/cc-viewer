@@ -77,7 +77,11 @@ export function getCacheMeta() {
 // a version bump wipes every user's cache at upgrade time regardless of the
 // CCV_WIRE_V3 flag (breaking the dark launch); tagging records instead means
 // only a genuine flag-state skew between save and load invalidates.
-const PROTOCOL_VERSION = 1;
+// v1 → v2 (2026-12): the cold-window checkpoint ts-seed fix changed the persisted entries' shape
+// (older caches hold the pre-fix flattened per-message _timestamp, which the new backfill-only
+// guard would now PRESERVE — re-exposing the nav-anchor bug). Bump so stale caches are dropped
+// once and re-fetched with correct per-message timestamps.
+const PROTOCOL_VERSION = 2;
 
 export async function saveEntries(projectName, entries) {
   if (!projectName || !Array.isArray(entries) || entries.length === 0) return;
@@ -108,8 +112,10 @@ export async function loadEntries(projectName) {
         const data = req.result;
         if (!data || data.projectName !== projectName || !Array.isArray(data.entries) || data.entries.length === 0) {
           resolve(null);
-        } else if ((data.protocolVersion || 0) > PROTOCOL_VERSION) {
-          // Written by a newer client shape than this build understands.
+        } else if ((data.protocolVersion || 0) !== PROTOCOL_VERSION) {
+          // Version skew in either direction: written by a newer client shape than this build
+          // understands, OR a stale pre-ts-seed cache (v1) holding flattened message timestamps —
+          // drop it once and re-fetch with the correct per-message ts.
           clearEntries();
           resolve(null);
         } else if (data.ts && Date.now() - data.ts > MAX_AGE) {

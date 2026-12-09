@@ -31,6 +31,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { reportSwallowed } from '../../lib/error-report.js';
 import { isMainAgentRequest } from '../interceptor-core.js';
+import { replayPositionalTimeline } from '../checkpoint-ts.js';
 import { readSession, readJsonlTolerant } from './replay.js';
 import { iterateJsonlLines } from './jsonl-read.js';
 import { isDiscardableSession } from './session-select.js';
@@ -418,6 +419,18 @@ export class SessionSynthesizer {
         url: req.url,
         isMain,
         isMainDelta: isMain && !!conv && !isCheckpoint,
+        // True only for a main-conversation ORGANIC checkpoint (a snapshot/clear/compact event
+        // with a full replayed state) — NOT for a conv-less main request (heartbeat / probe),
+        // which synthesizes a hollow entry with no _isCheckpoint and must never carry the seed.
+        isOrganicCheckpoint: isMain && !!conv && isCheckpoint,
+        // Positional ts-seed inputs (KEEP IN SYNC: checkpoint-ts.js replayPositionalTimeline,
+        // sessionManager.js applyBatchEntryTimestamps). count is this conversation's replayed
+        // state length after applying this request — the exact count the client's accumulator
+        // extends to, so a replay over these descriptors reproduces the client's per-position
+        // timeline with no msgTo/body backfill. boundary is the journal's session-boundary
+        // marker ('clear'|'compact'|'replace-tail'); replace-tail is NOT a client boundary.
+        count: conv ? conv.state.length : 0,
+        boundary: req.boundary || null,
       });
       return;
     }
@@ -874,6 +887,47 @@ export async function scanV2Descriptors(sessionDir, opts = {}) {
 }
 
 /**
+ * Rebuild the positional ts timeline (per-message _timestamp / _generatedTs) for a seed target
+ * by replaying the dedup-ordered main-conversation descriptors up to and including that target.
+ * The descriptors' `count` is the replayed conversation-state length, which is exactly the count
+ * the client's applyBatchEntryTimestamps extends its accumulator to — so this reproduces the
+ * client's per-position timeline with no msgTo / body backfill. Non-main records (teammate / sub /
+ * misc) are excluded because the client never feeds them to the accumulator.
+ *
+ * Shared by the v2 window reader (selectV2Window) and the v3 meta-rows seed. Returns
+ * { key, tsSeed, genTsSeed } or null when the target key is absent from `recs` OR a main record
+ * is missing an integer count — better to send no seed than a wrong one. userId/_seqEpoch are
+ * constants within one v2 session, so they never trigger a boundary here; 'replace-tail' is NOT
+ * a client boundary and is left unmapped. KEEP IN SYNC: checkpoint-ts.js replayPositionalTimeline.
+ *
+ * @param {Array} recs - scanV2Descriptors().recs (full dedup-ordered descriptors)
+ * @param {string} targetKey - itemKey of the seed target (window-start main checkpoint)
+ */
+export function buildDescriptorTsSeed(recs, targetKey) {
+  const summaries = [];
+  let found = false;
+  for (let i = 0; i < recs.length; i++) {
+    const r = recs[i];
+    if (r.isMain) {
+      if (typeof r.count !== 'number' || !Number.isInteger(r.count)) return null;
+      summaries.push({
+        timestamp: r.ts || null,
+        count: r.count,
+        mainAgent: true,
+        postClear: r.boundary === 'clear',
+        compact: r.boundary === 'compact',
+        userId: null,
+        _seqEpoch: null,
+      });
+    }
+    if (itemKey(r.sessionId, r.seq) === targetKey) { found = true; break; }
+  }
+  if (!found || summaries.length === 0) return null;
+  const { timestamps, generatedTimestamps } = replayPositionalTimeline(summaries);
+  return { key: targetKey, tsSeed: timestamps, genTsSeed: generatedTimestamps };
+}
+
+/**
  * Window selection over a (possibly shared) descriptor scan — cheap array ops,
  * run per caller. Filter order matches the historical single pass: dedup →
  * `before` → tail-`limit` → `since` (emission filter, applied to membership so
@@ -896,16 +950,35 @@ function selectV2Window(scan, opts = {}) {
   const oldestTimestamp = recs.length > 0 ? recs[0].ts : '';
   // Baseline: if the first main-conversation record in the window is a delta,
   // Pass B promotes it to a synthesized checkpoint over its replayed state.
-  const firstMainIdx = recs.findIndex((r) => r.isMain);
+  // Determined on the post-limit / pre-since window (the same recs the client will ingest).
+  const windowRecs = recs;
+  const firstMainIdx = windowRecs.findIndex((r) => r.isMain);
   let baselineKey = null;
-  if (firstMainIdx >= 0 && recs[firstMainIdx].isMainDelta) {
-    baselineKey = itemKey(recs[firstMainIdx].sessionId, recs[firstMainIdx].seq);
+  if (firstMainIdx >= 0 && windowRecs[firstMainIdx].isMainDelta) {
+    baselineKey = itemKey(windowRecs[firstMainIdx].sessionId, windowRecs[firstMainIdx].seq);
   }
   if (since) recs = recs.filter((r) => !(r.ts && r.ts < since));
   if (baselineKey && !recs.some((r) => itemKey(r.sessionId, r.seq) === baselineKey)) {
     baselineKey = null; // baseline fell below `since` — incremental clients rely on their cached state
   }
-  return { members: recs, totalCount, hasMore, oldestTimestamp, baselineKey, ring: scan.ring };
+  // Positional ts seed for the folded prefix (cold-load only). The target is the window's first
+  // main-conversation record that becomes a FULL checkpoint: either the baseline (a delta Pass B
+  // promotes over its replayed state) or an organic snapshot checkpoint. An un-promoted delta
+  // carries only a message slice, so stamping it would paint the conversation's earliest ts onto
+  // a mid-window slice. Skip for shard pages (noBaselinePromotion) and before/incremental reads.
+  let seed = null;
+  if (opts.stampCheckpointTs && hasMore && !before && !opts.noBaselinePromotion && firstMainIdx >= 0) {
+    const targetRec = windowRecs[firstMainIdx];
+    const targetKey = itemKey(targetRec.sessionId, targetRec.seq);
+    const becomesCheckpoint = targetRec.isMainDelta
+      ? targetKey === baselineKey // delta promoted only when it is the (surviving) baseline
+      : targetRec.isOrganicCheckpoint === true; // organic snapshot, not a conv-less hollow main
+    // The target must also survive the since filter (else the client never sees it).
+    if (becomesCheckpoint && recs.some((r) => itemKey(r.sessionId, r.seq) === targetKey)) {
+      seed = buildDescriptorTsSeed(scan.recs, targetKey);
+    }
+  }
+  return { members: recs, totalCount, hasMore, oldestTimestamp, baselineKey, ring: scan.ring, seed };
 }
 
 /** Level-1 shared Pass A + per-caller selection. `cached` gates the TTL
@@ -962,12 +1035,23 @@ async function materializeV2Window(sessionDir, win, { collect = false, onEntry =
       // noBaselinePromotion (shard "load earlier" pages): a shard page must be a
       // PURE increment slice, not a checkpoint — otherwise each page replays the
       // shard's whole prefix and the client renders the overlap twice.
+      // Positional ts seed: only the seed target carries the folded-prefix timeline. The seed
+      // target (selectV2Window) is the window's first main record that becomes a FULL checkpoint,
+      // which is exactly this promotion branch (baseline) or the organic-snapshot branch below.
+      const seedForItem = win.seed && win.seed.key === k ? win.seed : null;
       if (!noBaselinePromotion && (k === win.baselineKey || (promoteKeys && promoteKeys.has(k)))) {
         const state = item.stateRef || [];
         const rebuilt = { ...item.entry, body: { ...item.entry.body, messages: state } };
         rebuilt._isCheckpoint = true;
         rebuilt._totalMessageCount = state.length;
+        // Attach the seed on the rebuilt object — no string surgery, no mutation of item.entry
+        // (the shared _scanFlight / TTL cache must never see a stamped variant).
+        if (seedForItem) { rebuilt._tsSeed = seedForItem.tsSeed; rebuilt._generatedTsSeed = seedForItem.genTsSeed; }
         raw = JSON.stringify(rebuilt);
+      } else if (seedForItem) {
+        // Organic snapshot checkpoint as the window start: copy, stamp, re-stringify (the ring
+        // raw above stays un-stamped).
+        raw = JSON.stringify({ ...item.entry, _tsSeed: seedForItem.tsSeed, _generatedTsSeed: seedForItem.genTsSeed });
       }
       if (collect) {
         slots[idx] = raw;
@@ -1062,7 +1146,9 @@ export async function readV2WindowedEntries(sessionDir, opts = {}) {
   // noBaselinePromotion is in the key for the same reason: a promoted and a
   // non-promoted read of the same window must never share a flight/result.
   const beforeSeq = (typeof opts.beforeSeq === 'number' && opts.beforeSeq > 0) ? opts.beforeSeq : 0;
-  const key = `win:${sessionDir}|${opts.limit || 0}|${opts.before || ''}|${beforeSeq}|${opts.noBaselinePromotion ? 1 : 0}`;
+  // stampCheckpointTs is in the key: a stamped and an unstamped read of the same window must
+  // never share a flight/result (the seed rides on the window-start checkpoint's bytes).
+  const key = `win:${sessionDir}|${opts.limit || 0}|${opts.before || ''}|${beforeSeq}|${opts.noBaselinePromotion ? 1 : 0}|${opts.stampCheckpointTs ? 1 : 0}`;
   return _windowFlight.run(key, async () => {
     _windowStats.materializeRuns++;
     const win = await computeV2Window(sessionDir, opts);

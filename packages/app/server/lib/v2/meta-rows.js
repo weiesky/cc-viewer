@@ -19,7 +19,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { readJsonlTolerant } from './replay.js';
 import { iterateJsonlLines } from './jsonl-read.js';
-import { iterateV2Items, findTeammateSessionDirs } from './adapter.js';
+import { iterateV2Items, findTeammateSessionDirs, scanV2Descriptors, buildDescriptorTsSeed } from './adapter.js';
 import { SingleFlight } from './singleflight.js';
 import { reportSwallowed } from '../../lib/error-report.js';
 import { classifyRequest, withAgentNameSubType } from '@ccv/core/requestType';
@@ -133,17 +133,42 @@ function foldDir(dir) {
 }
 
 /**
+ * Rebuild the leader main conversation's positional ts timeline for the window's first mainAgent
+ * row, by replaying the leader session's dedup-ordered main descriptors. Uses the conv-replay
+ * `count` (NOT the journal msgTo) so the result matches the client's conv replay even when a conv
+ * line is missing. KEEP IN SYNC: adapter.js buildDescriptorTsSeed.
+ *
+ * Better no seed than a wrong one: a row is the journal fold's SUPERSET — a request whose conv
+ * event never landed (a crash-orphan) produces NO descriptor (the synthesizer gates it), yet its
+ * row is still fed to the client's accumulator. When the target row has no exact descriptor the
+ * server and client timelines have already diverged (the client applied conv lines the server
+ * skipped), so we withhold the seed rather than risk a misaligned one. Same for any main
+ * descriptor with a non-integer count.
+ *
+ * @param {string} sessionDir - leader session dir
+ * @param {object} targetRow - the window's first mainAgent row
+ * @returns {Promise<{tsSeed: (string|null)[], genTsSeed: (string|null)[]}|null>}
+ */
+async function buildLeaderTsSeed(sessionDir, targetRow) {
+  const scan = await scanV2Descriptors(sessionDir);
+  const seed = buildDescriptorTsSeed(scan.recs, itemKey(targetRow.sessionId, targetRow.seq));
+  return seed ? { tsSeed: seed.tsSeed, genTsSeed: seed.genTsSeed } : null;
+}
+
+/**
  * Read the request-list metadata rows for a session (leader + folded
  * teammates), windowed like the entry list: dedup timestamp|url last-wins →
  * `before` filter → tail-`limit`. Pass B streams the window members' bodies
  * once to attach typeTag/cacheLoss.
  *
  * @param {string} sessionDir
- * @param {{limit?: number, before?: string|null, since?: string|null, passB?: boolean}} [opts] -
+ * @param {{limit?: number, before?: string|null, since?: string|null, passB?: boolean, stampCheckpointTs?: boolean}} [opts] -
  *   passB:false skips body classification (live increments send rows first
  *   and re-send corrections once Pass B / the next request lands);
  *   `since` (review P1-2) scopes an incremental reconnect to the delta window
- *   — without it every mobile reconnect re-transmits the full session
+ *   — without it every mobile reconnect re-transmits the full session;
+ *   stampCheckpointTs attaches the positional ts seed to the window's first
+ *   mainAgent row (chat cold-load only)
  * @returns {Promise<{rows: object[], totalCount: number, hasMore: boolean, oldestTimestamp: string}>}
  */
 export async function readV2RequestsMeta(sessionDir, opts = {}) {
@@ -174,6 +199,21 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
     rows = rows.slice(rows.length - limit);
   }
   const oldestTimestamp = rows.length > 0 ? rows[0].timestamp : '';
+
+  // Positional ts seed for the folded prefix (v3 cold-load only). The seed rides on the
+  // window's first mainAgent row; the client v3 assembler carries it onto the assembled entry,
+  // which the same applyBatchEntryTimestamps consumes. The timeline comes from the leader's
+  // descriptor scan (conv-replay counts — identical to the v2 seed source), NOT the journal
+  // msgTo, so it stays aligned with the client's conv replay even when a conv line is missing.
+  // v3 mainAgent (kind==='main' && !leader) matches the descriptor isMain semantics exactly.
+  if (opts.stampCheckpointTs && hasMore && !before) {
+    const target = rows.find((r) => r.mainAgent === true);
+    if (target) {
+      const seed = await buildLeaderTsSeed(sessionDir, target);
+      if (seed) { target.tsSeed = seed.tsSeed; target.generatedTsSeed = seed.genTsSeed; }
+    }
+  }
+
   // Emission-time since filter (mirrors selectV2Window: applied after the
   // window selection; nokey rows always resend — the legacy contract).
   if (since) rows = rows.filter((r) => !r.timestamp || r.timestamp >= since);
@@ -197,10 +237,12 @@ const _coldBundleFlight = new SingleFlight({ ttlMs: 500 });
  * returned `native.convSeqs` is the conv coverage the /events attach buffer
  * uses to avoid double-replaying conv lines (see attach-buffer.js).
  */
-export function readV2ColdBundle(sessionDir, { limit = 0, since = null } = {}) {
-  const key = `bundle:${sessionDir}|${limit}|${since || ''}`;
+export function readV2ColdBundle(sessionDir, { limit = 0, since = null, stampCheckpointTs = false } = {}) {
+  // stampCheckpointTs is in the key: a stamped and an unstamped bundle of the same window must
+  // never share a flight (the seed rides on the window's first mainAgent row).
+  const key = `bundle:${sessionDir}|${limit}|${since || ''}|${stampCheckpointTs ? 1 : 0}`;
   return _coldBundleFlight.run(key, async () => {
-    const meta = await readV2RequestsMeta(sessionDir, { limit, since });
+    const meta = await readV2RequestsMeta(sessionDir, { limit, since, stampCheckpointTs });
     const native = await readV2NativeCold(sessionDir, meta.rows);
     return { meta, native };
   }, { cached: false });
