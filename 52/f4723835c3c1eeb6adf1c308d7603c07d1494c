@@ -1,0 +1,138 @@
+packages/app/server/lib/user-prompt-extract.js
+  s_da7732e853734e::t_15df132c70c266 135-139
+  s_da7732e853734e::t_a71f01722aa26d 98
+  s_da7732e853734e::t_cec65fba0baf9b 14
+  s_da7732e853734e::t_ad4586d187611b 99-101,104
+  s_da7732e853734e::t_39ced0ab84b6ff 9,11-12
+  s_da7732e853734e::t_7486dc089aeccf 10
+  s_da7732e853734e::t_e66b43befa55f9 252,255
+  s_da7732e853734e::t_797649dc22317c 140-144
+  s_da7732e853734e::t_b8c07c1a9910f4 253-254
+apps/web/src/utils/activeAgents.js
+  s_da7732e853734e::t_0428dd1e8b151c 85-89
+  s_da7732e853734e::t_7a65dbf73424fe 28
+  s_da7732e853734e::t_74c9a99069501a 378-380
+  s_da7732e853734e::t_2c1c87c0e44589 194-199,208
+packages/core/src/system-tags.js
+  s_da7732e853734e::t_97614c6e71fe20 115,117,121-129,136-138,140-153,156-157,166,174,185-193
+  s_da7732e853734e::t_2ecbfae190572e 110-113
+  s_da7732e853734e::t_3714e8cde5e685 130-131
+  s_da7732e853734e::t_652a531b8a88c2 77-80,82,84-85
+  s_da7732e853734e::t_5f55e27eaa8322 158,167-171,175-184
+  s_da7732e853734e::t_81d9196ee55beb 39-42,44,46,53
+  s_da7732e853734e::t_c591296651403c 159-165,172-173
+  s_da7732e853734e::t_33fafe32ad1efb 1-38,43,45,47-52,54-76,81,83,86-109,114,116,118-120,132-135,139,154-155,194
+scripts/tarball-baseline.json
+  s_da7732e853734e::t_ace06f773d5ced 1346
+apps/web/test/activeAgents.test.js
+  s_da7732e853734e::t_2275f37a22aa83 361,364-366,368,370,373-382,384
+  s_da7732e853734e::t_5156c004a9e668 362-363,367,369,371-372,383,385-386
+  s_da7732e853734e::t_b4aea92d400348 387-401
+packages/core/test/system-tags.test.js
+  s_da7732e853734e::t_6f5c0e3b999013 1-9,11-128
+  s_da7732e853734e::t_60c6b11b135283 10
+  s_da7732e853734e::t_4357e610762028 129-201
+packages/app/server/lib/v2/identity.js
+  s_da7732e853734e::t_fd2d320b9198f8 12
+  s_da7732e853734e::t_3b833831da4c49 116
+  s_da7732e853734e::t_f323ed46d3af29 23,31-34,40,45
+  s_da7732e853734e::t_8329f2b8191ac8 13
+  s_da7732e853734e::t_eeef49c411e7b2 35
+  s_da7732e853734e::t_c15a47c56d8aa4 36-39,43-44,46-47,49
+  s_da7732e853734e::t_3d593e77e1b137 117-121
+.changeset/strip-paired-tags-overview.md
+  s_da7732e853734e::t_90e33736c2a59b 1-4
+  s_da7732e853734e::t_e6cf38e88b7fd3 5
+packages/app/test/v2-core.test.js
+  s_da7732e853734e::t_a3a98614aba7c0 416-452
+test/content-filter-unit.test.js
+  s_da7732e853734e::t_62fff1165fa012 533-535
+  s_da7732e853734e::t_09fe780c2753a7 536-537
+packages/app/test/user-prompt-extract.test.js
+  s_da7732e853734e::t_719fa6aa00e127 162-171
+  s_da7732e853734e::t_d4ac9b23b27a02 49-56,58,63-65,86-101
+  s_da7732e853734e::t_862f8adc7f10df 57,59-62,66-85
+history.md
+  s_da7732e853734e::t_fa4530f6a47e5d 5
+packages/core/src/contentFilter.js
+  s_da7732e853734e::t_161327ffd90583 283
+  s_da7732e853734e::t_287d85983ce4ce 26
+  s_da7732e853734e::t_f7e4a1ce27c85d 393-394
+  s_da7732e853734e::t_780fd52f007d8c 285-287,291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "52f4723835c3c1eeb6adf1c308d7603c07d1494c",
+  "prompts": {},
+  "sessions": {
+    "s_da7732e853734e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f7657568-8ba7-47e7-9177-0a7358b601be",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_02cf5d881df889": 9,
+    "t_0328d1cd52524b": 2,
+    "t_0428dd1e8b151c": 9,
+    "t_04b374c823d8fc": 9,
+    "t_09de2414067788": 7,
+    "t_09fe780c2753a7": 2,
+    "t_15df132c70c266": 2,
+    "t_161327ffd90583": 2,
+    "t_1dee1a53609d1a": 2,
+    "t_2275f37a22aa83": 7,
+    "t_287d85983ce4ce": 5,
+    "t_2c1c87c0e44589": 3,
+    "t_2ecbfae190572e": 3,
+    "t_310295e40cf2ce": 2,
+    "t_33fafe32ad1efb": 2,
+    "t_3714e8cde5e685": 2,
+    "t_39ced0ab84b6ff": 2,
+    "t_3b833831da4c49": 9,
+    "t_3d593e77e1b137": 9,
+    "t_4357e610762028": 7,
+    "t_5156c004a9e668": 2,
+    "t_5f55e27eaa8322": 5,
+    "t_60c6b11b135283": 7,
+    "t_62fff1165fa012": 5,
+    "t_652a531b8a88c2": 5,
+    "t_6f5c0e3b999013": 2,
+    "t_719fa6aa00e127": 2,
+    "t_7486dc089aeccf": 9,
+    "t_74c9a99069501a": 9,
+    "t_780fd52f007d8c": 5,
+    "t_797649dc22317c": 2,
+    "t_7a65dbf73424fe": 3,
+    "t_81d9196ee55beb": 5,
+    "t_8329f2b8191ac8": 3,
+    "t_8542197d0c0b58": 9,
+    "t_85b0a6dcd7b30b": 2,
+    "t_862f8adc7f10df": 5,
+    "t_90e33736c2a59b": 2,
+    "t_97614c6e71fe20": 3,
+    "t_a3a98614aba7c0": 9,
+    "t_a71f01722aa26d": 2,
+    "t_ace06f773d5ced": 2,
+    "t_ad4586d187611b": 5,
+    "t_b4aea92d400348": 9,
+    "t_b8c07c1a9910f4": 2,
+    "t_bc2d78eac9724f": 2,
+    "t_be4ffa6fbdf9ef": 7,
+    "t_c15a47c56d8aa4": 9,
+    "t_c591296651403c": 7,
+    "t_cec65fba0baf9b": 5,
+    "t_d4ac9b23b27a02": 2,
+    "t_e66b43befa55f9": 5,
+    "t_e6cf38e88b7fd3": 7,
+    "t_eeef49c411e7b2": 2,
+    "t_f323ed46d3af29": 9,
+    "t_f7e4a1ce27c85d": 7,
+    "t_fa4530f6a47e5d": 9,
+    "t_fd2d320b9198f8": 9
+  }
+}
