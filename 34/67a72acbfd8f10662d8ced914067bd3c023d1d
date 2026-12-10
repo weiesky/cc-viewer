@@ -1,0 +1,291 @@
+packages/app/test/sdk-manager-query.test.js
+  s_fa0d9a99892dbe::t_c4e68dee554a59 3707-3711,3716-3741,3744-3751,3754-3759,3761,3767,3777-3780
+  s_fa0d9a99892dbe::t_f8db5c460e9ffd 3712-3715
+  s_fa0d9a99892dbe::t_0bacf71375f722 3742-3743
+  s_fa0d9a99892dbe::t_2de827d8f56640 3752-3753,3760,3762-3766,3768-3776
+apps/web/src/i18n.js
+  s_fa0d9a99892dbe::t_8ec612a3cc8fb5 11620-11639
+  s_fa0d9a99892dbe::t_0c22cbc3dc54f1 11640-11659
+history.md
+  s_fa0d9a99892dbe::t_e6e0b12d51fa63 6
+  s_fa0d9a99892dbe::t_4af282d901166e 5
+packages/app/test/chat-queue-inject-command.test.js
+  s_fa0d9a99892dbe::t_58071d969e4d8f 43
+  s_fa0d9a99892dbe::t_bc5d5a0ec29e77 125,127-130
+packages/app/server/lib/scheduled-task-executor.js
+  s_fa0d9a99892dbe::t_d07176e5b0069b 61-64
+apps/web/src/components/chat/ChatView.module.css
+  s_fa0d9a99892dbe::t_d185c11b1ae850 1078-1086
+  s_fa0d9a99892dbe::t_242951bed2a36a 1087-1089
+  s_fa0d9a99892dbe::t_7a539f271d905c 1060-1077,1090-1091
+apps/web/test/queue-bubbles.test.js
+  s_fa0d9a99892dbe::t_85b0c0f7dce1f6 125,130-134,139-140
+  s_fa0d9a99892dbe::t_01a843e350b102 135-138
+  s_fa0d9a99892dbe::t_1e8051f224ed48 141-142
+scripts/tarball-baseline.json
+  s_fa0d9a99892dbe::t_6f1aaec3cbebe5 1499
+packages/app/test/queue-store.test.js
+  s_fa0d9a99892dbe::t_61e9a70d49162f 175-179,181-182
+  s_fa0d9a99892dbe::t_4e59126b2a393b 17
+  s_fa0d9a99892dbe::t_3d8b6c09e2b622 30
+  s_fa0d9a99892dbe::t_dbc121059b2f70 38-45
+  s_fa0d9a99892dbe::t_35e9ea1fb19005 185-189,193-194,196-234
+  s_fa0d9a99892dbe::t_c3943dee63f4a2 132-133,135
+  s_fa0d9a99892dbe::t_f1180cf069dd0e 1-16,18-29,31-37,46-131,134,136-174,180,183-184,190-192,195,235-256
+packages/app/test/chat-queue.test.js
+  s_fa0d9a99892dbe::t_18b8ef7586f031 886-964,967-968,1000,1031
+  s_fa0d9a99892dbe::t_d14c8416d94e79 61,64-66,68,70-72
+  s_fa0d9a99892dbe::t_98b7a4c04223fe 1001-1030
+  s_fa0d9a99892dbe::t_b7838eb7669419 60,62-63
+  s_fa0d9a99892dbe::t_9c8e38fd88e99b 965-966,969-999
+apps/web/src/components/chat/ChatView.jsx
+  s_fa0d9a99892dbe::t_c890cc53aa8648 6799-6800,6805
+  s_fa0d9a99892dbe::t_7022223895992c 6801-6804
+  s_fa0d9a99892dbe::t_2fc9cef72fd0cf 4587-4589
+apps/web/test/optimistic-queue-chat.test.js
+  s_fa0d9a99892dbe::t_bf6bf2360dbae4 232-243
+  s_fa0d9a99892dbe::t_4f6cb04605d55a 244
+packages/app/server/lib/remote-prompt.js
+  s_fa0d9a99892dbe::t_22649dbbd3d657 183,185
+  s_fa0d9a99892dbe::t_30e0b4c00daf6e 152-154
+.changeset/queue-restart-persistence.md
+  s_fa0d9a99892dbe::t_614d46c72c30e8 1-4
+  s_fa0d9a99892dbe::t_03ce98a5e46d70 5
+packages/app/cli.js
+  s_fa0d9a99892dbe::t_e240637a9b5f05 26-37
+  s_fa0d9a99892dbe::t_402eead19059fb 38-45
+  s_fa0d9a99892dbe::t_1d9c18057be74b 633-640,921-928,1253-1260
+  s_fa0d9a99892dbe::t_72340e46a3a027 632,920,1252
+packages/app/server/server.js
+  s_fa0d9a99892dbe::t_9ff1bd2592a3e7 1989-2003
+  s_fa0d9a99892dbe::t_3591b4047e905f 2028-2033
+  s_fa0d9a99892dbe::t_3f8a6b373254b6 3431-3436
+  s_fa0d9a99892dbe::t_ccd611bdd062f8 2026-2027
+packages/app/server/lib/queue-store.js
+  s_fa0d9a99892dbe::t_1d92b347f1010d 218-226,273,280
+  s_fa0d9a99892dbe::t_ec943572ec60ae 235-243,245-261,267-270
+  s_fa0d9a99892dbe::t_4dc3c47ce84cdf 262-266,281-283
+  s_fa0d9a99892dbe::t_7f1eaff04f80d4 188,193
+  s_fa0d9a99892dbe::t_0ec462150bedb2 122,124-133,136-138,146,149,152
+  s_fa0d9a99892dbe::t_4d0060c1af1b17 48-50,52
+  s_fa0d9a99892dbe::t_65162276d6d07d 168-173
+  s_fa0d9a99892dbe::t_1e7019d49531d4 1-34,39-47,51,53-82,84-91,94-121,123,134-135,139-145,147-148,150-151,153-167,174-187,189-192,194-217,227-234,244,271-272,274-279,284-292
+  s_fa0d9a99892dbe::t_6799b0768c894c 83
+  s_fa0d9a99892dbe::t_e4d4e9c99e7912 92-93
+  s_fa0d9a99892dbe::t_7847288e5a11c8 35-38
+packages/app/server/lib/chat-queue.js
+  s_fa0d9a99892dbe::t_1231f54af8ab04 522
+  s_fa0d9a99892dbe::t_6e6fca99445c9b 707-712,715,721
+  s_fa0d9a99892dbe::t_ad3775ec9589e9 554-556,564-568,579
+  s_fa0d9a99892dbe::t_b3047384c894ac 101-109,114-158
+  s_fa0d9a99892dbe::t_7a0cf2948cf856 401
+  s_fa0d9a99892dbe::t_d3b6cad8f53388 95-100
+  s_fa0d9a99892dbe::t_8d68070826178a 40
+  s_fa0d9a99892dbe::t_b67aaf4f37485d 236-237,240,246-257
+  s_fa0d9a99892dbe::t_0e944dd422419b 362
+  s_fa0d9a99892dbe::t_9bdfa08a1fdc4a 381
+  s_fa0d9a99892dbe::t_414d883b5cd16d 599,602-603,609-611,637,642-645
+  s_fa0d9a99892dbe::t_db5b82e86612ef 258,691-706,713-714,716-720,722-731,735
+  s_fa0d9a99892dbe::t_2828d0a1f80fcc 995-998
+  s_fa0d9a99892dbe::t_429ca06756a329 1005-1006
+  s_fa0d9a99892dbe::t_82de19e637810f 396-398
+  s_fa0d9a99892dbe::t_4a5411a20a1ded 38
+  s_fa0d9a99892dbe::t_3452e029bdee23 557-563
+  s_fa0d9a99892dbe::t_b031bca4b71247 190,197-205,209-210,212,222-235,238-239,241-242
+  s_fa0d9a99892dbe::t_357473c6d6274f 55-58,66-67
+  s_fa0d9a99892dbe::t_901e49be45d7c7 428,436
+  s_fa0d9a99892dbe::t_3555afb75551c1 80-81
+  s_fa0d9a99892dbe::t_0019e99e22398d 505-508
+  s_fa0d9a99892dbe::t_e1a8fba57bc26b 501,503-504,509-512
+  s_fa0d9a99892dbe::t_096c2c25185ee7 296-302,307
+  s_fa0d9a99892dbe::t_292f8ee7283ec8 854-857,865,868
+  s_fa0d9a99892dbe::t_8a4772555569b8 361,363,366-367,370,372-378
+  s_fa0d9a99892dbe::t_be2bc2ee3d62d1 110-113
+  s_fa0d9a99892dbe::t_06990ecca7b8ce 219-221
+  s_fa0d9a99892dbe::t_500bda0df6ff23 688-690
+  s_fa0d9a99892dbe::t_1cf8b8e8739cf0 39
+  s_fa0d9a99892dbe::t_f135b96ad0ba09 259
+apps/web/src/components/chat/optimisticQueueMessage.js
+  s_fa0d9a99892dbe::t_f49bee8c982dab 46-49
+packages/app/test/compact-inject-wiring.test.js
+  s_fa0d9a99892dbe::t_9115b703edf9f7 94,99-100,102
+packages/app/server/lib/sdk-manager.js
+  s_fa0d9a99892dbe::t_dd26d82a4af98d 967
+  s_fa0d9a99892dbe::t_7a6e9becad49a7 997-998,1000
+  s_fa0d9a99892dbe::t_decebe0f8d779b 2933-2940,2944,2951
+  s_fa0d9a99892dbe::t_fcc21a1f18ab8a 3154-3156
+  s_fa0d9a99892dbe::t_ad31cd5763b7a8 3386-3388
+  s_fa0d9a99892dbe::t_1997422ac438f7 969,973-994,1001-1020
+  s_fa0d9a99892dbe::t_3cde61b7fe6f27 2952-2956,2958-2963,2970
+  s_fa0d9a99892dbe::t_b2374115c0fb5b 320-323
+  s_fa0d9a99892dbe::t_c83da6ebf82cb1 995-996,999
+  s_fa0d9a99892dbe::t_11792c8544372b 2870
+  s_fa0d9a99892dbe::t_f3b89fd666222e 34
+  s_fa0d9a99892dbe::t_a1048163e841ef 2818,2820
+  s_fa0d9a99892dbe::t_e59765999c820d 921-928
+  s_fa0d9a99892dbe::t_cf730983c07ffc 1477,1479
+  s_fa0d9a99892dbe::t_48f700ef2f280a 1631
+  s_fa0d9a99892dbe::t_c1f812cae5c52c 315-319
+  s_fa0d9a99892dbe::t_63d899f27eb34c 88-90
+  s_fa0d9a99892dbe::t_2acd0681128ff7 1021,1552-1558
+  s_fa0d9a99892dbe::t_1acc0eadfe3fe3 1570,1597
+  s_fa0d9a99892dbe::t_99ed578cc257ce 3087-3091
+  s_fa0d9a99892dbe::t_3c9e43996d25cb 3134-3137
+  s_fa0d9a99892dbe::t_fe25156c4bb047 2855-2868,2872
+  s_fa0d9a99892dbe::t_17b7c2050d272d 3625-3627
+  s_fa0d9a99892dbe::t_8c28e73dc12db8 3749-3751
+  s_fa0d9a99892dbe::t_9c3e852e4a655c 1618-1619
+  s_fa0d9a99892dbe::t_d4754beb7ca3e2 938
+  s_fa0d9a99892dbe::t_009110ed5c809a 1591-1592
+  s_fa0d9a99892dbe::t_c5f462698f21dd 673-677
+  s_fa0d9a99892dbe::t_27e603f1817f9e 1022
+apps/web/test/new-ui-i18n.test.js
+  s_fa0d9a99892dbe::t_cf4127f494dbf7 107
+  s_fa0d9a99892dbe::t_cf957410ae11ef 108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3467a72acbfd8f10662d8ced914067bd3c023d1d",
+  "prompts": {},
+  "sessions": {
+    "s_fa0d9a99892dbe": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77344a9e-3096-4f43-905c-788a19862e80",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0019e99e22398d": 9,
+    "t_009110ed5c809a": 6,
+    "t_01a843e350b102": 7,
+    "t_03ce98a5e46d70": 9,
+    "t_06990ecca7b8ce": 7,
+    "t_089c2368d55ca7": 8,
+    "t_096c2c25185ee7": 7,
+    "t_0ace073c054270": 7,
+    "t_0bacf71375f722": 6,
+    "t_0c22cbc3dc54f1": 7,
+    "t_0e944dd422419b": 6,
+    "t_0ec462150bedb2": 9,
+    "t_11792c8544372b": 6,
+    "t_1231f54af8ab04": 6,
+    "t_1427ff66f3fbab": 9,
+    "t_17b7c2050d272d": 6,
+    "t_18b8ef7586f031": 6,
+    "t_1997422ac438f7": 6,
+    "t_1acc0eadfe3fe3": 6,
+    "t_1d92b347f1010d": 7,
+    "t_1d9c18057be74b": 7,
+    "t_1e7019d49531d4": 6,
+    "t_22649dbbd3d657": 9,
+    "t_242951bed2a36a": 7,
+    "t_2828d0a1f80fcc": 6,
+    "t_292f8ee7283ec8": 6,
+    "t_2acd0681128ff7": 6,
+    "t_2c2e1e131849b4": 6,
+    "t_2de827d8f56640": 9,
+    "t_2fc9cef72fd0cf": 6,
+    "t_30e0b4c00daf6e": 9,
+    "t_3452e029bdee23": 9,
+    "t_3555afb75551c1": 7,
+    "t_357473c6d6274f": 6,
+    "t_3591b4047e905f": 9,
+    "t_35e9ea1fb19005": 7,
+    "t_3c9e43996d25cb": 6,
+    "t_3cde61b7fe6f27": 7,
+    "t_3d8b6c09e2b622": 6,
+    "t_3f8a6b373254b6": 6,
+    "t_402eead19059fb": 7,
+    "t_414d883b5cd16d": 6,
+    "t_429ca06756a329": 6,
+    "t_48f700ef2f280a": 6,
+    "t_4a5411a20a1ded": 6,
+    "t_4af282d901166e": 9,
+    "t_4d0060c1af1b17": 7,
+    "t_4dc3c47ce84cdf": 9,
+    "t_4e59126b2a393b": 6,
+    "t_500bda0df6ff23": 9,
+    "t_58071d969e4d8f": 9,
+    "t_614d46c72c30e8": 6,
+    "t_61e9a70d49162f": 6,
+    "t_63d899f27eb34c": 6,
+    "t_65162276d6d07d": 6,
+    "t_6799b0768c894c": 7,
+    "t_6e6fca99445c9b": 7,
+    "t_6f1aaec3cbebe5": 6,
+    "t_7022223895992c": 7,
+    "t_72340e46a3a027": 6,
+    "t_7847288e5a11c8": 7,
+    "t_7a0cf2948cf856": 6,
+    "t_7a539f271d905c": 6,
+    "t_7a6e9becad49a7": 7,
+    "t_7bc8ca28925e43": 6,
+    "t_7f1eaff04f80d4": 7,
+    "t_82de19e637810f": 6,
+    "t_85b0c0f7dce1f6": 6,
+    "t_86ae1ed037d6fb": 8,
+    "t_8a4772555569b8": 6,
+    "t_8c28e73dc12db8": 6,
+    "t_8d68070826178a": 7,
+    "t_8ec612a3cc8fb5": 6,
+    "t_901e49be45d7c7": 6,
+    "t_9115b703edf9f7": 9,
+    "t_9351523a951dd5": 6,
+    "t_98b7a4c04223fe": 7,
+    "t_99ed578cc257ce": 7,
+    "t_9bdfa08a1fdc4a": 6,
+    "t_9c3e852e4a655c": 6,
+    "t_9c8e38fd88e99b": 9,
+    "t_9ff1bd2592a3e7": 7,
+    "t_a1048163e841ef": 6,
+    "t_ad31cd5763b7a8": 6,
+    "t_ad3775ec9589e9": 6,
+    "t_b031bca4b71247": 6,
+    "t_b2374115c0fb5b": 7,
+    "t_b3047384c894ac": 6,
+    "t_b67aaf4f37485d": 7,
+    "t_b7838eb7669419": 9,
+    "t_bc5d5a0ec29e77": 6,
+    "t_be2bc2ee3d62d1": 7,
+    "t_bf6bf2360dbae4": 6,
+    "t_c14eab5452ff5f": 6,
+    "t_c1f812cae5c52c": 6,
+    "t_c3943dee63f4a2": 6,
+    "t_c4e68dee554a59": 6,
+    "t_c5f462698f21dd": 6,
+    "t_c83da6ebf82cb1": 7,
+    "t_c890cc53aa8648": 6,
+    "t_ccd611bdd062f8": 6,
+    "t_cf4127f494dbf7": 6,
+    "t_cf730983c07ffc": 6,
+    "t_cf957410ae11ef": 7,
+    "t_d07176e5b0069b": 9,
+    "t_d14c8416d94e79": 6,
+    "t_d185c11b1ae850": 7,
+    "t_d3b6cad8f53388": 6,
+    "t_d4754beb7ca3e2": 6,
+    "t_d9abe6fc145d66": 7,
+    "t_db5b82e86612ef": 6,
+    "t_dbc121059b2f70": 6,
+    "t_dd26d82a4af98d": 7,
+    "t_decebe0f8d779b": 6,
+    "t_e1a8fba57bc26b": 7,
+    "t_e240637a9b5f05": 6,
+    "t_e4d4e9c99e7912": 7,
+    "t_e59765999c820d": 7,
+    "t_e6e0b12d51fa63": 6,
+    "t_ec943572ec60ae": 7,
+    "t_f1180cf069dd0e": 6,
+    "t_f3b89fd666222e": 6,
+    "t_f49bee8c982dab": 6,
+    "t_f8db5c460e9ffd": 6,
+    "t_fc080c3f5bbdf0": 9,
+    "t_fc8871caf6fd06": 8,
+    "t_fcc21a1f18ab8a": 6,
+    "t_fe25156c4bb047": 6
+  }
+}
