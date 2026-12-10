@@ -31,7 +31,7 @@ import { isPlanApprovalPrompt } from '../../utils/promptClassifier';
 import DiffView from './DiffView';
 import ToolResultView, { ToolResultImage } from '../viewers/ToolResultView';
 
-import ImageLightbox from '../common/ImageLightbox';
+import ChatImage from '../common/ChatImage';
 import defaultAvatarUrl from '../../img/default-avatar.svg';
 import defaultModelAvatarUrl from '../../img/default-model-avatar.svg';
 import styles from './ChatMessage.module.css';
@@ -59,30 +59,6 @@ function ViewRequestIcon() {
     <svg viewBox="0 0 1024 1024" width="12" height="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <path fill="currentColor" d="M738.133333 580.266667c-17.066667-8.533333-38.4 0-38.4 21.333333v85.333333H268.8c-123.733333 0-200.533333-42.666667-200.533333-42.666666s21.333333 170.666667 200.533333 170.666666h430.933333v85.333334c0 21.333333 21.333333 34.133333 38.4 21.333333l204.8-149.333333c17.066667-8.533333 17.066667-34.133333 0-42.666667l-204.8-149.333333zM285.866667 443.733333c17.066667 8.533333 38.4 0 38.4-21.333333v-85.333333h430.933333c123.733333 0 200.533333 42.666667 200.533333 42.666666s-21.333333-170.666667-200.533333-170.666666H324.266667v-85.333334c0-21.333333-21.333333-34.133333-38.4-21.333333L81.066667 251.733333c-17.066667 8.533333-17.066667 34.133333 0 42.666667l204.8 149.333333z" />
     </svg>
-  );
-}
-
-function ChatImage({ src, alt, fallbackText }) {
-  const [failed, setFailed] = React.useState(false);
-  const [lightboxOpen, setLightboxOpen] = React.useState(false);
-  if (failed) {
-    return <span className={styles.chatImageFallback}>{fallbackText}</span>;
-  }
-  return (
-    <>
-      <img
-        src={src}
-        alt={alt}
-        className={styles.chatImageImg}
-        loading="lazy"
-        decoding="async"
-        onClick={() => setLightboxOpen(true)}
-        onError={() => setFailed(true)}
-      />
-      {lightboxOpen && (
-        <ImageLightbox src={src} alt={alt} onClose={() => setLightboxOpen(false)} />
-      )}
-    </>
   );
 }
 

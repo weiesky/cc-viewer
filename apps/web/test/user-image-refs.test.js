@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { findUserImageRefs } from '../src/utils/userImageRefs.js';
+import { findUserImageRefs, replaceUserImageRefs } from '../src/utils/userImageRefs.js';
 
 describe('findUserImageRefs', () => {
   it('returns [] for empty / non-string input', () => {
@@ -84,5 +84,60 @@ describe('findUserImageRefs', () => {
     assert.equal(refs.length, 1);
     assert.equal(refs[0].path, '/tmp/cc-viewer-uploads/e.png');
     assert.equal(refs[0].raw, '/tmp/cc-viewer-uploads/e.png'); // 不含右括号
+  });
+});
+
+describe('replaceUserImageRefs', () => {
+  it('replaces a quoted upload path and keeps the surrounding text', () => {
+    assert.equal(
+      replaceUserImageRefs('"/tmp/cc-viewer-uploads/a.png" 左边看看', '[图片]'),
+      '[图片] 左边看看',
+    );
+  });
+
+  it('replaces a bare upload path glued onto preceding text', () => {
+    assert.equal(
+      replaceUserImageRefs('看图/tmp/cc-viewer-uploads/b.png', '[图片]'),
+      '看图[图片]',
+    );
+  });
+
+  it('replaces the [Image: source: …] placeholder form including brackets', () => {
+    assert.equal(
+      replaceUserImageRefs('before [Image: source: /tmp/cc-viewer-uploads/c.png] after', '[图片]'),
+      'before [图片] after',
+    );
+  });
+
+  it('replaces multiple refs in order', () => {
+    assert.equal(
+      replaceUserImageRefs('一 /tmp/cc-viewer-uploads/a.png 二 "/tmp/cc-viewer-uploads/b.gif" 三', '[图片]'),
+      '一 [图片] 二 [图片] 三',
+    );
+  });
+
+  it('is a no-op for plain text and empty / non-string input', () => {
+    assert.equal(replaceUserImageRefs('hello', '[图片]'), 'hello');
+    assert.equal(replaceUserImageRefs('', '[图片]'), '');
+    assert.equal(replaceUserImageRefs(null, '[图片]'), '');
+    assert.equal(replaceUserImageRefs(undefined, '[图片]'), '');
+  });
+
+  it('never interprets the placeholder as a replace-pattern ($&, $1 stay literal)', () => {
+    assert.equal(replaceUserImageRefs('/tmp/cc-viewer-uploads/a.png', '$&$1'), '$&$1');
+  });
+
+  it('ignores non-image extensions in the upload dir', () => {
+    assert.equal(
+      replaceUserImageRefs('/tmp/cc-viewer-uploads/data.zip', '[图片]'),
+      '/tmp/cc-viewer-uploads/data.zip',
+    );
+  });
+
+  it('leaves a truncated ref (no extension survived the 100-char cap) as raw text', () => {
+    assert.equal(
+      replaceUserImageRefs('see "/tmp/cc-viewer-uploads/image-17968', '[图片]'),
+      'see "/tmp/cc-viewer-uploads/image-17968',
+    );
   });
 });

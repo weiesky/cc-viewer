@@ -8,12 +8,14 @@ import FileContentView from '../files/FileContentView';
 import ImageViewer from '../viewers/ImageViewer';
 import ImageLightbox from '../common/ImageLightbox';
 import HtmlPreviewModal from '../common/HtmlPreviewModal';
+import { ImagePlaceholderIcon } from '../common/ImagePlaceholder';
 import GitChanges from '../git/GitChanges';
 import GitDiffView from '../git/GitDiffView';
 import ToolApprovalPanel from '../approval/ToolApprovalPanel';
 import { getModelInfo, getEffectiveModel, resolveProducerModelInfo, AUTO_APPROVE_INSTANT, isInstantAutoApproveValue } from '../../utils/helpers';
 import { formatPromptNavTime, formatHms } from '../../utils/formatters';
 import { buildFullPromptIndex, shouldUseComposerPromptNav } from '../../utils/promptNav';
+import { IMAGE_REF_PLACEHOLDER } from '../../utils/userImageRefs';
 import { getTeammateAvatar } from '../../utils/teammateAvatars';
 import { resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap } from '../../utils/activeAgents';
 import { applyAvatarAnimationTargets } from '../../utils/avatarAnimationPostPass';
@@ -5886,6 +5888,19 @@ class ChatView extends React.Component {
                   : null;
             const badge = kindUi ? <span className={kindUi.badgeCls}>{kindUi.label}</span> : null;
             const text = p.display || (kindUi ? kindUi.fallback : '');
+            // Image refs arrive as single-char sentinels (promptNav keeps them
+            // instead of hiding them); swap each for the bare icon glyph —
+            // the nav shows the SVG only, no "[图片]" text.
+            const textNodes = (typeof text === 'string' && text.includes(IMAGE_REF_PLACEHOLDER))
+              ? text.split(IMAGE_REF_PLACEHOLDER).flatMap((part, i, arr) => {
+                  const nodes = [];
+                  if (part) nodes.push(part);
+                  if (i < arr.length - 1) {
+                    nodes.push(<ImagePlaceholderIcon key={`img-${i}`} className={styles.userPromptNavImageIcon} />);
+                  }
+                  return nodes;
+                })
+              : text;
             return (
               <React.Fragment key={`${p.kind}-${p.ts}-${idx}`}>
                 {p.newSession && (
@@ -5895,7 +5910,7 @@ class ChatView extends React.Component {
                   onClick={() => this._scrollToTs(p.ts)}>
                   {timeStr && <span className={styles.userPromptNavTime}>{timeStr}</span>}
                   {badge}
-                  <span className={styles.userPromptNavText}>{text}</span>
+                  <span className={styles.userPromptNavText}>{textNodes}</span>
                 </div>
               </React.Fragment>
             );

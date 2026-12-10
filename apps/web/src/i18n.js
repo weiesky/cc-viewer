@@ -10260,6 +10260,26 @@ const i18nData = {
     "tr": "Önizleme",
     "uk": "Огляд"
   },
+  "ui.logPreviewImagePlaceholder": {
+    "zh": "[图片]",
+    "en": "[Image]",
+    "zh-TW": "[圖片]",
+    "ko": "[이미지]",
+    "ja": "[画像]",
+    "de": "[Bild]",
+    "es": "[Imagen]",
+    "fr": "[Image]",
+    "it": "[Immagine]",
+    "da": "[Billede]",
+    "pl": "[Obraz]",
+    "ru": "[Изображение]",
+    "ar": "[صورة]",
+    "no": "[Bilde]",
+    "pt-BR": "[Imagem]",
+    "th": "[รูปภาพ]",
+    "tr": "[Görsel]",
+    "uk": "[Зображення]"
+  },
   "ui.logTime": {
     "zh": "时间",
     "en": "Time",

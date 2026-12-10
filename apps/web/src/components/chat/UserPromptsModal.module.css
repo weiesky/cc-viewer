@@ -41,6 +41,13 @@
   margin: 4px 0;
 }
 
+/* Image-ref thumbnails inside prompt cards (原文/上下文 modes). Scoped under
+   .textPromptCard so the size caps override the shared ChatImage base
+   (max-height 300px) without !important. Click → lightbox zoom. */
+.textPromptCard .promptImageThumb {
+  max-height: 180px;
+}
+
 /* Collapse for system-reminder segments */
 .systemCollapse {
   margin: 4px 0;

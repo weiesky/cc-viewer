@@ -2,6 +2,7 @@ import { getSlashCommandLabel } from './slashCommandLabels.js';
 import { isCcvRetryPrompt } from './ccvMarkers.js';
 import { classifyUserContent, extractDisplayText, isUltraplanText } from '@ccv/core/contentFilter';
 import { extractQueuedPromptWireMessage, queuedPromptDisplayText } from '@ccv/core/queued-prompt';
+import { IMAGE_REF_PLACEHOLDER, replaceUserImageRefs } from './userImageRefs.js';
 
 // Whether the "User Prompt Nav" entry should live inside the chat composer (as a button +
 // click Popover) instead of the left sidebar avatar. Single source of truth shared by
@@ -49,12 +50,20 @@ function truncateDisplay(text) {
   return text.length > 80 ? text.substring(0, 80) + '...' : text;
 }
 
-// Strip non-text markers (image placeholders / upload temp paths) so the nav only shows the
-// meaningful prompt body. Shared by the visible-window nav and the full data-layer index.
+// Image references are kept as a single-char sentinel (swapped for an inline
+// SVG icon at render time in the nav list) instead of being stripped outright:
+// the nav previously hid the fact that a prompt carried an image. The shared
+// replaceUserImageRefs handles image-extension refs (quoted/bare/[Image …]);
+// the two inline regexes below are legacy replacements that ALSO catch refs
+// whose extension findUserImageRefs rejects (e.g. .heic/.zip), preserving the
+// old "remove the marker" behavior for non-decodable uploads so they don't
+// leak raw paths. NOTE: non-image uploads therefore show the image glyph in
+// the nav but raw text in the log cell / prompts modal — a known, low-impact
+// inconsistency kept from the previous strip-first behavior.
 function cleanPromptText(raw) {
-  return raw
-    .replace(/\[Image(?:\s*#\d+)?(?::?\s*source)?:\s*[^\]]+\]/gi, '')
-    .replace(/"\/tmp\/cc-viewer-uploads\/[^"]+"/g, '')
+  return replaceUserImageRefs(raw, IMAGE_REF_PLACEHOLDER)
+    .replace(/\[Image(?:\s*#\d+)?(?::?\s*source)?:\s*[^\]]+\]/gi, IMAGE_REF_PLACEHOLDER)
+    .replace(/"\/tmp\/cc-viewer-uploads\/[^"]+"/g, IMAGE_REF_PLACEHOLDER)
     .trim();
 }
 

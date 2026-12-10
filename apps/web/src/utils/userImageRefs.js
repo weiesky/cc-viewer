@@ -12,6 +12,12 @@
 // 路径必须以浏览器可解码的图片扩展名结尾才渲染(icns/tiff/heic 等不可解码的不在内)。
 export const IMAGE_EXTS = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|apng|jfif)$/i;
 
+// Single-char sentinel a renderer can swap for an image-icon placeholder
+// (e.g. the user-prompt nav, which shows only the SVG glyph without any text).
+// Kept as a shared constant so the data layer (promptNav cleanPromptText) and
+// the render layer (ChatView nav list) can never drift apart.
+export const IMAGE_REF_PLACEHOLDER = '◻︎';
+
 // 上传目录前缀：/tmp/cc-viewer-uploads/ 与 macOS 下 realpath 解析出的 /private/tmp/... 两种。
 const UPLOAD = String.raw`(?:\/private)?\/tmp\/cc-viewer-uploads\/`;
 const EXT = String.raw`(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|apng|jfif)`;
@@ -46,6 +52,34 @@ export function findUserImageRefs(text) {
     refs.push({ path, raw: m[0], index: m.index });
   }
   return refs;
+}
+
+/**
+ * Replace every recognized image reference with `placeholder`, keeping the
+ * surrounding text. Used by the prompt-nav data layer (cleanPromptText), which
+ * keeps each ref as a single-char sentinel the render layer swaps for an
+ * inline SVG icon. Index-slice based on purpose: the replacement text is never
+ * interpreted as a String.replace pattern ($&, $1 stay literal). `raw` already
+ * includes the wrapping quotes / [Image …] brackets, so no quote residue
+ * remains. NOTE: this client pattern is a display convenience, not a security
+ * boundary — the server enforces the readable-path allowlist on /api/file-raw.
+ * @param {string} text
+ * @param {string} placeholder
+ * @returns {string} the original text when no image ref is present; '' for
+ *   nullish input (other truthy non-strings pass through — callers guard with
+ *   typeof checks).
+ */
+export function replaceUserImageRefs(text, placeholder) {
+  if (!text || typeof text !== 'string') return text || '';
+  const refs = findUserImageRefs(text);
+  if (refs.length === 0) return text;
+  let out = '';
+  let last = 0;
+  for (const ref of refs) {
+    out += text.slice(last, ref.index) + placeholder;
+    last = ref.index + ref.raw.length;
+  }
+  return out + text.slice(last);
 }
 
 /**

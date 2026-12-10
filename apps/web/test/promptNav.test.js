@@ -3,6 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPromptNavItems } from '../src/utils/promptNav.js';
+import { IMAGE_REF_PLACEHOLDER } from '../src/utils/userImageRefs.js';
 
 // Mimic a rendered item's shape (React element → { props }) and an authoritative session.
 const item = (role, text, timestamp) => ({ props: { role, text, timestamp } });
@@ -52,17 +53,41 @@ describe('buildPromptNavItems', () => {
     assert.equal(out[2].newSession, true);  // boundary still detected across the null-session prompt
   });
 
-  it('dedups by leading text and skips empty / image-only / whitespace prompts', () => {
+  it('dedups by leading text, keeps image refs as icon sentinels, and skips empty/whitespace prompts', () => {
     const visible = [
       item('user', 'dup', 't1'),
       item('user', 'dup', 't2'),                         // duplicate text → skipped
-      item('user', '[Image #1: source: /tmp/x.png]', 't3'), // image-only → cleaned to '' → skipped
+      item('user', '[Image #1: source: /tmp/x.png]', 't3'), // image-only → sentinel-only display (kept, icon)
       item('user', '   ', 't4'),                          // whitespace → skipped
       item('user', '', 't5'),                             // empty → skipped
       item('user', 'kept', 't6'),
     ];
     const out = buildPromptNavItems(visible, [session('t1', 't2', 't3', 't4', 't5', 't6')]);
-    assert.deepEqual(out.map((p) => p.display), ['dup', 'kept']);
+    assert.deepEqual(out.map((p) => p.display), ['dup', IMAGE_REF_PLACEHOLDER, 'kept']);
+  });
+
+  it('keeps image refs as sentinels inside surrounding text (not stripped/hidden)', () => {
+    const out = buildPromptNavItems(
+      [item('user', 'fix this "/tmp/cc-viewer-uploads/image-1796868266784.png" layout', 't1')],
+      [session('t1')],
+    );
+    assert.equal(out.length, 1);
+    assert.equal(out[0].display, `fix this ${IMAGE_REF_PLACEHOLDER} layout`);
+  });
+
+  it('legacy replacements also sentinel-ize non-decodable refs ([Image …] / quoted upload with a non-image ext)', () => {
+    // The inline fallback regexes preserve the old "remove the marker" behavior
+    // for refs findUserImageRefs rejects (non-image extensions). They become
+    // the glyph in the nav (raw text elsewhere) — pinned to keep the deliberate
+    // cross-surface inconsistency explicit. The [Image …] replacement targets
+    // only the bracket marker, so surrounding quotes remain; the quoted-upload
+    // replacement consumes the whole quoted path including its quotes.
+    const out = buildPromptNavItems(
+      [item('user', 'see "[Image: source: /tmp/x.pdf]" and "/tmp/cc-viewer-uploads/report.zip" docs', 't1')],
+      [session('t1')],
+    );
+    assert.equal(out.length, 1);
+    assert.equal(out[0].display, `see "${IMAGE_REF_PLACEHOLDER}" and ${IMAGE_REF_PLACEHOLDER} docs`);
   });
 
   it('truncates long display text to 80 chars + ellipsis', () => {

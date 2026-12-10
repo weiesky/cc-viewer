@@ -1108,6 +1108,54 @@
   margin: 0;
 }
 
+/* Log-overview popover thumbnail: uploaded-image refs render compact and
+   clickable. Scoped under .previewPopover so the size caps cannot leak to any
+   other use of the .previewThumb class. */
+.previewPopover .previewThumb {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: 6px;
+  margin: 6px 0;
+  cursor: pointer;
+}
+
+/* Shared "[图片]" placeholder: currentColor inline SVG icon + localized text.
+   Font/line-height intentionally inherit from the surrounding text so the
+   placeholder reads as one continuous line; only the color differs
+   (--text-tertiary) to mark it as a placeholder. Currently used inside the
+   user-prompts modal's thumbnail fallback (ChatImage). */
+.imagePlaceholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-tertiary);
+  line-height: inherit;
+  vertical-align: middle;
+}
+
+/* Bare glyph (no text), sized 1em to track the surrounding font. The class is
+   REPLACED wholesale when callers pass their own className to the shared icon
+   component, so each override (e.g. .previewImageFallbackIcon below, the nav's
+   .userPromptNavImageIcon in ChatView.module.css) must re-declare the same
+   dimensions — only the color varies. */
+.imagePlaceholderIcon {
+  width: 1em;
+  height: 1em;
+  color: inherit;
+  flex-shrink: 0;
+  vertical-align: -0.1em;
+}
+
+/* Popover thumbnail fallback variant: bare icon in tertiary text color. */
+.previewImageFallbackIcon {
+  width: 1em;
+  height: 1em;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  vertical-align: -0.1em;
+}
+
 /* ===== Mobile 侧边抽屉公共基类 =====
  * 当前由插件管理 / CCV 进程管理 / 代理热切换三处共用；模板与既有
  * mobileFileExplorerOverlay / mobileLogMgmtOverlay 一致：

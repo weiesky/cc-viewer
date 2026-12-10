@@ -42,9 +42,17 @@ export default function ImageLightbox({ src, alt, onClose, zIndex }) {
     return () => clearTimeout(id);
   }, [closing, onClose]);
 
-  // ESC to close + body scroll lock with scrollbar-gutter
+  // ESC to close + body scroll lock with scrollbar-gutter. stopPropagation so
+  // the same keypress does not also close an underlying antd Modal (its
+  // keyboard handler listens on the dialog wrapper) — the lightbox always sits
+  // above those overlays (e.g. the logs modal / prompts modal hosts).
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') doClose(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        doClose();
+      }
+    };
     window.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
     const prevScrollbarGutter = document.body.style.scrollbarGutter;

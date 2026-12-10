@@ -365,6 +365,18 @@
   text-overflow: ellipsis;
 }
 
+/* Image-ref icon in the nav list: bare glyph (no "[图片]" text), inherits the
+   row color (currentColor → follows the skin / hover color). Self-contained
+   1em sizing — this class REPLACES the shared default (the component swaps
+   className wholesale), so it must carry its own dimensions. */
+.userPromptNavImageIcon {
+  width: 1em;
+  height: 1em;
+  color: inherit;
+  vertical-align: -0.1em;
+  flex-shrink: 0;
+}
+
 .userPromptNavItem:hover {
   background: var(--bg-surface);
   color: var(--text-white);

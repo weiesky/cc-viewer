@@ -4,6 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFullPromptIndex } from '../src/utils/promptNav.js';
+import { IMAGE_REF_PLACEHOLDER } from '../src/utils/userImageRefs.js';
 
 const user = (text, ts) => ({ role: 'user', content: text, _timestamp: ts });
 const userBlocks = (blocks, ts) => ({ role: 'user', content: blocks, _timestamp: ts });
@@ -162,18 +163,18 @@ describe('buildFullPromptIndex', () => {
     assert.deepEqual(buildFullPromptIndex(sessions).map((p) => p.display), ['kept']);
   });
 
-  it('emits one entry per prompt inside a single message (commands first, image-only blocks dropped)', () => {
+  it('emits one entry per prompt inside a single message (commands first, image-only kept as icon sentinel)', () => {
     const sessions = [session(userBlocks([
       text('first text block'),
       text('<command-message>my-cmd</command-message>\n<command-name>/my-cmd</command-name>'),
       text('second text block'),
-      text('[Image #1: source: /tmp/x.png]'), // cleaned to '' → skipped
+      text('[Image #1: source: /tmp/x.png]'), // cleaned to the sentinel → kept (renders as icon)
       { type: 'image', source: { type: 'base64' } },
     ], 't1'))];
     const out = buildFullPromptIndex(sessions);
     // ChatView renders slash commands as their own bubbles before the text blocks; unknown
     // commands keep their raw text (no localization whitelist hit).
-    assert.deepEqual(out.map((p) => p.display), ['/my-cmd', 'first text block', 'second text block']);
+    assert.deepEqual(out.map((p) => p.display), ['/my-cmd', 'first text block', 'second text block', IMAGE_REF_PLACEHOLDER]);
     assert.ok(out.every((p) => p.ts === 't1' && p.kind === 'prompt'));
   });
 

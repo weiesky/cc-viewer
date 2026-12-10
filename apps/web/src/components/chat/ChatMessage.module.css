@@ -1551,22 +1551,6 @@
   line-height: 1.5;
 }
 
-/* === ChatImage === */
-
-.chatImageFallback {
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
-
-.chatImageImg {
-  max-width: 100%;
-  max-height: 300px;
-  border-radius: 6px;
-  margin: 6px 0;
-  display: block;
-  cursor: pointer;
-}
-
 /* === Highlight bubble wrapper === */
 
 .bubbleRelative {

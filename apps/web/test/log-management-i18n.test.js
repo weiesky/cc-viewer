@@ -27,6 +27,7 @@ const KEYS = [
   'ui.unmigratedV1Hint', // v1 视图未迁移提示行
   'ui.viewV1Logs',       // v2 视图顶部的 v1 入口链接
   'ui.backToV2Logs',     // v1 视图顶部的返回链接
+  'ui.logPreviewImagePlaceholder', // log-overview image-ref placeholder "[图片]"
 ];
 
 describe('log management i18n — all 18 locales', () => {
