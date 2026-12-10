@@ -1,0 +1,99 @@
+apps/web/src/components/chat/ChatView.jsx
+  s_35dedae726f065::t_082a834c2534e3 5703
+  s_35dedae726f065::t_78141d0405cc99 6108
+  s_35dedae726f065::t_a2d16e899215ba 5697
+  s_35dedae726f065::t_fb37c3429814c4 5698-5699
+  s_35dedae726f065::t_68c8da18837ab4 6133
+  s_35dedae726f065::t_d7c10166efe975 5695
+  s_35dedae726f065::t_24039c0803dbf6 5710
+  s_35dedae726f065::t_775d2cc3934f14 5708
+  s_35dedae726f065::t_4fb242bbd756e7 5675-5683
+  s_35dedae726f065::t_3e6d45cc758a69 6116
+  s_35dedae726f065::t_d632bee07a0bd0 5658-5666
+  s_35dedae726f065::t_156e0a52044d06 6098-6102
+  s_35dedae726f065::t_ad1e306cd2a5f9 5702,5711-5712
+  s_35dedae726f065::t_36c2a0cd56e9ee 5704-5706,5709
+  s_35dedae726f065::t_77155308203c50 6096-6097
+  s_35dedae726f065::t_4ca3659938bda6 5707
+  s_35dedae726f065::t_48e08b853a5cff 6112
+  s_35dedae726f065::t_45d4a613af0317 5673
+  s_35dedae726f065::t_e8b394863bbe7b 5656
+apps/web/test/role-filter-chip-avatar-theme.test.js
+  s_35dedae726f065::t_d05686b2cc2f13 1-47
+apps/web/test/nav-sidebar-icon-fill.test.js
+  s_35dedae726f065::t_22a500994384f7 11,13
+  s_35dedae726f065::t_487e03fb616eba 10,12
+  s_35dedae726f065::t_79b8acbda88de9 87-88,91
+  s_35dedae726f065::t_508b945f41c89f 42-44,47-48,52
+  s_35dedae726f065::t_82597896e038a0 74,82
+  s_35dedae726f065::t_e7dcab7948c01d 62-63,67
+  s_35dedae726f065::t_93a7e74d97e661 27-29,33-36
+  s_35dedae726f065::t_2c6ba86a047474 85-86,92,96-97,99,101
+  s_35dedae726f065::t_9d46ca5d6c942c 72,77-78,80-81,83-84,98,100
+  s_35dedae726f065::t_299142c60cb378 104-110
+  s_35dedae726f065::t_1f25d71aa14798 111
+  s_35dedae726f065::t_fd1e31972824f6 1-9,14-26,30-32,37-41,45-46,49-51,53-61,64-66,68-71,73,75-76,79,89-90,93-95,102-103,112-115
+apps/web/src/components/chat/RoleFilterBar.module.css
+  s_35dedae726f065::t_b738089810b249 52-57
+apps/web/src/components/chat/RoleFilterBar.jsx
+  s_35dedae726f065::t_84d4f8cd6ee3b7 22
+apps/web/src/utils/helpers.js
+  s_35dedae726f065::t_16afb8bbc442c6 398,401
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a5b2ae497a5c94bfef00fb7e1a74a5e21a8b2c21",
+  "prompts": {},
+  "sessions": {
+    "s_35dedae726f065": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b84b68-b4f8-4e0b-a479-20625c5e525a",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_082a834c2534e3": 14,
+    "t_156e0a52044d06": 6,
+    "t_16afb8bbc442c6": 15,
+    "t_1f25d71aa14798": 6,
+    "t_22a500994384f7": 12,
+    "t_24039c0803dbf6": 15,
+    "t_299142c60cb378": 15,
+    "t_2c6ba86a047474": 12,
+    "t_36c2a0cd56e9ee": 15,
+    "t_3e6d45cc758a69": 6,
+    "t_45d4a613af0317": 15,
+    "t_487e03fb616eba": 6,
+    "t_48e08b853a5cff": 6,
+    "t_4bc9b400766d1a": 14,
+    "t_4ca3659938bda6": 12,
+    "t_4fb242bbd756e7": 3,
+    "t_508b945f41c89f": 6,
+    "t_66e214da386641": 3,
+    "t_68c8da18837ab4": 6,
+    "t_77155308203c50": 4,
+    "t_775d2cc3934f14": 14,
+    "t_78141d0405cc99": 6,
+    "t_79b8acbda88de9": 15,
+    "t_82597896e038a0": 6,
+    "t_84d4f8cd6ee3b7": 15,
+    "t_93a7e74d97e661": 6,
+    "t_97c0658ece4a13": 3,
+    "t_9d46ca5d6c942c": 6,
+    "t_a2d16e899215ba": 6,
+    "t_ad1e306cd2a5f9": 6,
+    "t_b738089810b249": 4,
+    "t_c168eaac31cf36": 14,
+    "t_d05686b2cc2f13": 12,
+    "t_d632bee07a0bd0": 3,
+    "t_d7c10166efe975": 15,
+    "t_e7dcab7948c01d": 6,
+    "t_e8b394863bbe7b": 15,
+    "t_fb37c3429814c4": 12,
+    "t_fd1e31972824f6": 3
+  }
+}
