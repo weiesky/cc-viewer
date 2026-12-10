@@ -49,7 +49,12 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: #fff;
+  /* Icon color pairs with the per-theme chip background token (see
+     ChatView's collectedRolesMap: rgba(255,255,255,0.1) in dark / rgba(0,0,0,0.06)
+     in light). --text-secondary (#ccc/#333) stays legible on both, while
+     brand-colored glyphs (system starburst, Claude logo) and currentColor
+     glyphs (k3/Search/SubAgent) keep their own fill. */
+  color: var(--text-secondary);
 }
 .roleAvatar :global(svg) {
   width: 10px;

@@ -19,7 +19,7 @@ function RoleFilterBar({ roles, selectedRoles, onToggle, style }) {
                 onError={(e) => { e.target.onerror = null; e.target.style.display = 'none'; const d = e.target.parentNode.querySelector('[data-role-avatar-fallback]'); if (d) d.style.display = ''; }} />
             ) : null}
             <div className={styles.roleAvatar}
-              style={{ background: r.color || 'rgba(255,255,255,0.1)', display: r.avatarImg ? 'none' : '' }}
+              style={{ background: r.color, display: r.avatarImg ? 'none' : '' }}
               data-role-avatar-fallback=""
               dangerouslySetInnerHTML={{ __html: r.avatarSvg || getSvgAvatar(r.avatarType) }}
             />
