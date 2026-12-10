@@ -15,6 +15,7 @@ import ToolApprovalPanel from '../approval/ToolApprovalPanel';
 import { getModelInfo, getEffectiveModel, resolveProducerModelInfo, AUTO_APPROVE_INSTANT, isInstantAutoApproveValue } from '../../utils/helpers';
 import { formatPromptNavTime, formatHms } from '../../utils/formatters';
 import { buildFullPromptIndex, shouldUseComposerPromptNav } from '../../utils/promptNav';
+import { shouldUseComposerScheduleNav } from '../../utils/scheduleComposerNav';
 import { IMAGE_REF_PLACEHOLDER } from '../../utils/userImageRefs';
 import { getTeammateAvatar } from '../../utils/teammateAvatars';
 import { resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap } from '../../utils/activeAgents';
@@ -418,7 +419,7 @@ class ChatView extends React.Component {
       presetItems: [],
       mobilePresetModalVisible: false,
       scheduleModalVisible: false,
-      scheduleModalTaskId: null, // sidebar-clicked task id — modal auto-selects + scrolls to it
+      scheduleModalTaskId: null, // task id from the countdown popover row — modal auto-selects + scrolls to it
       // Context compaction settings (2026-11): compaction command list + management modal + trigger confirm bar.
       compactionItems: [],
       compactionModalVisible: false,
@@ -5740,7 +5741,10 @@ class ChatView extends React.Component {
             </svg>
           </button>
         </Popover>
-        {this.props.cliMode && !this.props.isLocalLog && (this.props.viewProject || this.props.projectName) && (
+        {/* Rail fallback: kept only when the composer cannot host the entry (mobile, or
+            --terminal with the PTY shown — the terminal's own toolbar hosts a copy in that
+            layout). Mirrors the prompt-nav sidebar fallback. */}
+        {!this._useComposerScheduleNav() && !isMobile && this.props.cliMode && !this.props.isLocalLog && (this.props.viewProject || this.props.projectName) && (
           <ScheduleNavButton
             project={this.props.viewProject || this.props.projectName || null}
             instance={this.props.viewInstance || null}
@@ -5794,6 +5798,16 @@ class ChatView extends React.Component {
       sdkMode: this.props.sdkMode,
       terminalVisible: this.props.terminalVisible,
       cliMode: this.props.cliMode,
+    });
+  }
+
+  // Whether the scheduled-tasks entry lives inside the chat composer (true) or keeps the
+  // nav-rail fallback (false). Thin wrapper over utils/scheduleComposerNav so the predicate
+  // stays single-sourced and unit-testable.
+  _useComposerScheduleNav() {
+    return shouldUseComposerScheduleNav({
+      sdkMode: this.props.sdkMode,
+      terminalVisible: this.props.terminalVisible,
     });
   }
 
@@ -6935,6 +6949,11 @@ class ChatView extends React.Component {
                 // Same avatar asset as the sidebar entry — keeps the "this is your prompts"
                 // visual metaphor after the move into the composer.
                 avatarSrc: this.props.userProfile?.avatar || defaultAvatarUrl,
+              } : null}
+              scheduleNavProps={(this._useComposerScheduleNav() && this.props.cliMode && !this.props.isLocalLog && (this.props.viewProject || this.props.projectName)) ? {
+                project: this.props.viewProject || this.props.projectName || null,
+                instance: this.props.viewInstance || null,
+                onOpenTask: (taskId) => this.setState({ scheduleModalVisible: true, scheduleModalTaskId: taskId }),
               } : null}
             />
                 </div>

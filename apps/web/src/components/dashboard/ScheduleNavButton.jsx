@@ -11,11 +11,12 @@ import { ScheduleIcon } from '../common/quickMenuIcons';
 import styles from './ScheduleNavButton.module.css';
 
 /**
- * Scheduled-task entry in the left nav rail. Mirrors WorkflowButton/TeamButton:
- * a single icon button that renders nothing when there are no pending tasks, and
- * shows a hover Popover listing every pending task with a live countdown.
- * Clicking a row asks the parent (ChatView) to open ScheduleTaskModal focused on
- * that task.
+ * Scheduled-task countdown entry button. Renders nothing when there are no pending
+ * tasks; shows a hover Popover listing every pending task with a live countdown, and
+ * clicking a row asks the host to open ScheduleTaskModal focused on that task.
+ * Hosts: the chat composer toolbar (ChatInputBar), the terminal toolbar
+ * (TerminalPanel), and the ChatView nav-rail fallback — each supplies its own button
+ * class via navBtnClass and a popoverPlacement fitting its layout.
  *
  * Data comes from GET /api/scheduled-tasks and is refreshed by the shared
  * scheduled_tasks SSE pub/sub (subscribeScheduledTasks) — no extra plumbing.
@@ -30,7 +31,7 @@ async function _fetchJson(path) {
 // (no live session) doesn't hammer the API from every open tab.
 const OVERDUE_RELOAD_COOLDOWN_MS = 15000;
 
-export default function ScheduleNavButton({ project, instance, onOpenTask, navBtnClass }) {
+export default function ScheduleNavButton({ project, instance, onOpenTask, navBtnClass, popoverPlacement }) {
   const [tasks, setTasks] = useState([]);
   const [tz, setTz] = useState(null);
   const [clockOffset, setClockOffset] = useState(0);
@@ -148,14 +149,14 @@ export default function ScheduleNavButton({ project, instance, onOpenTask, navBt
       open={open}
       onOpenChange={setOpen}
       destroyOnHidden
-      placement="right"
+      placement={popoverPlacement}
       arrow={{ pointAtCenter: true }}
       autoAdjustOverflow={false}
       align={{ overflow: { adjustX: true, shiftY: true } }}
       overlayInnerStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-light)', padding: 0 }}
     >
       <button
-        className={`${navBtnClass || ''} ${styles.stNavBtn}`}
+        className={navBtnClass || ''}
         title={t('ui.schedule.title')}
         aria-label={t('ui.schedule.title')}
         aria-haspopup="dialog"

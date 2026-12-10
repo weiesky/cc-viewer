@@ -1,4 +1,4 @@
-// Pure helpers for the scheduled-task sidebar nav button (ScheduleNavButton).
+// Pure helpers for the scheduled-task countdown entry (ScheduleNavButton).
 // Extracted from the component so they are unit-testable under plain node --test
 // (the web test suite has no JSX transform).
 

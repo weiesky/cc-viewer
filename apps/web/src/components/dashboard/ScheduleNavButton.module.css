@@ -1,5 +1,5 @@
-/* Scheduled-task sidebar nav button styles. Mirrors the WorkflowRunsPanel / TeamSessionPanel
-   popover look so the rail feels uniform. All colors via CSS custom properties; no !important. */
+/* Scheduled-task countdown entry styles (composer / terminal toolbar / nav-rail popover).
+   All colors via CSS custom properties; no !important. */
 
 .stPopover {
   min-width: 240px;
@@ -85,11 +85,4 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
   font-size: 11px;
-}
-
-/* The nav-rail button hosts ScheduleIcon, which ships no width/height of its own —
-   the rail buttons rely on inline 20x20 SVGs, so constrain the icon here. */
-.stNavBtn svg {
-  width: 20px;
-  height: 20px;
 }

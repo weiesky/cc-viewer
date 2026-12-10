@@ -1,6 +1,7 @@
 /**
  * schedule-nav-button.test.js — pure-function tests for the scheduleNav helpers plus
- * source anchors for the sidebar nav wiring. The hosts are React class components /
+ * source anchors for the scheduled-task countdown entry wiring (composer toolbar,
+ * terminal toolbar, nav-rail fallback). The hosts are React class components /
  * JSX that can't mount in node:test (no JSX transform in this repo), so wiring is
  * verified by reading the source and asserting the chain is intact.
  */
@@ -14,9 +15,12 @@ import { pendingTasks, taskPreview, serverClockOffset } from '../src/utils/sched
 
 const read = (rel) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', rel), 'utf8');
 const CHAT_VIEW = read('src/components/chat/ChatView.jsx');
+const CHAT_INPUT_BAR = read('src/components/chat/ChatInputBar.jsx');
 const MODAL = read('src/components/common/ScheduleTaskModal.jsx');
 const NAV_BUTTON = read('src/components/dashboard/ScheduleNavButton.jsx');
 const NAV_CSS = read('src/components/dashboard/ScheduleNavButton.module.css');
+const QUICK_MENU_ICONS = read('src/components/common/quickMenuIcons.jsx');
+const TERMINAL_PANEL = read('src/components/terminal/TerminalPanel.jsx');
 
 // ── pure helpers ────────────────────────────────────────────────────────────
 
@@ -114,16 +118,59 @@ describe('serverClockOffset', () => {
 // ── source anchors ──────────────────────────────────────────────────────────
 
 describe('ScheduleNavButton wiring', () => {
-  it('ChatView imports and renders ScheduleNavButton in the nav sidebar', () => {
-    assert.ok(/import ScheduleNavButton from '\.\.\/dashboard\/ScheduleNavButton'/.test(CHAT_VIEW), 'imported');
-    assert.ok(/<ScheduleNavButton/.test(CHAT_VIEW), 'rendered');
+  it('ChatInputBar imports ScheduleNavButton and renders it between prompt-nav and clear-context', () => {
+    assert.ok(/import ScheduleNavButton from '\.\.\/dashboard\/ScheduleNavButton'/.test(CHAT_INPUT_BAR), 'imported');
+    // Positioned between the prompt-nav Popover and the clear-context Popconfirm — compare
+    // index positions of real JSX anchors (a regex over the whole file would false-pass on
+    // the `promptNavPopover` token in the function-signature destructuring).
+    const promptNavIdx = CHAT_INPUT_BAR.indexOf('{micOnRight && promptNavPopover && (');
+    const scheduleIdx = CHAT_INPUT_BAR.indexOf('<ScheduleNavButton');
+    const clearIdx = CHAT_INPUT_BAR.indexOf('{!isMobile && onClearContextNow && (');
+    assert.ok(promptNavIdx >= 0, 'prompt-nav JSX anchor present');
+    assert.ok(scheduleIdx >= 0, 'schedule button rendered');
+    assert.ok(clearIdx >= 0, 'clear-context JSX anchor present');
+    assert.ok(promptNavIdx < scheduleIdx && scheduleIdx < clearIdx, 'rendered between prompt-nav and clear-context');
   });
 
-  it('ChatView gates the button on cliMode + !isLocalLog + project, bound to the element', () => {
-    // Bound to <ScheduleNavButton so the assertion fails if the gate is removed
-    // (the + menu has the same predicate — a bare predicate match would false-pass).
-    const gate = CHAT_VIEW.match(/cliMode && !this\.props\.isLocalLog && \(this\.props\.viewProject \|\| this\.props\.projectName\)\s*&&\s*\(\s*<ScheduleNavButton/);
+  it('ChatInputBar gates the button on scheduleNavProps (project binding), bound to the element', () => {
+    // Bound to <ScheduleNavButton so the assertion fails if the gate is removed.
+    const gate = CHAT_INPUT_BAR.match(/scheduleNavProps && \(\s*<ScheduleNavButton/);
     assert.ok(gate, 'gate predicate bound to ScheduleNavButton element');
+  });
+
+  it('ChatInputBar passes the composer button class and topLeft placement', () => {
+    const block = CHAT_INPUT_BAR.slice(CHAT_INPUT_BAR.indexOf('<ScheduleNavButton'));
+    assert.ok(/navBtnClass=\{styles\.plusBtn\}/.test(block), 'composer round-button class');
+    assert.ok(/popoverPlacement="topLeft"/.test(block), 'topLeft placement (matches prompt-nav neighbour)');
+  });
+
+  it('ChatView passes scheduleNavProps (project + instance + onOpenTask) to ChatInputBar, gated on composer hosting', () => {
+    const gate = CHAT_VIEW.match(/scheduleNavProps=\{\(this\._useComposerScheduleNav\(\) && this\.props\.cliMode && !this\.props\.isLocalLog && \(this\.props\.viewProject \|\| this\.props\.projectName\)\) \? \{([\s\S]*?)\} : null\}/);
+    assert.ok(gate, 'scheduleNavProps gated on composer-host predicate + cliMode + !isLocalLog + project');
+    const body = gate[1];
+    assert.ok(/project: this\.props\.viewProject \|\| this\.props\.projectName \|\| null/.test(body), 'project passed');
+    assert.ok(/instance: this\.props\.viewInstance \|\| null/.test(body), 'instance passed');
+    assert.ok(/onOpenTask: \(taskId\) => this\.setState\(\{ scheduleModalVisible: true, scheduleModalTaskId: taskId \}\)/.test(body), 'onOpenTask opens the modal focused on the task');
+  });
+
+  it('ChatView keeps a nav-rail fallback when the composer cannot host the entry', () => {
+    // Anchor from the opening gate through the end of the element (greedy to the closing
+    // `)}` — the element body contains its own `)}` in onOpenTask, so capture generously).
+    const gate = CHAT_VIEW.match(/\{!this\._useComposerScheduleNav\(\) && !isMobile && this\.props\.cliMode && !this\.props\.isLocalLog && \(this\.props\.viewProject \|\| this\.props\.projectName\) && \([\s\S]*?<ScheduleNavButton[\s\S]*?navBtnClass=\{styles\.navBtn\}[\s\S]*?\)\}/);
+    assert.ok(gate, 'rail fallback with rail button class, gated on !composer-host + desktop + cliMode + !isLocalLog + project');
+  });
+
+  it('TerminalPanel hosts the countdown entry in its toolbar while the PTY is shown', () => {
+    assert.ok(/import ScheduleNavButton from '\.\.\/dashboard\/ScheduleNavButton'/.test(TERMINAL_PANEL), 'imported');
+    const gate = TERMINAL_PANEL.match(/\{this\.props\.viewProject && \([\s\S]*?<ScheduleNavButton[\s\S]*?navBtnClass=\{styles\.toolbarBtn\}[\s\S]*?popoverPlacement="top"[\s\S]*?\)\}/);
+    assert.ok(gate, 'terminal toolbar copy with toolbar button class + upward popover, gated on viewProject');
+    const body = gate[0];
+    assert.ok(/onOpenTask=\{\(taskId\) => this\.setState\(\{ scheduleModalVisible: true, scheduleModalTaskId: taskId \}\)\}/.test(body), 'row click focuses the modal');
+  });
+
+  it('TerminalPanel passes initialTaskId to its ScheduleTaskModal and clears it on close', () => {
+    assert.ok(/initialTaskId=\{this\.state\.scheduleModalTaskId\}/.test(TERMINAL_PANEL), 'initialTaskId prop passed');
+    assert.ok(/scheduleModalVisible: false, scheduleModalTaskId: null/.test(TERMINAL_PANEL), 'onClose clears both');
   });
 
   it('ChatView passes initialTaskId to ScheduleTaskModal and clears it on close', () => {
@@ -133,8 +180,12 @@ describe('ScheduleNavButton wiring', () => {
     assert.ok(/scheduleModalVisible: false,\s*\n\s*scheduleModalTaskId: null/.test(CHAT_VIEW), 'state initialized');
   });
 
-  it('ChatView onOpenTask sets both visible and task id', () => {
-    assert.ok(/scheduleModalVisible: true, scheduleModalTaskId: taskId/.test(CHAT_VIEW), 'onOpenTask sets state');
+  it('the composer-host predicate is single-sourced in utils/scheduleComposerNav', () => {
+    const helper = read('src/utils/scheduleComposerNav.js');
+    assert.ok(/export function shouldUseComposerScheduleNav/.test(helper), 'exported predicate');
+    assert.ok(/if \(isMobile\) return false/.test(helper), 'mobile excluded');
+    assert.ok(/return sdkMode \|\| !terminalVisible/.test(helper), 'composer only when SDK or PTY hidden');
+    assert.ok(/import \{ shouldUseComposerScheduleNav \} from '\.\.\/\.\.\/utils\/scheduleComposerNav'/.test(CHAT_VIEW), 'ChatView consumes the shared predicate');
   });
 });
 
@@ -256,9 +307,17 @@ describe('ScheduleNavButton CSS', () => {
   });
 
   it('has all required classes', () => {
-    for (const cls of ['.stPopover', '.stPopoverItem', '.stPopoverTitle', '.stTaskName', '.stCountdown', '.stNavBtn']) {
+    for (const cls of ['.stPopover', '.stPopoverItem', '.stPopoverTitle', '.stTaskName', '.stCountdown']) {
       assert.ok(NAV_CSS.includes(cls), `${cls} present`);
     }
+  });
+
+  it('trigger renders only the host-supplied class (no dead CSS-module lookup)', () => {
+    // A styles.<missing> reference would resolve to undefined and land in the DOM as the
+    // literal class token "undefined".
+    assert.ok(/className=\{navBtnClass \|\| ''\}/.test(NAV_BUTTON), 'only navBtnClass applied');
+    assert.ok(!/styles\.stNavBtn/.test(NAV_BUTTON), 'no dead stNavBtn reference');
+    assert.ok(!/\.stNavBtn/.test(NAV_CSS), 'no orphaned stNavBtn rule');
   });
 
   it('has status dot classes for every deriveTaskUiStatus value', () => {
@@ -271,10 +330,11 @@ describe('ScheduleNavButton CSS', () => {
     assert.ok(/\.stPopoverItem:hover\s*\{\s*background:\s*var\(--bg-surface\)/.test(NAV_CSS), 'visible hover bg');
   });
 
-  it('constrains ScheduleIcon size', () => {
-    assert.ok(/\.stNavBtn svg/.test(NAV_CSS), 'icon sizing rule');
-    assert.ok(/width:\s*20px/.test(NAV_CSS), 'icon width');
-    assert.ok(/height:\s*20px/.test(NAV_CSS), 'icon height');
+  it('lets the host control ScheduleIcon size (no local override)', () => {
+    // ScheduleIcon ships its own width/height and the host's button rule (e.g.
+    // ChatInputBar's .plusBtn svg) scales it — a local sizing rule would double-specify.
+    assert.ok(!/\.stNavBtn svg/.test(NAV_CSS), 'no local icon sizing rule');
+    assert.ok(/<svg viewBox="0 0 1024 1024" width="14" height="14"/.test(QUICK_MENU_ICONS), 'ScheduleIcon ships 14x14');
   });
 
   it('has tabular-nums and min-width for countdown stability', () => {

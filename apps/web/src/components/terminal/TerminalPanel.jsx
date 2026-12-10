@@ -42,6 +42,7 @@ import { normalizeCompactionConfig, assignCompactionIds } from '../../utils/cont
 import QuickAutoApproveRows from '../common/QuickAutoApproveRows';
 import ResumeSessionsRow from '../common/ResumeSessionsRow';
 import ScheduleTaskModal from '../common/ScheduleTaskModal';
+import ScheduleNavButton from '../dashboard/ScheduleNavButton';
 import { createQuickMenuHoverIntent } from '../../utils/quickMenuHoverIntent';
 import { getFileIcon } from '../../utils/fileIcons';
 import { isFileDrag, getDraggedFilePath, planFileDropInput, quotePathForTerminal, formatFolderPath } from '../../utils/fileDragDrop';
@@ -231,6 +232,9 @@ class TerminalPanel extends React.Component {
       customUltraplanEditing: null,
       presetModalVisible: false,
       scheduleModalVisible: false,
+      // initialTaskId mirrors ChatView: clicking a popover row opens the manager focused
+      // on that task; plain opens (toolbar button / quick-settings row) leave it null.
+      scheduleModalTaskId: null,
       compactionModalVisible: false,
       compactionItems: [],
       presetItems: [],
@@ -2008,6 +2012,18 @@ class TerminalPanel extends React.Component {
                 </Popconfirm>
               );
             })()}
+            {/* Scheduled-task countdown entry in the terminal toolbar (same popover as the
+                composer copy — the composer is hidden while this PTY panel is shown, so the
+                terminal hosts its own). Only when a project is bound. */}
+            {this.props.viewProject && (
+              <ScheduleNavButton
+                project={this.props.viewProject || null}
+                instance={this.props.viewInstance || null}
+                onOpenTask={(taskId) => this.setState({ scheduleModalVisible: true, scheduleModalTaskId: taskId })}
+                navBtnClass={styles.toolbarBtn}
+                popoverPlacement="top"
+              />
+            )}
             </div>
             {/* 中段：血条 portal slot；左/右两端控件分别由 toolbarLeft / toolbarRight 包裹，
                 slot 在中间用 flex-basis 200 + flex-shrink 1 自适应左右控件之间的空间，封顶 200px */}
@@ -2211,11 +2227,12 @@ class TerminalPanel extends React.Component {
         {/* Scheduled-task manager (shared component with the chat input bar). */}
         <ScheduleTaskModal
           open={this.state.scheduleModalVisible}
-          onClose={() => this.setState({ scheduleModalVisible: false })}
+          onClose={() => this.setState({ scheduleModalVisible: false, scheduleModalTaskId: null })}
           project={this.props.viewProject || null}
           instance={this.props.viewInstance || null}
           serverTimezone={this.props.serverTimezone || null}
           onResumeSession={this.props.onResumeSession}
+          initialTaskId={this.state.scheduleModalTaskId}
         />
 
         {/* 添加快捷方式弹窗 */}

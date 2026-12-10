@@ -13,6 +13,7 @@ import { UltraplanIcon, UploadIcon, TrashIcon, ScheduleIcon, ZapIcon, CompressIc
 import QuickAutoApproveRows from '../common/QuickAutoApproveRows';
 import ResumeSessionsRow from '../common/ResumeSessionsRow';
 import SlashCommandMenu from './SlashCommandMenu';
+import ScheduleNavButton from '../dashboard/ScheduleNavButton';
 import { getFileIcon } from '../../utils/fileIcons';
 import { isFileDrag, getDraggedEntry, formatFolderPath } from '../../utils/fileDragDrop';
 import { createQuickMenuHoverIntent } from '../../utils/quickMenuHoverIntent';
@@ -63,7 +64,7 @@ const SPEECH_LANG_MAP = {
   tr: 'tr-TR', uk: 'uk-UA',
 };
 
-function ChatInputBar({ inputRef, inputEmpty, inputSuggestion, terminalVisible, sdkMode, onKeyDown, onChange, onSend, onStop, onSuggestionClick, onUploadPath, onAttachPath, presetItems, onPresetSend, onOpenPresetModal, onOpenUltraPlan, onOpenScheduleModal, onOpenCompactionSettings, compactionCount, onClearContext, isStreaming, turnActive, pendingImages, onRemovePendingImage, pendingQuotes, onRemovePendingQuote, uploadingItems, sendDeferred, onUploadStart, onUploadEnd, setContextBarSlot, autoApproveSeconds, onAutoApproveChange, planAutoApproveSeconds, onPlanAutoApproveChange, askAutoAnswerMinutes, onAskAutoAnswerChange, onClearContextNow, ultraplanPopover, agentTeamEnabled, onResumeSession, viewProject, attachedSid, slashMenuOpen, slashMenuGroups, slashMenuActiveIndex, slashMenuLoading, onSlashMenuHover, onSlashMenuSelect, onSlashMenuClose, proxyChip, promptNavPopover }) {
+function ChatInputBar({ inputRef, inputEmpty, inputSuggestion, terminalVisible, sdkMode, onKeyDown, onChange, onSend, onStop, onSuggestionClick, onUploadPath, onAttachPath, presetItems, onPresetSend, onOpenPresetModal, onOpenUltraPlan, onOpenScheduleModal, onOpenCompactionSettings, compactionCount, onClearContext, isStreaming, turnActive, pendingImages, onRemovePendingImage, pendingQuotes, onRemovePendingQuote, uploadingItems, sendDeferred, onUploadStart, onUploadEnd, setContextBarSlot, autoApproveSeconds, onAutoApproveChange, planAutoApproveSeconds, onPlanAutoApproveChange, askAutoAnswerMinutes, onAskAutoAnswerChange, onClearContextNow, ultraplanPopover, agentTeamEnabled, onResumeSession, viewProject, attachedSid, slashMenuOpen, slashMenuGroups, slashMenuActiveIndex, slashMenuLoading, onSlashMenuHover, onSlashMenuSelect, onSlashMenuClose, proxyChip, promptNavPopover, scheduleNavProps }) {
   // SDK-layout switch: true under --sdk (composer always mounted), or under --terminal
   // while the PTY terminal is hidden (chat-only layout aligned with --sdk). When true,
   // the prompt-nav button renders in the left cluster (replacing mic) and mic moves to
@@ -808,6 +809,18 @@ function ChatInputBar({ inputRef, inputEmpty, inputSuggestion, terminalVisible, 
                 />
               </button>
             </Popover>
+          )}
+          {/* Scheduled-task countdown entry: lives in the composer toolbar when the composer
+              is the visible input surface (SDK layout / chat-only terminal layout); in the
+              PTY-terminal layout the terminal's own toolbar hosts a copy instead (the
+              composer is not rendered then). scheduleNavProps is null whenever the terminal
+              toolbar hosts it, so the entry never double-renders. */}
+          {scheduleNavProps && (
+            <ScheduleNavButton
+              {...scheduleNavProps}
+              navBtnClass={styles.plusBtn}
+              popoverPlacement="topLeft"
+            />
           )}
           {!isMobile && onClearContextNow && (() => {
             // 与终端工具栏清空按钮同款 Popconfirm 气泡确认（非居中 Modal）：
