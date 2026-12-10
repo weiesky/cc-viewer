@@ -1,0 +1,110 @@
+.changeset/schedule-composer-alarm.md
+  s_17f7f2581ae91d::t_deb389653e9d14 5
+  s_17f7f2581ae91d::t_729a5d54e9392d 1-4
+apps/web/test/schedule-nav-button.test.js
+  s_17f7f2581ae91d::t_3f91a25a32bffa 22
+  s_17f7f2581ae91d::t_cc8c12bd5c8f1a 157-160,165-167
+  s_17f7f2581ae91d::t_d5bd1f66a8227f 123-135,137-138,141-156,161-164,168-173,183-188,321
+  s_17f7f2581ae91d::t_01371dc58a4113 310
+  s_17f7f2581ae91d::t_70e883cea80190 18
+  s_17f7f2581ae91d::t_1b0e058cfbf602 3-4
+  s_17f7f2581ae91d::t_11b07f8bf7c0c0 23
+  s_17f7f2581ae91d::t_dc307096a9fd7b 315-320
+  s_17f7f2581ae91d::t_d83a905d318257 333-337
+  s_17f7f2581ae91d::t_59e5cfe94cd9f9 121-122,136
+  s_17f7f2581ae91d::t_249a7a11757561 322
+apps/web/src/components/chat/ChatView.jsx
+  s_17f7f2581ae91d::t_67e25b02cfd2bb 6953
+  s_17f7f2581ae91d::t_d1f52e2df0b65f 6954-6957
+  s_17f7f2581ae91d::t_30867dfba15037 5744
+  s_17f7f2581ae91d::t_cef29e31137c66 18
+  s_17f7f2581ae91d::t_87a27fc93031ca 5745-5747
+  s_17f7f2581ae91d::t_ac39042eba44e2 422
+  s_17f7f2581ae91d::t_c21358fceef1c7 5804-5813
+apps/web/src/utils/scheduleComposerNav.js
+  s_17f7f2581ae91d::t_417535d1594915 1-19
+history.md
+  s_17f7f2581ae91d::t_690cd61d5d807f 6
+  s_17f7f2581ae91d::t_b3854e2c8100d9 5
+apps/web/src/components/dashboard/ScheduleNavButton.jsx
+  s_17f7f2581ae91d::t_807bade7788cb5 14-19
+  s_17f7f2581ae91d::t_e6a44098b3ea95 34
+  s_17f7f2581ae91d::t_b887db91a58998 152
+  s_17f7f2581ae91d::t_174e7236d8f057 159
+apps/web/src/components/terminal/TerminalPanel.jsx
+  s_17f7f2581ae91d::t_68fa31b22db5c5 235-237
+  s_17f7f2581ae91d::t_6d4cc209c32461 2015-2026
+  s_17f7f2581ae91d::t_73cb5a2a59b482 2230,2235
+  s_17f7f2581ae91d::t_c36a09bf3404eb 45
+apps/web/src/components/dashboard/ScheduleNavButton.module.css
+  s_17f7f2581ae91d::t_832a6560536756 1-2
+apps/web/src/components/chat/ChatInputBar.jsx
+  s_17f7f2581ae91d::t_a831055af70f9f 16
+  s_17f7f2581ae91d::t_040d945ae000a3 813-818,822
+  s_17f7f2581ae91d::t_a4ae1da4414330 819-821,823-824
+  s_17f7f2581ae91d::t_82bb8c61a2e735 67
+apps/web/src/components/common/quickMenuIcons.jsx
+  s_17f7f2581ae91d::t_1dce6c014dc5e5 89-90,93-99
+apps/web/src/utils/scheduleNav.js
+  s_17f7f2581ae91d::t_a398ad419887c3 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9a2cc215c0f450d52a17b7b50bfa3b18421678c5",
+  "prompts": {},
+  "sessions": {
+    "s_17f7f2581ae91d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9520f0ac-59d5-4232-91a7-88ef6297b30e",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01371dc58a4113": 4,
+    "t_040d945ae000a3": 8,
+    "t_11b07f8bf7c0c0": 8,
+    "t_174e7236d8f057": 8,
+    "t_1b0e058cfbf602": 8,
+    "t_1dce6c014dc5e5": 4,
+    "t_24f86f362f6bae": 8,
+    "t_30867dfba15037": 8,
+    "t_34a208d244fd78": 4,
+    "t_3f91a25a32bffa": 4,
+    "t_417535d1594915": 8,
+    "t_588899846fde9e": 4,
+    "t_59e5cfe94cd9f9": 4,
+    "t_67e25b02cfd2bb": 8,
+    "t_68fa31b22db5c5": 8,
+    "t_690cd61d5d807f": 4,
+    "t_6d4cc209c32461": 8,
+    "t_70e883cea80190": 4,
+    "t_729a5d54e9392d": 4,
+    "t_73cb5a2a59b482": 8,
+    "t_7e6df8cc83d1c7": 4,
+    "t_807bade7788cb5": 8,
+    "t_82bb8c61a2e735": 4,
+    "t_832a6560536756": 8,
+    "t_83879baaeae64b": 8,
+    "t_87a27fc93031ca": 8,
+    "t_a398ad419887c3": 8,
+    "t_a4ae1da4414330": 4,
+    "t_a831055af70f9f": 4,
+    "t_ac39042eba44e2": 8,
+    "t_b3854e2c8100d9": 8,
+    "t_b887db91a58998": 4,
+    "t_c21358fceef1c7": 8,
+    "t_c36a09bf3404eb": 8,
+    "t_cc8c12bd5c8f1a": 8,
+    "t_cef29e31137c66": 8,
+    "t_d1f52e2df0b65f": 4,
+    "t_d5bd1f66a8227f": 8,
+    "t_d83a905d318257": 4,
+    "t_dc307096a9fd7b": 8,
+    "t_deb389653e9d14": 8,
+    "t_e6a44098b3ea95": 8
+  }
+}
