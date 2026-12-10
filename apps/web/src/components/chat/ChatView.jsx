@@ -4584,7 +4584,9 @@ class ChatView extends React.Component {
       if (this._unmounted) return;
       // A new turn started mid-way (queue drain immediately starts one) → abandon this checkpoint.
       if (this.props.turnActive || this.props.isStreaming) return;
-      if (this.state.queuedMessages && this.state.queuedMessages.length > 0) return;
+      // A live queued item is about to drain and start a turn — but a parked `restored`
+      // (restart-survivor) bubble never auto-drains, so it must NOT suppress the checkpoint.
+      if (this.state.queuedMessages && this.state.queuedMessages.some((m) => !m.restored)) return;
       if (!this._compactionArmed()) return;
       const reading = this._collectCompactionReading();
       // Reading unavailable, or the same one as last counted → wait for the next. The fingerprint (reading.key = source|tokens|max|ts)
@@ -6794,7 +6796,13 @@ class ChatView extends React.Component {
             {this.state.queuedMessages.length > 0 && (
               <div className={styles.queueBubbleStack} role="status" aria-label={t('ui.chatInput.queueHint')}>
                 {this.state.queuedMessages.map((item) => (
-                  <div className={`${styles.queueBubble} ${item.status === 'dispatching' ? styles.queueBubbleDispatching : ''}`} key={item.id} title={item.text} aria-busy={item.status === 'dispatching'}>
+                  <div className={`${styles.queueBubble} ${item.status === 'dispatching' ? styles.queueBubbleDispatching : ''} ${item.restored ? styles.queueBubbleRestored : ''}`} key={item.id} title={item.text} aria-busy={item.status === 'dispatching'}>
+                    {item.restored && (
+                      <span
+                        className={`${styles.queueBubbleRestoredChip} ${item.restoredUncertain ? styles.queueBubbleRestoredUncertain : ''}`}
+                        title={t(item.restoredUncertain ? 'ui.chatInput.queueRestoredUncertain' : 'ui.chatInput.queueRestored')}
+                      >{t(item.restoredUncertain ? 'ui.chatInput.queueRestoredUncertain' : 'ui.chatInput.queueRestored')}</span>
+                    )}
                     <span className={styles.queueBubbleText}>{item.text}</span>
                     <button
                       type="button"

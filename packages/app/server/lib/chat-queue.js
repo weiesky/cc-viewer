@@ -35,6 +35,9 @@
 
 import { reportSwallowed } from '../lib/error-report.js';
 import { bracketPasteSubmit, sanitizeInbound } from './im/im-bridge-core.js';
+import * as queueStore from './queue-store.js';
+
+const MAX_PERSIST_TEXT_LEN = queueStore.MAX_PERSIST_TEXT_LEN;
 
 const MAX_ITEMS = 50;             // im-bridge-core MAX_QUEUE parity
 const STOP_ESC_DELAY_MS = 50;     // focus-in → ESC gap, mirrors ChatView's STOP_FOCUS_IN_ESC_DELAY_MS
@@ -49,6 +52,10 @@ const SCOPE_KEYS = ['project', 'sessionId', 'instanceKey'];
 // Injected deps (see initChatQueue). Null until wired; every public entry no-ops safely then.
 let _deps = null;
 let _items = [];            // [{ id, text, ts, anchor }] queued FIFO (dispatching item is NOT here)
+let _restored = [];         // [{ id, text, ts, anchor, restoredUncertain? }] items recovered from disk after a
+                            // server restart. Kept OUT of the FIFO so they are NEVER auto-drained into a
+                            // (possibly wrong / brand-new) conversation; the user explicitly sends or removes
+                            // them. Merged read-only into snapshots with `restored: true`.
 let _dispatch = null;       // { item, index } single dispatch slot: at most one item is dispatching
 let _injecting = false;     // single-flight guard around one bracket-paste inject sequence
 let _rescueTimer = null;    // stale-busy rescue timer
@@ -56,6 +63,8 @@ let _pollTimer = null;      // active idle-poll interval (single slot — see _p
 let _escTimer = null;       // sendNow's focus-in → ESC gap timer
 let _suppressDrain = false; // Stop pressed → park the queue until a new turn starts
 let _gen = 0;               // generation counter: clear()/stop() invalidate in-flight injects
+let _restartIntent = false; // set by the restart handler before launchRestart: stop() keeps the
+                            // persisted file across a self-restart/update instead of deleting it.
 
 /**
  * @param {object} deps
@@ -68,6 +77,8 @@ let _gen = 0;               // generation counter: clear()/stop() invalidate in-
  * @param {function} [deps.hasExternalInjection] — () => boolean (IM bridge injection slot busy)
  * @param {function} [deps.hasLivePtyFor] — (anchor) => boolean|undefined; false only when
  *   the exact target is provably dead. Unknown/unavailable means a transient write failure.
+ * @param {function} [deps.cwdForAnchor] — (anchor) => string|undefined; resolves the anchor's
+ *   ABSOLUTE cwd (restart-stable), used to disambiguate same-basename projects on restore.
  * @param {function} deps.broadcastWs — (msg:object, item?:object) => void
  *   `item` is the sanitized snapshot item that triggered the change (routing hint for the
  *   per-view broadcast upgrade); the message itself carries `scope` when one is known.
@@ -79,6 +90,70 @@ export function initChatQueue(deps) {
 /** Whether initChatQueue has wired the deps (enqueue() returns null until then). */
 export function isInitialized() {
   return _deps != null;
+}
+
+/** Whether an id belongs to a parked restored (restart-survivor) item — server.js routes its
+ *  send-now/remove to the re-anchoring restored verbs instead of the live-FIFO ones. */
+export function isRestored(id) {
+  return _restored.some((it) => it.id === id);
+}
+
+// ─── Restart persistence (disk mirror) ───────────────────────────────────────────────────
+// The PTY busy queue is a single global FIFO (see the KNOWN LIMITATION note on _safeToInject),
+// so the persisted file uses an empty scope key. The in-memory queue stays authoritative; the
+// file is a best-effort mirror that only a server restart reads back.
+
+/** Mark that the upcoming stop() is part of a self-restart/update — keep the persisted queue
+ *  so the replacement process can restore it. Called by the restart handler before launchRestart. */
+export function markRestartIntent() { _restartIntent = true; }
+
+/** Undo markRestartIntent when launchRestart itself failed (no replacement is coming) — otherwise
+ *  a later deliberate stop would wrongly keep the file and resurrect abandoned prompts. */
+export function clearRestartIntent() { _restartIntent = false; }
+
+/** Write-through the current queue (live FIFO + dispatch slot + restored) to disk. */
+function _persistNow(phase) {
+  if (!_deps) return;
+  try {
+    queueStore.saveQueueStore('pty', null, {
+      items: [..._restored, ..._items],
+      dispatch: _dispatch ? { item: _dispatch.item, phase: phase || (_injecting ? 'writing' : 'selected') } : null,
+    });
+  } catch (err) { reportSwallowed('chat-queue.persist', err); }
+}
+
+/**
+ * Hydrate `_restored` from disk after a server restart. Called once at init (terminalWss may
+ * not exist yet — no broadcast; the reconnect replay surfaces the items). Restored items are
+ * validated/re-sanitized by queue-store and parked (never auto-drained). Read-only w.r.t. disk.
+ */
+export function hydrateRestoredQueue() {
+  if (!_deps) return;
+  let adopted = [];
+  try { adopted = queueStore.adoptOrphanedQueues('pty'); } catch (err) { reportSwallowed('chat-queue.hydrate', err); return; }
+  const seen = new Set([..._restored, ..._items].map((i) => i.id));
+  for (const { items, dispatch } of adopted) {
+    for (const it of items) {
+      if (seen.has(it.id)) continue;
+      seen.add(it.id);
+      _restored.push({ ...it });
+    }
+    if (dispatch && dispatch.item && !seen.has(dispatch.item.id)) {
+      seen.add(dispatch.item.id);
+      // `selected` (no bytes sent) → plain parked; `writing` (paste may have landed) → flag it.
+      _restored.push({ ...dispatch.item, restoredUncertain: dispatch.phase === 'writing' });
+    }
+  }
+  // Persist the adopted set under THIS process's ownership so a second restart re-adopts it,
+  // and so the orphan files (now consumed) don't linger.
+  if (adopted.length) _persistNow();
+}
+
+/** Remove the persisted file (deliberate stop / queue-clear / session switch). Honors the
+ *  restart-intent flag so a self-restart keeps the queue for the replacement process. */
+function _deletePersisted() {
+  if (_restartIntent) return;
+  try { queueStore.deleteQueueStore('pty', null); } catch (err) { reportSwallowed('chat-queue.persist-delete', err); }
 }
 
 function _normalizeScope(anchor) {
@@ -112,30 +187,74 @@ function _matchesScope(itemAnchor, filter) {
 
 /** Snapshot shape: public fields + derived status + sanitized anchor, never internal flags. */
 function _publicItem(item, status) {
-  return {
+  const out = {
     id: item.id,
     text: item.text,
     ts: item.ts,
     status,
     anchor: _scopeOf(item),
   };
+  // `restored` rides alongside the (unchanged) queued|dispatching status enum: a restored item
+  // being sent is 'dispatching' AND restored, so provenance survives the dispatch transition.
+  if (item.restoredUncertain) out.restoredUncertain = true;
+  return out;
+}
+
+/** A restored (parked) item as a snapshot entry: 'queued' status + the restored flag. */
+function _publicRestoredItem(item) {
+  return { ..._publicItem(item, 'queued'), restored: true };
 }
 
 /**
- * Server-authoritative queue snapshot. `anchor` optionally filters to one view scope (all
- * supplied fields must match; unscoped items never match a scoped filter). Default call keeps
- * the historical "whole queue" behavior. The dispatching item stays in FIFO position with
- * status 'dispatching'; the rest are 'queued'.
+ * Live-only snapshot (no restored items). Used by the /compact fairness probe so a parked
+ * restored bubble doesn't permanently block compaction injection.
  */
-export function getSnapshot(anchor) {
+function _liveSnapshot(anchor) {
   const filter = _normalizeScope(anchor);
   const scoped = _hasScope(filter);
   const include = (item) => !scoped || _matchesScope(item.anchor, filter);
   const snapshot = _items.filter(include).map((item) => _publicItem(item, 'queued'));
   if (!_dispatch || !include(_dispatch.item)) return snapshot;
   const before = _items.slice(0, _dispatch.index).filter(include).length;
-  snapshot.splice(Math.max(0, Math.min(before, snapshot.length)), 0, _publicItem(_dispatch.item, 'dispatching'));
+  const dispatchEntry = _publicItem(_dispatch.item, 'dispatching');
+  if (_dispatch.restored) dispatchEntry.restored = true; // keep provenance through the dispatch transition
+  snapshot.splice(Math.max(0, Math.min(before, snapshot.length)), 0, dispatchEntry);
   return snapshot;
+}
+
+/**
+ * Server-authoritative queue snapshot. `anchor` optionally filters to one view scope (all
+ * supplied fields must match; unscoped items never match a scoped filter). Default call keeps
+ * the historical "whole queue" behavior. The dispatching item stays in FIFO position with
+ * status 'dispatching'; the rest are 'queued'. Parked restored items (restart survivors) are
+ * appended read-only with `restored: true` — they are NOT part of the auto-drain FIFO.
+ */
+export function getSnapshot(anchor) {
+  const snapshot = _liveSnapshot(anchor);
+  const filter = _normalizeScope(anchor);
+  const scoped = _hasScope(filter);
+  // Resolve the VIEW's cwd once for same-basename disambiguation of restored items.
+  const viewCwd = _viewCwd(anchor);
+  for (const item of _restored) {
+    if (scoped && !_matchesScope(item.anchor, filter)) continue;
+    if (!_cwdMatches(item.anchor, viewCwd)) continue; // same basename, different workspace → hide
+    snapshot.push(_publicRestoredItem(item));
+  }
+  return snapshot;
+}
+
+/** Resolve an anchor's absolute cwd via the injected probe (undefined when unwired/unknown). */
+function _viewCwd(anchor) {
+  if (typeof _deps?.cwdForAnchor !== 'function') return undefined;
+  try { return _deps.cwdForAnchor(anchor) || undefined; } catch { return undefined; }
+}
+
+/** A restored item matches the view's workspace unless BOTH carry a cwd AND they differ. When
+ *  either cwd is unknown we fall back to the (basename) project match — fail-open for visibility. */
+function _cwdMatches(itemAnchor, viewCwd) {
+  const itemCwd = itemAnchor && typeof itemAnchor.cwd === 'string' ? itemAnchor.cwd : null;
+  if (!itemCwd || !viewCwd) return true;
+  return itemCwd === viewCwd;
 }
 
 /**
@@ -174,11 +293,18 @@ function _broadcastRejected(reason, item, anchor) {
 }
 
 function _makeItem(text, anchor) {
+  const a = anchor ? { ...anchor } : null;
+  // Stamp the restart-stable absolute cwd so a restored item (whose instanceKey is dead) can be
+  // matched to the RIGHT workspace even when two projects share a basename (`/a/work` vs `/b/work`).
+  if (a && !a.cwd && typeof _deps?.cwdForAnchor === 'function') {
+    try { const cwd = _deps.cwdForAnchor(a); if (typeof cwd === 'string' && cwd) a.cwd = cwd; }
+    catch (err) { reportSwallowed('chat-queue.cwd-resolve', err); }
+  }
   return {
     id: 'q_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
     text,
     ts: Date.now(),
-    anchor: anchor || null,   // { project, sessionId, instanceKey[, strictAnchor] } (2026-10-05)
+    anchor: a,   // { project, sessionId, instanceKey[, strictAnchor][, cwd] } (2026-10-05)
   };
 }
 
@@ -232,17 +358,27 @@ function _safeToInject() {
  * failed dispatch can be restored there (never silently promoted to the head).
  */
 function _startDispatch(item, index) {
-  _dispatch = { item, index };
-  _broadcast(item, 'dispatching');
+  _dispatch = { item, index, restored: !!item._restoredOrigin };
+  _persistNow('selected'); // slot taken, no bytes written yet — safe to restore as parked on crash
+  _broadcast(_dispatch.restored ? _publicRestoredItem(item) : item, 'dispatching');
 }
 
-/** Put the dispatching item back at its original FIFO position (poll timeout / write failure). */
+/** Put the dispatching item back: to its FIFO slot (normal) or to the parked restored list
+ *  (a restart-survivor send-now that failed — NEVER back into the auto-drain FIFO). */
 function _restoreDispatch() {
   if (!_dispatch) return false;
-  const { item, index } = _dispatch;
+  const { item, index, restored } = _dispatch;
   _dispatch = null;
+  if (restored) {
+    delete item._restoredOrigin;
+    _restored.push(item);
+    _persistNow();
+    _broadcast(_publicRestoredItem(item), 'queued');
+    return true;
+  }
   const at = Math.max(0, Math.min(index, _items.length));
   _items.splice(at, 0, item);
+  _persistNow(); // slot cleared, item back in the FIFO
   _broadcast(item, 'queued');
   return true;
 }
@@ -257,8 +393,12 @@ function _targetGone(item) {
 /** Resolve a failed dispatch without resurrecting a superseded item or poisoning FIFO. */
 function _failDispatch(item, gen, tag) {
   if (gen !== _gen || !_dispatch || _dispatch.item.id !== item.id) return;
+  // A restored (restart-survivor) send-now never drops the item on a dead/failed target — it
+  // returns to the parked restored list so the user can retry against a live conversation.
+  if (_dispatch.restored) { _restoreDispatch(); return; }
   if (!_targetGone(item)) { _restoreDispatch(); return; }
   _dispatch = null;
+  _persistNow(); // dispatch slot cleared (item dropped for a dead target)
   _broadcast(item, 'dispatching');
   reportSwallowed('chat-queue.target-gone', new Error('queued prompt target is no longer live'));
   _broadcastRejected('target-gone', item, item.anchor);
@@ -285,6 +425,7 @@ function _writeDispatch(item, gen, tag) {
     ? (chunks, done, opts) => _deps.writeToPtySequentialFor(chunks, done, { ...(opts || {}), strict }, item.anchor)
     : _deps.writeToPtySequential;
   _injecting = true;
+  _persistNow('writing'); // bytes are about to hit the PTY — a crash here is "may have been sent"
   try {
     write(bracketPasteSubmit(item.text), (ok) => {
       _injecting = false;
@@ -292,6 +433,7 @@ function _writeDispatch(item, gen, tag) {
       if (!_dispatch || _dispatch.item.id !== item.id) return;
       if (ok) {
         _dispatch = null;
+        _persistNow(); // delivered — dispatch slot cleared
         _broadcast(item, 'dispatching');
         return;
       }
@@ -356,8 +498,18 @@ function _pollUntilSafe(fn, onTimeout, probe) {
  */
 export function enqueue(text, anchor) {
   if (!_deps) return null;
-  const clean = sanitizeInbound(text == null ? '' : String(text)).trim();
+  let clean = sanitizeInbound(text == null ? '' : String(text)).trim();
   if (!clean) return null;
+  // Cap length at the persistence limit so a queued prompt is NEVER silently truncated on
+  // restore — what's queued is exactly what comes back. Over-length is rejected like queue-full.
+  // strictAnchor items (scheduled tasks / remote prompts) are never persisted, so the cap would
+  // be a pure new failure for them — exempt them.
+  const isStrictAnchor = !!(anchor && anchor.strictAnchor);
+  if (!isStrictAnchor && clean.length > MAX_PERSIST_TEXT_LEN) {
+    console.warn('[chat-queue] message over persistence length cap, rejecting');
+    _broadcastRejected('full', null, anchor);
+    return null;
+  }
   // The dispatch slot is still an outstanding message: count it against the cap.
   if (_items.length + (_dispatch ? 1 : 0) >= MAX_ITEMS) {
     // Negative ack: the frontend cleared the composer optimistically — never fail silently.
@@ -367,6 +519,7 @@ export function enqueue(text, anchor) {
   }
   const item = _makeItem(clean, anchor);
   _items.push(item);
+  _persistNow(); // write-through: the composer already cleared, so this is the only copy
   _clearRescueTimer();
   _broadcast(item, 'queued');
   let streaming = false;
@@ -398,6 +551,21 @@ export function remove(id, anchor) {
     _broadcast(_dispatch.item, 'dispatching');
     return false;
   }
+  // Restored (restart-parked) items live outside the FIFO; removing one never touches _items.
+  const rIdx = _restored.findIndex((it) => it.id === id);
+  if (rIdx >= 0) {
+    const candidate = _restored[rIdx];
+    // Same scope AND same workspace (cwd) required — a same-basename twin view must not delete
+    // another workspace's parked prompt.
+    if (!_matchesScope(candidate.anchor, _normalizeScope(anchor)) || !_cwdMatches(candidate.anchor, _viewCwd(anchor))) {
+      _broadcast(_publicRestoredItem(candidate), 'queued');
+      return false;
+    }
+    const [removed] = _restored.splice(rIdx, 1);
+    _persistNow();
+    _broadcast(_publicRestoredItem(removed), 'queued');
+    return true;
+  }
   const idx = _items.findIndex((it) => it.id === id);
   if (idx < 0) return false;
   const item = _items[idx];
@@ -408,6 +576,7 @@ export function remove(id, anchor) {
   _items.splice(idx, 1);
   // Keep the dispatch slot's remembered FIFO position meaningful after a removal ahead of it.
   if (_dispatch && idx < _dispatch.index) _dispatch.index -= 1;
+  _persistNow();
   _broadcast(item, 'queued');
   return true;
 }
@@ -427,14 +596,19 @@ export function clear(anchor) {
     _clearRescueTimer();
     _clearPollTimer();
     _clearEscTimer();
-    const hadState = !!_dispatch || _items.length > 0;
+    const hadState = !!_dispatch || _items.length > 0 || _restored.length > 0;
     _dispatch = null;
     _items = [];
+    _restored = [];
+    _persistNow(); // mirror the (now empty) queue; restart-intent decides file deletion in stop()
     if (hadState) _broadcast();
     return;
   }
 
   // Scoped clear: keep other views' queued items AND their in-flight dispatch untouched.
+  // Restored (restart-parked) items are EXEMPT — they survived a restart and must not be
+  // silently dropped by an unrelated session/workspace switch (they'd become invisible
+  // zombies the client already cleared locally).
   let removedQueued = false;
   const dispatchIndex = _dispatch ? _dispatch.index : 0;
   let removedBeforeDispatch = 0;
@@ -460,10 +634,15 @@ export function clear(anchor) {
     _dispatch = null;
   }
   if (_items.length === 0 && !_dispatch) _clearRescueTimer();
+  _persistNow(); // mirror the surviving queue (restored items are kept, not persisted away)
   if (removedQueued || droppedItem) {
     // A dropped dispatch carries its own scope; a pure queued-item clear is scoped by the
     // filter itself (synthetic trigger, no item second argument).
     _broadcast(droppedItem || { anchor: filter }, droppedItem ? 'dispatching' : undefined);
+  } else if (_restored.length) {
+    // The client already wiped its local queue on the switch (ChatView.jsx). If we skipped any
+    // restored items, rebroadcast so they resurface instead of becoming invisible server-side.
+    _broadcast({ anchor: filter });
   }
 }
 
@@ -506,10 +685,54 @@ export function sendNow(id, anchor) {
   } catch { return false; }
   if (queuedIdx < 0) return false;
   const [item] = _items.splice(queuedIdx, 1);
+  // NOTE: no persist here — _runSendNow → _startDispatch persists the slot claim ('selected').
+  // A persist in this gap (item spliced out, slot not yet claimed) would write a snapshot that
+  // contains the item NOWHERE, so a kill in that window would lose it.
+  _runSendNow(item, queuedIdx);
+  return true;
+}
+
+/**
+ * Send a parked restored (restart-survivor) item NOW, into the caller's CURRENT conversation.
+ * The stored anchor's instanceKey is dead after a restart, so the item is RE-ANCHORED to the
+ * requesting view's `{project, instanceKey}` — this is what makes "立即追加" land in the
+ * conversation the user is actually looking at, not a stale/ambiguous target. On any failure
+ * the item returns to the parked restored list (never the auto-drain FIFO).
+ */
+export function sendRestoredNow(id, callerAnchor) {
+  if (!_deps) return false;
+  if (_dispatch && _dispatch.item.id === id) { _broadcast(_publicRestoredItem(_dispatch.item), 'dispatching'); return false; }
+  const rIdx = _restored.findIndex((it) => it.id === id);
+  if (rIdx < 0) return false;
+  const candidate = _restored[rIdx];
+  // Same-basename guard: refuse to send a prompt recovered for workspace A into workspace B's
+  // conversation. Compared on the restart-stable absolute cwd; unknown cwd falls back to allow.
+  if (!_cwdMatches(candidate.anchor, _viewCwd(callerAnchor))) { _broadcast(_publicRestoredItem(candidate), 'queued'); return false; }
+  if (_dispatch || _injecting || _pollTimer) { _broadcast(_publicRestoredItem(candidate), 'queued'); return false; }
+  try { if (_deps.hasExternalInjection && _deps.hasExternalInjection()) { _broadcast(_publicRestoredItem(candidate), 'queued'); return false; } }
+  catch { return false; }
+  const [item] = _restored.splice(rIdx, 1);
+  // Re-anchor to the caller's live view scope (drop the dead instanceKey, keep project + cwd).
+  const ca = _normalizeScope(callerAnchor);
+  const newAnchor = {};
+  if (ca.project) newAnchor.project = ca.project;
+  if (ca.instanceKey) newAnchor.instanceKey = ca.instanceKey;
+  if (item.anchor && item.anchor.sessionId) newAnchor.sessionId = item.anchor.sessionId;
+  if (item.anchor && item.anchor.cwd) newAnchor.cwd = item.anchor.cwd;
+  item.anchor = Object.keys(newAnchor).length ? newAnchor : item.anchor;
+  item._restoredOrigin = true; // dispatch failure must return this to _restored, not the FIFO
+  _runSendNow(item, 0);
+  return true;
+}
+
+/** Shared send-now dispatch body: moves `item` into the dispatch slot and drives the
+ *  interrupt / idle-poll / inject lifecycle. Failures restore via `_restoreDispatch`, which
+ *  honors the item's restored origin. */
+function _runSendNow(item, fromIndex) {
   _clearRescueTimer();
 
   const gen = _gen; // a clear()/stop() mid-flight invalidates the completion handlers below
-  _startDispatch(item, queuedIdx);
+  _startDispatch(item, fromIndex);
 
   const inject = () => {
     if (gen !== _gen) return;
@@ -628,7 +851,10 @@ export function onStreamingActivated() {
 }
 
 /** Server shutdown: drop timers AND queue state — parked items belong to the dying session
- *  and must not drain into the fresh PTY after a stop/start cycle. */
+ *  and must not drain into the fresh PTY after a stop/start cycle.
+ *  Persistence: on a deliberate stop the persisted file is deleted (the user walked away);
+ *  on a self-restart/update (restartIntent set by the restart handler) the file is KEPT so
+ *  the replacement process can restore the parked queue. */
 export function stop() {
   _clearRescueTimer();
   _clearPollTimer();
@@ -636,8 +862,10 @@ export function stop() {
   _injecting = false;
   _dispatch = null;
   _items = [];
+  _restored = [];
   _suppressDrain = false;
   _gen++;
+  _deletePersisted();
 }
 
 const RESUME_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -764,17 +992,17 @@ export function injectCommand(text, anchor) {
       try { live = _deps.hasLivePtyFor(a); } catch (err) { reportSwallowed('chat-queue.liveness-probe', err); live = undefined; }
       if (live === false) { resolve({ ok: false, reason: 'target-gone' }); return; }
     }
-    // Fairness: refuse to jump ahead of queued user messages for the same scope.
-    if (typeof _deps.getQueueSnapshot === 'function') {
-      let qlen = 0;
-      try { const snap = _deps.getQueueSnapshot(a); qlen = Array.isArray(snap) ? snap.length : 0; } catch (err) { reportSwallowed('chat-queue.queue-probe', err); qlen = 0; }
-      if (qlen > 0) { resolve({ ok: false, reason: 'busy' }); return; }
-    }
+    // Fairness: refuse to jump ahead of queued user messages for the same scope. Live-only:
+    // a parked restored (restart-survivor) bubble must NOT permanently block compaction.
+    const qlen = _liveSnapshot(a).length;
+    if (qlen > 0) { resolve({ ok: false, reason: 'busy' }); return; }
     resolve(_injectTextWhenIdle(clean, a, { strict: true }));
   });
 }
 
 export function __resetForTests() {
   stop();
+  _restored = [];
+  _restartIntent = false;
   _deps = null;
 }

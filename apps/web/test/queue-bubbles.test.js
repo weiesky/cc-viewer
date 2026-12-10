@@ -122,9 +122,22 @@ describe('queue bubbles — render block', () => {
 
 describe('queue bubbles — CSS', () => {
   it('all bubble classes exist', () => {
-    for (const cls of ['.queueBubbleStack', '.queueBubble', '.queueBubbleText', '.queueBubbleSendNow', '.queueBubbleRemove']) {
+    for (const cls of ['.queueBubbleStack', '.queueBubble', '.queueBubbleText', '.queueBubbleSendNow', '.queueBubbleRemove', '.queueBubbleRestored', '.queueBubbleRestoredChip']) {
       assert.ok(css.includes(cls), `${cls} rule exists`);
     }
+  });
+
+  it('renders a restart-survivor (restored) chip off item.restored, without disabling the buttons', () => {
+    // The restored chip is driven by the orthogonal `restored` flag (not a third status), so a
+    // restored item stays send-now-able / removable while it is NOT dispatching.
+    assert.ok(jsx.includes('item.restored'), 'bubble branch reads item.restored');
+    assert.ok(jsx.includes('styles.queueBubbleRestoredChip'), 'restored chip has a style hook');
+    assert.ok(jsx.includes("'ui.chatInput.queueRestored'"), 'restored chip label is i18n');
+    assert.ok(jsx.includes("'ui.chatInput.queueRestoredUncertain'"), 'restored-uncertain chip label is i18n');
+    assert.ok(jsx.includes('item.restoredUncertain'), 'restored-uncertain variant is rendered');
+    assert.ok(css.includes('.queueBubbleRestoredUncertain'), 'restored-uncertain chip has a style');
+    // The actionability gates stay on the dispatching status only — restored does NOT disable.
+    assert.ok(!jsx.includes("disabled={item.status === 'dispatching' || item.restored}"), 'restored items keep both buttons enabled');
   });
 
   it('stack is height-capped and scrollable (long queue never eats the pane)', () => {

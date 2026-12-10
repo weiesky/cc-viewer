@@ -229,6 +229,19 @@ describe('ChatView send-now optimistic conversation behavior', () => {
     view._clearOptimisticQueueSweepTimer();
   });
 
+  it('clears the pending placeholder when its id comes back as a restored (restart-survivor) bubble', () => {
+    const { view } = makeView();
+    // The user clicked send-now, then the server restarted mid-dispatch. On reconnect the item
+    // returns as a parked `restored` bubble — the stale "Sending…" placeholder must NOT linger
+    // beside it (same text would render twice).
+    view._handleQueueSendNow({ id: 'q-re', text: 'recovered prompt', status: 'queued', ts: 1 });
+    assert.equal(view.state.optimisticQueueMessages.length, 1);
+    view._onTerminalWsMessage({ type: 'queue-state', project: 'project-a', instanceKey: 'instance-a', items: [{ id: 'q-re', text: 'recovered prompt', status: 'queued', restored: true, ts: 1 }] });
+    assert.equal(view.state.optimisticQueueMessages.length, 0, 'restored bubble supersedes the placeholder');
+    assert.equal(view.state.queuedMessages[0].restored, true, 'the parked restored bubble is surfaced');
+    view._clearOptimisticQueueSweepTimer();
+  });
+
   it('clears the accepted dispatch in a pinned view where text acknowledgement is disabled', () => {
     const { view } = makeView();
     view.props = { ...view.props, sessionUpperBoundTs: 'next-session', mainAgentSessions: [{ messages: [], response: null }] };

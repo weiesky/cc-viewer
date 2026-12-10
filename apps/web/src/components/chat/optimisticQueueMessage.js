@@ -43,6 +43,10 @@ export function reconcileOptimisticQueueMessages(pending, sessionOrSessions, que
     // removed the item from the authoritative snapshot. Drop the placeholder immediately
     // instead of waiting for a transcript echo that may land outside the displayed slice.
     if (item.dispatchingSeen && !queueItem) continue;
+    // A restart restored this id as a parked bubble: the placeholder's send already resolved
+    // one way or the other, so the authoritative restored bubble supersedes the placeholder
+    // (otherwise the same text renders twice — a "Sending…" row AND the restored bubble).
+    if (queueItem && queueItem.restored) continue;
     // Only a queue update AFTER dispatching can restore the real bubble. The
     // pre-click queued mirror is stale and must not erase a fresh placeholder.
     if (item.dispatchingSeen && queueItem && queueItem.status !== 'dispatching') continue;

@@ -31,6 +31,7 @@ import { ASK_TIMEOUT_MS } from './ask/ask-constants.js';
 import { withDefaultThinkingDisplay, resolveLaunchSystemPrompt, launchArgsToExtraArgs } from './launch-config.js';
 import { APPROVAL_TOOLS, isOverTrustDir, isPublishCommand } from './approval-policy.js';
 import { reportSwallowed } from '../lib/error-report.js';
+import * as queueStore from './queue-store.js';
 import { resolve as _pathResolve, dirname as _pathDirname, sep as _pathSep } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerSdkSessionLister } from './sdk-session-index.js';
@@ -84,6 +85,9 @@ export function __ephemeralAbortCountForTests() { return _ephemeralAborts.size; 
 // realpath (house exact-string convention, routes/resume.js).
 const _sessions = new Map(); // Map<instanceKey, Session>
 let _activeKey = null;       // instanceKey of the active session
+// Set by the restart handler before launchRestart: a self-restart/update KEEPS each session's
+// persisted queue so the replacement process restores it. A deliberate stopSession deletes it.
+let _restartIntent = false;
 // Ephemeral-turn hosts (scheduled-task spawn): sessions whose approval plumbing is
 // currently borrowed by a standalone run. resolveApproval/cancelApproval/
 // getPendingApprovals scan the UNION of _sessions and this set, so an ephemeral run's
@@ -308,6 +312,15 @@ export function setSdkProcessWiring(w) {
     onAgentLoopEnd: w.onAgentLoopEnd || null,
   };
 }
+/** Mark that the upcoming stopSession() is part of a self-restart/update — keep each session's
+ *  persisted queue so the replacement process can restore it. Called by cli.js's restart handler
+ *  before launchRestart. */
+export function markRestartIntent() { _restartIntent = true; }
+
+/** Undo markRestartIntent when launchRestart itself failed (no replacement is coming) — otherwise
+ *  a later deliberate stop would wrongly keep the file and resurrect abandoned prompts. */
+export function clearRestartIntent() { _restartIntent = false; }
+
 function _adoptProcessWiring() {
   if (!_processWiring) return;
   if (!_onTurnEnd) _onTurnEnd = _processWiring.onTurnEnd;
@@ -657,6 +670,11 @@ function _createSession(cwd, { freshKey = false } = {}) {
   // the id lets web clients act on individual queued bubbles (send-now / remove) and the
   // queue-state WS broadcast keeps every client in sync (server is the source of truth).
   let _messageQueue = [];
+  // Restart survivors recovered from disk, parked OUTSIDE `_messageQueue` so they are NEVER
+  // auto-drained by _maybeDrain / the death-requeue path into a (possibly brand-new) session.
+  // Merged read-only into the snapshot with `restored: true`; the user explicitly sends/removes.
+  let _restored = [];
+  let _restoredHydrated = false; // hydrate-once guard (per session per process)
   // Single in-transit slot between the queued FIFO and an ACCEPTED turn. An item is moved
   // here before the interrupt (busy send-now) or before the drain start, so it is no longer
   // actionable but stays visible in the snapshot as status: 'dispatching' (disabled bubble)
@@ -900,6 +918,14 @@ function _createSession(cwd, { freshKey = false } = {}) {
 
     // If a turn is already running, queue this message and return
     if (_queryBusy) {
+      const clean = String(text == null ? '' : text);
+      // Cap length at the persistence limit so a queued prompt is never silently truncated on restore.
+      if (clean.length > queueStore.MAX_PERSIST_TEXT_LEN) {
+        console.warn('[sdk-manager] message over persistence length cap, rejecting');
+        try { if (_broadcastWs) _broadcastWs({ type: 'queue-rejected', reason: 'full', cwd: _cwd, project: projectKeyForCwd(_cwd) || undefined, sessionId: _sessionId || null, instanceKey }); }
+        catch (err) { reportSwallowed('sdk-manager.reject-broadcast', err); }
+        return;
+      }
       if (_messageQueue.length + (_dispatching ? 1 : 0) >= MAX_QUEUE_ITEMS) {
         // Negative ack: the frontend cleared the composer optimistically — never fail
         // silently. Only the reject frame goes out (no queue-state — nothing changed).
@@ -909,6 +935,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
         return;
       }
       _messageQueue.push(_makeQueueItem(text));
+      _persistQueue(); // write-through: the composer already cleared, this is the only copy
       _broadcastQueueState();
       return;
     }
@@ -937,9 +964,60 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * one shape so every client converges on the same actionable set. */
   function _getQueueSnapshot() {
     const items = [];
-    if (_dispatching) items.push({ id: _dispatching.id, text: _dispatching.text, ts: _dispatching.ts, status: 'dispatching' });
+    if (_dispatching) items.push({ id: _dispatching.id, text: _dispatching.text, ts: _dispatching.ts, status: 'dispatching', ...(_dispatching._restoredOrigin ? { restored: true } : {}) });
     for (const item of _messageQueue) items.push({ id: item.id, text: item.text, ts: item.ts, status: 'queued' });
+    for (const item of _restored) items.push({ id: item.id, text: item.text, ts: item.ts, status: 'queued', restored: true, ...(item.restoredUncertain ? { restoredUncertain: true } : {}) });
     return items;
+  }
+
+  /** Live-only snapshot (no restored items) — internal drain/fairness decisions use this so a
+   *  parked restored item never auto-drains nor blocks scheduling. */
+  function _liveQueueLength() { return _messageQueue.length + (_dispatching ? 1 : 0); }
+
+  // ─── Restart persistence (disk mirror) ─────────────────────────────────────────────
+  // Only the deterministic boot key (ccv-sha256(cwd)) can re-bind after a restart; random
+  // freshKey sessions can never be re-attached, so they are NOT persisted.
+  function _persistQueue() {
+    if (_isFreshKey) return;
+    try {
+      queueStore.saveQueueStore('sdk', instanceKey, {
+        items: [..._restored, ..._messageQueue],
+        dispatch: _dispatching ? { item: _dispatching, phase: _dispatchingStarting ? 'writing' : 'selected' } : null,
+      });
+    } catch (err) { reportSwallowed('sdk-manager.persist', err); }
+  }
+
+  /** Hydrate `_restored` from disk after a server restart. Runs once per session per process,
+   *  AFTER init's `_resetFullState` (which wipes the in-memory queue). Read-only w.r.t. disk. */
+  function _hydrateRestoredQueue() {
+    if (_isFreshKey || _restoredHydrated) return;
+    let adopted = [];
+    // Adopt ONLY this session's scope: one process hosts many workspace sessions, each hydrating
+    // independently — an unfiltered adopt would consume (and delete) every workspace's file.
+    // A throw here must NOT mark hydration done (it would permanently disable restore for this
+    // session) — leave _restoredHydrated false so a later init retries.
+    try { adopted = queueStore.adoptOrphanedQueues('sdk', instanceKey); } catch (err) { reportSwallowed('sdk-manager.hydrate', err); return; }
+    _restoredHydrated = true;
+    const mine = adopted.filter((a) => a.scopeKey === instanceKey);
+    if (!mine.length) return;
+    const seen = new Set([..._restored, ..._messageQueue].map((i) => i.id));
+    for (const { items, dispatch } of mine) {
+      for (const it of items) { if (seen.has(it.id)) continue; seen.add(it.id); _restored.push({ ...it }); }
+      if (dispatch && dispatch.item && !seen.has(dispatch.item.id)) {
+        seen.add(dispatch.item.id);
+        _restored.push({ ...dispatch.item, restoredUncertain: dispatch.phase === 'writing' });
+      }
+    }
+    _persistQueue(); // re-adopt under this process's ownership
+    _broadcastQueueState();
+  }
+
+  /** Delete this session's persisted file (queue-clear / session switch / close). Never called
+   *  from _resetFullState — that would erase the crashed queue during the very boot that
+   *  restores it. */
+  function _deletePersistedQueue() {
+    if (_isFreshKey) return;
+    try { queueStore.deleteQueueStore('sdk', instanceKey); } catch (err) { reportSwallowed('sdk-manager.persist-delete', err); }
   }
 
   /** Broadcast the queue snapshot to all terminal-WS clients (drives the floating bubbles). */
@@ -1396,8 +1474,9 @@ function _createSession(cwd, { freshKey = false } = {}) {
     // leaving it locked in the slot; the drain below may immediately re-select it. Once
     // _startTurn is running the item is mid-commit and must not be resurrected here.
     if (_dispatching && !_dispatchingStarting) {
-      _messageQueue.unshift(_dispatching);
+      _unshiftBack(_dispatching);
       _dispatching = null;
+      _persistQueue(); // dispatch slot parked back (death before push commit)
       _broadcastQueueState();
     }
     // Flush pending approvals with a dismiss broadcast, else their modals hang forever.
@@ -1470,6 +1549,13 @@ function _createSession(cwd, { freshKey = false } = {}) {
     catch (cbErr) { console.warn('[sdk-manager] onQueryError threw:', cbErr?.message); }
   }
 
+  /** Return a dispatch item to its origin on failure: a restored (restart-survivor) goes back
+   *  to the parked `_restored` list (NEVER the auto-drain FIFO); a normal item to `_messageQueue`. */
+  function _unshiftBack(item) {
+    if (item && item._restoredOrigin) { delete item._restoredOrigin; _restored.unshift(item); return; }
+    _messageQueue.unshift(item);
+  }
+
   /**
    * Start the dispatching item. The slot was claimed synchronously by the caller (auto
    * drain or idle send-now), so repeated drains cannot start it twice. The item stays in
@@ -1481,6 +1567,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     if (!item || _dispatchingStarting) return;
     _dispatchingStarting = true;
     _dispatchAttempts += 1;
+    _persistQueue(); // dispatch slot claimed; _dispatchingStarting=true → phase 'writing'
     _startTurn(item.text, item).then(({ started, promise }) => {
       // A reset/clear that superseded this dispatch already swept the slot — never
       // resurrect its item across that boundary.
@@ -1501,11 +1588,13 @@ function _createSession(cwd, { freshKey = false } = {}) {
         }
         _dispatching = null;
         _dispatchAttempts = 0;
-        _messageQueue.unshift(item);
+        _unshiftBack(item);
+        _persistQueue(); // dispatch failed pre-push — item back at the queue head / parked list
         _broadcastQueueState();
         return;
       }
       _dispatching = null;
+      _persistQueue(); // push accepted — slot cleared (item is now the running turn)
       // Push accepted: the item is now the running turn, not a queued bubble. Clearing
       // the slot here also means a later turn failure (error result / interrupt / death)
       // can never requeue it.
@@ -1526,7 +1615,8 @@ function _createSession(cwd, { freshKey = false } = {}) {
       _dispatchingStarting = false;
       _dispatching = null;
       _dispatchAttempts = 0;
-      _messageQueue.unshift(item);
+      _unshiftBack(item);
+      _persistQueue(); // dispatch threw — item back at the queue head / parked list
       _broadcastQueueState();
       reportSwallowed('sdk-manager.dispatch', err);
     });
@@ -1538,6 +1628,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     if (!_dispatching) {
       if (_messageQueue.length === 0) return;
       _dispatching = _messageQueue.shift();
+      _persistQueue(); // item moved into the dispatch slot (phase 'selected' — not yet pushing)
       // Make the bubble visible-but-disabled while the turn is constructed/pushed.
       _broadcastQueueState();
     }
@@ -2724,8 +2815,9 @@ function _createSession(cwd, { freshKey = false } = {}) {
       _armSettleGrace();
     }
     if (_dispatching && !_dispatchingStarting && !keepDispatch) {
-      _messageQueue.unshift(_dispatching);
+      _unshiftBack(_dispatching);
       _dispatching = null;
+      _persistQueue(); // Stop parks the backlog — the dispatch item rejoins its list
     }
     _suppressDrain = true;
     _broadcastQueueState();
@@ -2760,13 +2852,24 @@ function _createSession(cwd, { freshKey = false } = {}) {
       _broadcastQueueState();
       return [];
     }
-    const idx = _messageQueue.findIndex((it) => it.id === id);
-    if (idx < 0) {
-      _broadcastQueueState();
-      return []; // unknown / already dispatched — converge stale clients, never interrupt
+    // A restored (restart-parked) item is sent now by moving it into the dispatch slot. SDK
+    // items carry no per-item anchor — the routing identity IS this session, so no re-anchor
+    // is needed (the session already resolved to the cwd the user is viewing).
+    let item = null;
+    let fromRestored = false;
+    const rIdx = _restored.findIndex((it) => it.id === id);
+    if (rIdx >= 0) { item = _restored.splice(rIdx, 1)[0]; fromRestored = true; }
+    else {
+      const idx = _messageQueue.findIndex((it) => it.id === id);
+      if (idx < 0) {
+        _broadcastQueueState();
+        return []; // unknown / already dispatched — converge stale clients, never interrupt
+      }
+      item = _messageQueue.splice(idx, 1)[0];
     }
-    const [item] = _messageQueue.splice(idx, 1);
+    if (fromRestored) { delete item.restoredUncertain; item._restoredOrigin = true; }
     _dispatching = item;
+    _persistQueue(); // item left its list into the dispatch slot
     // Send-now ALWAYS means "run this now" — lift a Stop-park even when the aborted turn's
     // unwind is still in flight (_queryBusy still true). Without this, the drain's
     // `!_suppressDrain` condition would exit with the item parked in the slot → silent loss.
@@ -2827,24 +2930,44 @@ function _createSession(cwd, { freshKey = false } = {}) {
       _broadcastQueueState();
       return false;
     }
+    // Restored (restart-parked) items live outside `_messageQueue`.
+    const rIdx = _restored.findIndex((it) => it.id === id);
+    if (rIdx >= 0) {
+      _restored.splice(rIdx, 1);
+      _persistQueue();
+      _broadcastQueueState();
+      return true;
+    }
     const idx = _messageQueue.findIndex((it) => it.id === id);
     if (idx < 0) return false;
     _messageQueue.splice(idx, 1);
+    _persistQueue();
     _broadcastQueueState();
     return true;
   }
 
   /** Drop all queued messages WITHOUT touching the running turn (session switch).
    * A dispatching item is still part of the backlog until its push starts; once
-   * _startTurn is running it is already being accepted and cannot be recalled. */
+   * _startTurn is running it is already being accepted and cannot be recalled.
+   * Restored (restart-parked) items are EXEMPT: the client's session-switch clear also fires
+   * on the automatic history reload after a reconnect/restart (it cannot tell a real switch
+   * from a re-sync), so dropping them here would silently destroy the very restart survivors
+   * this feature exists to keep. They stay parked; the persisted file is deleted only by
+   * stopSession / closeSdkSession (a true process stop or workspace close), never here. */
   function _clearQueued() {
-    if (_messageQueue.length === 0 && !_dispatching) return;
+    if (_messageQueue.length === 0 && !_dispatching) {
+      // Nothing live to clear — but if restored items exist, rebroadcast so the client (which
+      // wiped its local queue on the switch) resurfaces them instead of leaving them invisible.
+      if (_restored.length) _broadcastQueueState();
+      return;
+    }
     _messageQueue = [];
     // Selection is not delivery: even while _startTurn is awaiting construction,
     // a scope clear must invalidate the queued input before it can be accepted.
     // The completion checks this identity and will not resurrect the item.
     _dispatching = null;
     _dispatchingStarting = false;
+    _persistQueue(); // mirror the surviving set (restored items are kept, not persisted away)
     _broadcastQueueState();
   }
 
@@ -2961,6 +3084,11 @@ function _createSession(cwd, { freshKey = false } = {}) {
     _dispatchingStarting = false;
     _dispatchAttempts = 0;
     _suppressDrain = false;
+    // Restored (restart-parked) items are KEPT across a reset: `_resetFullState` runs inside
+    // `init` on every (re)launch AND on a session switch, neither of which is an explicit
+    // discard of restart survivors. The persisted file is likewise untouched here — deleting
+    // it on init would erase the crashed queue before hydration reads it. Explicit removal is
+    // `removeQueued` (per item); file deletion is `stopSession`/`closeSdkSession` only.
     // Only broadcast on an actual change — initSdkSession calls this before any client cares,
     // and an empty-to-empty broadcast would just be noise on the wire.
     if (hadQueued) _broadcastQueueState();
@@ -3003,6 +3131,10 @@ function _createSession(cwd, { freshKey = false } = {}) {
     removeQueued: _removeQueued,
     clearQueued: _clearQueued,
     getQueueSnapshot: _getQueueSnapshot,
+    // Restart-queue persistence hooks: hydrate AFTER `init` (which resets the in-memory queue),
+    // delete on an explicit user walk-away (clear/switch/close) — never from init/reset.
+    hydrateRestoredQueue: _hydrateRestoredQueue,
+    deletePersistedQueue: _deletePersistedQueue,
     resolveApproval: _resolveApproval,
     cancelApproval: _cancelApproval,
     autoCancelApproval: _autoCancelApproval,
@@ -3019,7 +3151,9 @@ function _createSession(cwd, { freshKey = false } = {}) {
     // When a fresh/resume session has not announced yet, _lastSessionState is null → state is derived as 'idle'
     // (in that case _queryBusy/_pendingTurns are the truth for busy/idle).
     getTurnGate: () => {
-      const queueLen = _getQueueSnapshot().length;
+      // Live queue only: a parked restored (restart-survivor) item never auto-drains, so it
+      // must not make the gate report non-idle / block an immediate inject.
+      const queueLen = _liveQueueLength();
       const busy = _queryBusy || _pendingTurns.length > 0;
       const pendingApprovals = _pendingApprovals.size;
       return {
@@ -3249,6 +3383,9 @@ export function initSdkSession(cwd, projectName, { onTurnEnd, onQueryError, broa
   sess.init({ permissionMode, env, settings, model, launchResume, userArgs, claudeExecutable, unattended, insideLogDir });
   _activeKey = sess.instanceKey;
   _seedProxyBindingForSession(sess);
+  // Restore any restart-surviving queued prompts AFTER init() reset the in-memory queue.
+  // Hydration re-parks them (never auto-drains) and rebroadcasts so reconnecting clients see them.
+  sess.hydrateRestoredQueue();
 }
 
 /**
@@ -3485,6 +3622,9 @@ export function stopSession() {
   for (const sess of _sessions.values()) {
     try { sess.teardown(); }
     catch (err) { reportSwallowed('sdk-manager.stop', err); }
+    // Deliberate process stop: drop the persisted queue. A self-restart/update (restartIntent)
+    // keeps it so the replacement process restores the parked prompts.
+    if (!_restartIntent) { try { sess.deletePersistedQueue(); } catch (err) { reportSwallowed('sdk-manager.persist-delete', err); } }
   }
   _sessions.clear();
   _activeKey = null;
@@ -3606,6 +3746,9 @@ export function closeSdkSession(anchor = {}) {
   } catch (err) {
     reportSwallowed('sdk-manager.close', err);
   }
+  // Closing a workspace is an explicit user walk-away: drop its persisted restart queue so a
+  // later relaunch does not resurrect prompts the user abandoned.
+  try { sess.deletePersistedQueue(); } catch (err) { reportSwallowed('sdk-manager.persist-delete', err); }
   return result;
 }
 

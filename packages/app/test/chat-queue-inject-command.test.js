@@ -40,8 +40,7 @@ function makeDeps() {
   const captures = { seq: [] };
   const state = {
     streaming: false, turnActive: false, ptyKind: 'claude', pending: false, external: false,
-    live: true, queueLen: 0, seqOk: true, holdSeq: false, pendingComplete: null,
-  };
+    live: true, queueLen: 0, seqOk: true, holdSeq: false, pendingComplete: null,  };
   const deps = {
     writeToPty: () => {},
     writeToPtySequential: (c, cb) => { if (cb) cb(state.seqOk); },
@@ -56,7 +55,6 @@ function makeDeps() {
     isTurnActiveFor: (anchor) => state.turnActive,
     getPtyKindFor: (anchor) => state.ptyKind,
     hasLivePtyFor: (anchor) => state.live,
-    getQueueSnapshot: (anchor) => Array.from({ length: state.queueLen }, (_, i) => ({ id: 'q' + i, text: 'm' + i, status: 'queued' })),
     hasPendingApproval: () => state.pending,
     hasExternalInjection: () => state.external,
     broadcastWs: () => {},
@@ -124,8 +122,12 @@ describe('injectCommand — liveness + queue fairness', () => {
 
   it('target FIFO non-empty → busy (compaction does not jump queued user messages)', async () => {
     const { deps, state, captures } = makeDeps();
-    state.queueLen = 2;
+    state.streaming = true; // keep enqueued items parked (no rescue drain) so the FIFO stays non-empty
     cq.initChatQueue(deps);
+    // Fairness now reads the REAL live FIFO (restored items are excluded), so enqueue two
+    // matching-scope messages instead of mocking the snapshot length.
+    cq.enqueue('m0', ANCHOR);
+    cq.enqueue('m1', ANCHOR);
     assert.deepEqual(await cq.injectCommand('/compact x', ANCHOR), { ok: false, reason: 'busy' });
     assert.equal(captures.seq.length, 0);
   });

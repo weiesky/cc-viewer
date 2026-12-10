@@ -1978,13 +1978,27 @@ async function setupTerminalWebSocket(httpServer) {
           return false;
         },
         getPtyKindFor: (anchor) => getPtyKindFor(anchor),
-        getQueueSnapshot: (anchor) => chatQueue.getSnapshot(anchor),
         hasPendingApproval: () => pendingAskHooks.size > 0 || pendingPermHooks.size > 0,
         hasExternalInjection: () => imCore.anyActiveInjection(),
         hasLivePtyFor: (anchor) => {
           if (!anchor || typeof anchor !== 'object') return undefined;
           if (anchor.instanceKey) return getPtyKindFor({ instanceKey: anchor.instanceKey }) === 'claude';
           if (anchor.project) return listLivePtys().some((pty) => pty.ptyKind === 'claude' && projectKeyForCwd(pty.cwd) === anchor.project);
+          return undefined;
+        },
+        // Resolve an anchor's ABSOLUTE cwd (restart-stable) so restored prompts can be matched to
+        // the right workspace even when two projects share a basename (`/a/work` vs `/b/work`).
+        cwdForAnchor: (anchor) => {
+          if (!anchor || typeof anchor !== 'object') return undefined;
+          if (typeof anchor.cwd === 'string' && anchor.cwd) return anchor.cwd;
+          if (anchor.instanceKey) {
+            const rec = listLivePtys().find((p) => p.instanceKey === anchor.instanceKey);
+            if (rec && rec.cwd) return rec.cwd;
+          }
+          if (anchor.project) {
+            const rec = listLivePtys().find((p) => p.ptyKind === 'claude' && projectKeyForCwd(p.cwd) === anchor.project);
+            if (rec && rec.cwd) return rec.cwd;
+          }
           return undefined;
         },
         broadcastWs: (msg, item) => {
@@ -2009,6 +2023,14 @@ async function setupTerminalWebSocket(httpServer) {
           });
         },
       });
+      // Restore any restart-surviving parked queue from disk. Runs before terminalWss exists,
+      // so it does NOT broadcast — the per-client reconnect replay (replayQueueSnapshot) reads
+      // getSnapshot(), which now merges the parked items with `restored: true`. Skipped for an IM
+      // worker (CCV_IM_PLATFORM): it shares LOG_DIR but owns no PTY composer queue, and must not
+      // claim another CLI instance's parked prompts.
+      if (!process.env.CCV_IM_PLATFORM) {
+        try { chatQueue.hydrateRestoredQueue(); } catch (err) { reportSwallowed('server.queue-hydrate', err); }
+      }
     }
     const wss = new WebSocketServer({ noServer: true });
     terminalWss = wss;
@@ -3406,7 +3428,12 @@ async function setupTerminalWebSocket(httpServer) {
                 }
               } else {
                 const qAnchor = { project: typeof msg.project === 'string' ? msg.project : undefined, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined };
-                try { chatQueue.sendNow(qid, qAnchor); } catch (err) { reportSwallowed('server.queue-send-now', err); }
+                // A restart-survivor bubble is re-anchored to THIS view's live scope so it lands
+                // in the conversation the user is looking at (its stored instanceKey is dead).
+                try {
+                  if (chatQueue.isRestored(qid)) chatQueue.sendRestoredNow(qid, qAnchor);
+                  else chatQueue.sendNow(qid, qAnchor);
+                } catch (err) { reportSwallowed('server.queue-send-now', err); }
               }
             }
           } else if (msg.type === 'queue-remove') {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(server): **排队中的 prompt 跨「服务端重启」持久化** — Claude 忙时回车排队的消息（PTY `chat-queue` 与 SDK `sdk-manager` 两种模式）此前只存于进程内存，服务端一重启即丢；现把队列原子落盘到 `LOG_DIR`（按进程 pid 分文件、重启后死 pid 认领），重启后以「重启恢复」气泡 parked 恢复——可见但绝不自动发送（PTY `instanceKey` 重启后必失效，自动发会进入该项目当前的全新会话），由用户点「立即追加」（重锚定到当前视图，同 basename 工作区按绝对 cwd 校验防串发）或「移除」。主动停止进程/关闭 SDK 工作区删除落盘文件；自重启/更新经 restart-intent 标记保留；切换会话/工作区保留恢复项（客户端重启后的自动重载也会发 queue-clear，无法与真切换区分）。崩溃落在「已发出未回车」窗口的项标记为「可能已发送」变体。条目经校验+再消毒，入队限长（与落盘上限一致），50 条上限 + 24h TTL 淘汰。Coverage: `queue-store.test.js`, `chat-queue.test.js`, `sdk-manager-query.test.js`, `chat-queue-inject-command.test.js`, `queue-bubbles.test.js`, `optimistic-queue-chat.test.js`, `new-ui-i18n.test.js`。
+
 - feat(web): **定时任务入口移至输入框/终端工具栏并换闹钟图标** — 定时任务按钮从左侧栏移到输入框底部工具栏（「用户 Prompt 导航」与「清空上下文」之间），--terminal PTY 打开时由终端工具栏在 UltraPlan 与清空上下文之间承载同款入口，侧栏保留兜底（移动端不变）；图标由时钟描边换成实心闹钟。按钮保留 hover/click 弹出的待执行任务列表与倒计时，无待办时仍不渲染。Coverage: `schedule-nav-button.test.js`。
 
 - feat(web): **日志管理「概览」列图片引用显示为 SVG 图标占位 + 悬浮浮窗直接渲染缩略图** — 概览单元格对识别出的上传图片引用（引号/裸路径 `/tmp/cc-viewer-uploads/…`、`[Image: source: …]`）显示 bare currentColor 内联 SVG 图标占位（不带文字，跟随皮肤文字色），不再露出原始路径；悬浮 Popover 内按图片引用分段直接渲染缩略图（≤160px，点击图片在弹窗之上放大），仅含图片的单条概览也提供浮窗；图片文件缺失时同样回退为该图标占位。「用户 Prompt」弹窗的原文模式与上下文模式同步把图片引用渲染为可点击放大的缩略图（≤180px，共享 ChatImage，缺失回退图标占位；Text 模式按需求忽略）。「用户 Prompt 导航」此前把图片标记整段删除（图片类型被隐藏），现保留为单字符哨兵并在导航列表渲染为仅 SVG 图标占位（不带「图片」文字），图标随皮肤/hover 颜色。已知限制：概览文本服务端截断至 100 字符，路径被截断（扩展名不完整）的引用无法识别、保留原文。Coverage: `log-preview-images.test.js`, `user-prompts-modal-images.test.js`, `prompt-nav-images.test.js`, `promptNav.test.js`, `promptFullIndex.test.js`, `user-image-refs.test.js`, `log-management-i18n.test.js`, `user-markdown.test.js`。

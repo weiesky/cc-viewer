@@ -149,7 +149,9 @@ function _dispatchPty(t, text, mode, io) {
     return { ok: false, status: 503, error: 'queue_unavailable' };
   }
   let depth = 0;
-  try { depth = q.getSnapshot().length; } catch (err) { io.report && io.report('remote-prompt.pty.snapshot', err); }
+  // Live-only depth: parked restart-survivor (restored) items never auto-drain, so they must not
+  // count toward the admission cap — otherwise a restored backlog would spuriously 429.
+  try { depth = q.getSnapshot().filter((i) => !i || !i.restored).length; } catch (err) { io.report && io.report('remote-prompt.pty.snapshot', err); }
   if (depth >= QUEUE_LIMIT) return { ok: false, status: 429, error: 'queue_full' };
   const anchor = _ptyAnchor(t);
   // enqueue() returns null for three different reasons (deps unwired / text sanitizes to
@@ -178,8 +180,9 @@ async function _dispatchSdk(t, text, mode, io) {
   if (!sdk.hasSession(anchor)) return { ok: false, status: 409, error: 'target_gone' };
   if (mode === 'btw') {
     // Queue-full is a SILENT drop inside sdk-manager (broadcast-only) — precheck the depth.
+    // Live-only: parked restored (restart-survivor) items never auto-drain and must not count.
     let depth = 0;
-    try { depth = sdk.getQueueSnapshot(anchor).length; } catch (err) { io.report && io.report('remote-prompt.sdk.snapshot', err); }
+    try { depth = (sdk.getQueueSnapshot(anchor) || []).filter((i) => !i || !i.restored).length; } catch (err) { io.report && io.report('remote-prompt.sdk.snapshot', err); }
     if (depth >= QUEUE_LIMIT) return { ok: false, status: 429, error: 'queue_full' };
     let p;
     try { p = sdk.sendUserMessage(text, anchor); } catch (err) { return _mapSdkThrow(err, io); }

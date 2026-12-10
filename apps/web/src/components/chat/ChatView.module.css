@@ -1057,6 +1057,38 @@
   border-color: var(--color-primary);
 }
 
+/* Restart-survivor bubble: a dashed border + an amber "recovered" chip signal that this prompt
+ * survived a server restart and is parked until the user explicitly sends or removes it. */
+.queueBubbleRestored,
+.queueBubbleRestored:hover {
+  border-style: dashed;
+  border-color: var(--color-warning, #d97706);
+}
+
+.queueBubbleRestoredChip {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 8px;
+  color: var(--color-warning, #d97706);
+  background: color-mix(in srgb, var(--color-warning, #d97706) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-warning, #d97706) 35%, transparent);
+  white-space: nowrap;
+  /* Long locale labels must not crowd the message text off a narrow (mobile) row. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+
+/* "May already have been sent" (crash fell in the paste window) — stronger danger tint. */
+.queueBubbleRestoredUncertain {
+  color: var(--color-error, #dc2626);
+  background: color-mix(in srgb, var(--color-error, #dc2626) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-error, #dc2626) 35%, transparent);
+}
+
 .optimisticQueueStatus {
   margin-left: 6px;
   font-size: 11px;

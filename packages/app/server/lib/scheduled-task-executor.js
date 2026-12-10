@@ -58,7 +58,10 @@ async function _injectSdk(task, io) {
   // {items} object — normalize both shapes defensively.
   try {
     const snap = sdk.getQueueSnapshot ? sdk.getQueueSnapshot({ instanceKey: target.instanceKey }) : null;
-    const depth = Array.isArray(snap) ? snap.length : (Array.isArray(snap?.items) ? snap.items.length : 0);
+    const raw = Array.isArray(snap) ? snap : (Array.isArray(snap?.items) ? snap.items : []);
+    // Live-only depth: parked restored (restart-survivor) items never auto-drain and must not
+    // count toward the cap — otherwise a restored backlog would spuriously fail the task.
+    const depth = raw.filter((i) => !i || !i.restored).length;
     if (depth >= 50) return { status: 'failed', reason: 'queue_rejected' };
   } catch { /* precheck is best-effort; fall through to send */ }
 

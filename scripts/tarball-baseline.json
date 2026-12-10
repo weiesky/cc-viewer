@@ -1496,6 +1496,7 @@
   "server/lib/proxy/proxy-retry.js",
   "server/lib/proxy/proxy-stats.js",
   "server/lib/pty-flood-coalescer.js",
+  "server/lib/queue-store.js",
   "server/lib/remote-prompt.js",
   "server/lib/restart-helper.js",
   "server/lib/restart.js",

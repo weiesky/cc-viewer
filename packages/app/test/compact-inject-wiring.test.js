@@ -91,13 +91,15 @@ describe('server.js compact-inject WS branch', () => {
 });
 
 describe('server.js initChatQueue target-scoped probes', () => {
-  it('wires isStreamingFor / isTurnActiveFor / getPtyKindFor / getQueueSnapshot', () => {
+  it('wires isStreamingFor / isTurnActiveFor / getPtyKindFor / hasLivePtyFor / cwdForAnchor', () => {
     const idx = SERVER_SRC.indexOf('chatQueue.initChatQueue({');
     assert.ok(idx >= 0, 'initChatQueue wiring present');
     // Window sized generously — the deps object grows as probes are added (a fixed small
     // window silently truncates and drops trailing keys from the check).
+    // NOTE: getQueueSnapshot was removed (the /compact fairness probe now reads the live-only
+    // snapshot directly inside chat-queue), so it is no longer asserted here.
     const window = SERVER_SRC.slice(idx, idx + 4000);
-    for (const key of ['isStreamingFor', 'isTurnActiveFor', 'getPtyKindFor', 'getQueueSnapshot', 'hasLivePtyFor']) {
+    for (const key of ['isStreamingFor', 'isTurnActiveFor', 'getPtyKindFor', 'hasLivePtyFor', 'cwdForAnchor']) {
       assert.ok(window.includes(key), `initChatQueue carries ${key}`);
     }
   });

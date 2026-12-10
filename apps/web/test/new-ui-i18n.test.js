@@ -104,6 +104,8 @@ const KEYS = [
   'ui.chatInput.queueRemove',  // per-bubble discard (×) button
   'ui.chatInput.queueHint',    // bubble-stack aria-label / explainer
   'ui.chatInput.queueFull',    // toast when the server rejects an enqueue (queue full)
+  'ui.chatInput.queueRestored', // restart-survivor bubble chip ("recovered after restart")
+  'ui.chatInput.queueRestoredUncertain', // restart-survivor chip variant ("may already have been sent")
   // Git changes panel: unpushed-section tooltip when the branch has no upstream (GitChanges.jsx):
   'ui.gitChanges.noUpstreamTip',
   // Git changes panel: current-branch row label + detached/unknown fallback (GitChanges.jsx):

@@ -23,6 +23,26 @@ import { reportSwallowed } from '@ccv/core/error-report';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
+/**
+ * Mark every chat-composer queue store as "restart-intent" BEFORE launchRestart tears the
+ * process down. Both queue modules consult this in their stop/teardown path: a self-restart
+ * (update) KEEPS the persisted queue so the replacement process restores the parked prompts,
+ * while a deliberate stop/SIGINT deletes it. chat-queue is PTY-mode-only (init no-ops in SDK
+ * mode) and sdk-manager's queue is SDK-mode-only, so marking both is safe in every mode.
+ */
+async function _markQueueRestartIntent() {
+  try { (await import('./server/lib/chat-queue.js')).markRestartIntent(); } catch (err) { reportSwallowed('cli.restart-intent', err); }
+  try { (await import('./server/lib/sdk-manager.js')).markRestartIntent(); } catch (err) { reportSwallowed('cli.restart-intent', err); }
+}
+
+/** Undo the restart-intent mark when launchRestart itself failed (helper never spawned): without
+ *  this the flag would stay set and a LATER deliberate SIGINT/stop would wrongly KEEP the queue
+ *  file, resurrecting prompts the user abandoned. */
+async function _clearQueueRestartIntent() {
+  try { (await import('./server/lib/chat-queue.js')).clearRestartIntent(); } catch (err) { reportSwallowed('cli.restart-intent', err); }
+  try { (await import('./server/lib/sdk-manager.js')).clearRestartIntent(); } catch (err) { reportSwallowed('cli.restart-intent', err); }
+}
+
 // Default agent-teams (UltraPlan / AgentTeam) on unless the user explicitly
 // configured the flag (shell env or settings.json). Runs before any mode dispatch,
 // so the value is inherited by the spawned claude and reported by /api/claude-settings.
@@ -609,7 +629,15 @@ async function runCliMode(extraClaudeArgs = [], cwd, noOpen = false) {
 
   serverMod.setRestartHandler(async (version) => {
     const { launchRestart } = await import('./server/lib/restart.js');
-    await launchRestart({ ...ccvLaunch, version, accessToken: serverMod.getAccessToken() });
+    await _markQueueRestartIntent();
+    try {
+      await launchRestart({ ...ccvLaunch, version, accessToken: serverMod.getAccessToken() });
+    } catch (err) {
+      // The helper never spawned — undo the intent so a later deliberate stop still deletes
+      // the persisted queue instead of wrongly keeping it.
+      await _clearQueueRestartIntent();
+      throw err;
+    }
     setImmediate(cleanup);
   });
 
@@ -889,7 +917,15 @@ async function runImSdkMode(platformId) {
   installWinKeypressFallback({ onInterrupt: cleanup });
   serverMod.setRestartHandler(async (version) => {
     const { launchRestart } = await import('./server/lib/restart.js');
-    await launchRestart({ ...ccvLaunch, version, accessToken: serverMod.getAccessToken() });
+    await _markQueueRestartIntent();
+    try {
+      await launchRestart({ ...ccvLaunch, version, accessToken: serverMod.getAccessToken() });
+    } catch (err) {
+      // The helper never spawned — undo the intent so a later deliberate stop still deletes
+      // the persisted queue instead of wrongly keeping it.
+      await _clearQueueRestartIntent();
+      throw err;
+    }
     setImmediate(cleanup);
   });
 }
@@ -1213,7 +1249,15 @@ async function runSdkMode(extraClaudeArgs = [], cwd, noOpen = false) {
 
   serverMod.setRestartHandler(async (version) => {
     const { launchRestart } = await import('./server/lib/restart.js');
-    await launchRestart({ ...ccvLaunch, version, accessToken: serverMod.getAccessToken() });
+    await _markQueueRestartIntent();
+    try {
+      await launchRestart({ ...ccvLaunch, version, accessToken: serverMod.getAccessToken() });
+    } catch (err) {
+      // The helper never spawned — undo the intent so a later deliberate stop still deletes
+      // the persisted queue instead of wrongly keeping it.
+      await _clearQueueRestartIntent();
+      throw err;
+    }
     setImmediate(cleanup);
   });
 }

@@ -3704,6 +3704,80 @@ describe('sdk-manager-query — review 回归（watchdog / 墓碑 / signal / dis
 });
 
 
+// ── Restart persistence: parked queue survives a server restart (queue-store mirror) ──
+describe('sdk-manager-query — restart persistence', () => {
+  it('busy enqueue write-throughs to disk; stopSession() deletes it (deliberate stop)', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    const { createHash } = await import('node:crypto');
+    const { resolve: pathResolve } = await import('node:path');
+    // sdk-manager derives the deterministic boot key as ccv-sha256(_normalizeCwd(cwd))[0:32],
+    // where _normalizeCwd is path.resolve.
+    const scopeKey = `ccv-${createHash('sha256').update(pathResolve(tmpDir)).digest('hex').slice(0, 32)}`;
+    const { deps } = makeDeps();
+    const { fq, releaseFirst } = makeGatedQuery();
+    sdk.__setQueryForTests(fq);
+    sdk.initSdkSession(tmpDir, 'proj', deps);
+
+    const p1 = sdk.sendUserMessage('first');
+    await tick(5);
+    await sdk.sendUserMessage('second'); // busy → queued + persisted
+    const snap = sdk.getQueueSnapshot();
+    assert.equal(snap.length, 1);
+    // Read back THIS process's file for the session scope (deterministic cwd key).
+    const onDisk = qs.loadQueueStore('sdk', scopeKey);
+    assert.ok(onDisk.items.some((i) => i.text === 'second'), 'queued message mirrored to disk');
+    releaseFirst();
+    await p1;
+    await tick(8);
+    // Deliberate stop deletes the file.
+    sdk.stopSession();
+    assert.equal(qs.loadQueueStore('sdk', scopeKey).items.length, 0, 'deliberate stop clears the persisted queue');
+  });
+
+  it('restored items surface as parked (restored:true) and never auto-drain', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    const findcc = await import('../findcc.js');
+    const { createHash } = await import('node:crypto');
+    const { writeFileSync } = await import('node:fs');
+    const { join, resolve: pathResolve } = await import('node:path');
+    const scopeKey = `ccv-${createHash('sha256').update(pathResolve(tmpDir)).digest('hex').slice(0, 32)}`;
+    // Seed a DEAD-owner file for this session's scope, simulating a crashed previous server.
+    const deadPid = 4194304;
+    writeFileSync(join(findcc.LOG_DIR, `chat-queue-sdk.${scopeKey}.${deadPid}.json`), JSON.stringify({
+      v: 1, mode: 'sdk', savedAt: Date.now(), owner: { pid: deadPid, startedAt: Date.now() },
+      items: [{ id: 'q_old', text: 'parked before crash', ts: Date.now() }],
+      dispatch: null,
+    }));
+    const { deps } = makeDeps();
+    const calls = [];
+    const { fq, releaseFirst } = makeGatedQuery(calls);
+    sdk.__setQueryForTests(fq);
+    sdk.initSdkSession(tmpDir, 'proj', deps); // init() resets, then hydrateRestoredQueue() re-parks
+
+    const snap = sdk.getQueueSnapshot();
+    assert.equal(snap.length, 1);
+    assert.equal(snap[0].restored, true, 'surfaced as a parked restored bubble');
+    assert.equal(snap[0].status, 'queued');
+    assert.equal(snap[0].text, 'parked before crash');
+
+    // Drive a REAL turn to completion so _maybeDrain fires — a buggy merge of the restored item
+    // into _messageQueue would auto-start it here.
+    const p1 = sdk.sendUserMessage('first');
+    await tick(5);
+    releaseFirst();
+    await p1;
+    await tick(8);
+    assert.deepEqual(calls, ['first'], 'only the explicit user message became a turn — the restored item was NOT auto-drained');
+    const after = sdk.getQueueSnapshot();
+    assert.equal(after.length, 1, 'restored item still parked after a completed turn');
+    assert.equal(after[0].restored, true);
+    assert.equal(after[0].status, 'queued', 'restored item never entered the dispatching slot');
+    // The turn gate must report idle (live-only): the parked restored item is not backlog.
+    assert.equal(sdk.getTurnGate().idle, true, 'restored item does not make the gate busy');
+  });
+});
+
+
 // ── At the end: restore the real query to avoid polluting other sdk-manager test files
 // ── in the same process ──
 describe('sdk-manager-query — restore', () => {

@@ -57,8 +57,19 @@ function makeDeps() {
       if (state.holdSeq) { state.pendingComplete = onComplete; return; }
       if (onComplete) onComplete(state.seqOk);
     },
+    writeToPtySequentialFor: (chunks, onComplete, opts, anchor) => {
+      calls.seq.push(chunks);
+      calls.seqAnchors = calls.seqAnchors || [];
+      calls.seqAnchors.push(anchor);
+      if (state.holdSeq) { state.pendingComplete = onComplete; return; }
+      if (onComplete) onComplete(state.seqOk);
+    },
     getPtyKind: () => state.ptyKind,
+    getPtyKindFor: () => state.ptyKind,
     isStreaming: () => state.streaming,
+    isStreamingFor: () => state.streaming,
+    isTurnActiveFor: () => state.streaming,
+    hasLivePtyFor: () => true,
     hasPendingApproval: () => state.pending,
     hasExternalInjection: () => state.external,
     broadcastWs: (msg, item) => { broadcasts.push(msg); broadcastArgs.push({ msg, item }); },
@@ -870,5 +881,151 @@ describe('chat-queue: stale-busy rescue', () => {
       assert.equal(calls.seq.length, 0);
       assert.equal(cq.getSnapshot().length, 1);
     } finally { mock.timers.reset(); }
+  });
+});
+
+describe('chat-queue: restart persistence (queue-store)', () => {
+  // The store resolves its file lazily from LOG_DIR (the mkdtemp set in before()); the whole
+  // test process shares one pid-named file, and __resetForTests() (beforeEach) stops + deletes
+  // it, so each case starts clean.
+
+  it('enqueue write-throughs to disk; stop() deletes the file on a deliberate stop', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    const { deps, state } = makeDeps();
+    state.streaming = true; // park the item (no rescue drain)
+    cq.initChatQueue(deps);
+    cq.enqueue('persisted prompt', { project: 'proj' });
+    const onDisk = qs.loadQueueStore('pty', null);
+    assert.equal(onDisk.items.length, 1);
+    assert.equal(onDisk.items[0].text, 'persisted prompt');
+    assert.deepEqual(onDisk.items[0].anchor, { project: 'proj' });
+    // Deliberate stop (no restart intent) deletes the file.
+    cq.stop();
+    assert.deepEqual(qs.loadQueueStore('pty', null).items, []);
+  });
+
+  it('stop() KEEPS the file when restart-intent was marked (self-restart)', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    const { deps, state } = makeDeps();
+    state.streaming = true;
+    cq.initChatQueue(deps);
+    cq.enqueue('survives restart', { project: 'proj' });
+    cq.markRestartIntent();
+    cq.stop();
+    const onDisk = qs.loadQueueStore('pty', null);
+    assert.equal(onDisk.items.length, 1, 'file kept across a self-restart');
+    assert.equal(onDisk.items[0].text, 'survives restart');
+  });
+
+  it('hydrateRestoredQueue parks items OUTSIDE the auto-drain FIFO (visible as restored)', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    // Seed a file owned by a DEAD pid (simulating a previous crashed server), then hydrate.
+    const deadPid = 4194304;
+    const findcc = await import('../findcc.js');
+    const { writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    writeFileSync(join(findcc.LOG_DIR, `chat-queue-pty.${deadPid}.json`), JSON.stringify({
+      v: 1, mode: 'pty', savedAt: Date.now(), owner: { pid: deadPid, startedAt: Date.now() },
+      items: [{ id: 'q_old', text: 'from before crash', ts: Date.now(), anchor: { project: 'proj' } }],
+      dispatch: null,
+    }));
+    const { deps, state, calls } = makeDeps();
+    state.streaming = false; // idle — a restored item must STILL not auto-inject
+    cq.initChatQueue(deps);
+    cq.hydrateRestoredQueue();
+    const snap = cq.getSnapshot();
+    assert.equal(snap.length, 1);
+    assert.equal(snap[0].restored, true, 'surfaced as a parked restored bubble');
+    assert.equal(snap[0].status, 'queued');
+    // Not in the auto-drain FIFO: a turn-end must NOT inject it.
+    cq.onTurnEnd();
+    assert.equal(calls.seq.length, 0, 'restored item is never auto-drained');
+  });
+
+  it('sendRestoredNow re-anchors to the caller view and injects; failure returns to parked', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    const deadPid = 4194304;
+    const findcc = await import('../findcc.js');
+    const { writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    writeFileSync(join(findcc.LOG_DIR, `chat-queue-pty.${deadPid}.json`), JSON.stringify({
+      v: 1, mode: 'pty', savedAt: Date.now(), owner: { pid: deadPid, startedAt: Date.now() },
+      items: [{ id: 'q_r', text: 'send me now', ts: Date.now(), anchor: { project: 'proj' } }],
+      dispatch: null,
+    }));
+    const { deps, state, calls } = makeDeps();
+    state.streaming = false;
+    cq.initChatQueue(deps);
+    cq.hydrateRestoredQueue();
+    assert.equal(cq.isRestored('q_r'), true);
+    // Send-now from the CURRENT view (new instanceKey) — re-anchors and injects.
+    const ok = cq.sendRestoredNow('q_r', { project: 'proj', instanceKey: 'ccv-newview' });
+    assert.equal(ok, true);
+    assert.equal(calls.seq.length, 1, 'injected immediately (idle)');
+    // Re-anchoring is observable: the write carried the CALLER's live instanceKey, not the dead one.
+    assert.equal(calls.seqAnchors && calls.seqAnchors[0] && calls.seqAnchors[0].instanceKey, 'ccv-newview', 're-anchored to the caller view');
+    assert.equal(cq.isRestored('q_r'), false, 'consumed after a successful send');
+    assert.deepEqual(qs.loadQueueStore('pty', null).items, [], 'parked copy removed from disk');
+  });
+
+  it('sendRestoredNow failure returns the item to parked (restored), never the auto-drain FIFO', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    const deadPid = 4194304;
+    const findcc = await import('../findcc.js');
+    const { writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    writeFileSync(join(findcc.LOG_DIR, `chat-queue-pty.${deadPid}.json`), JSON.stringify({
+      v: 1, mode: 'pty', savedAt: Date.now(), owner: { pid: deadPid, startedAt: Date.now() },
+      items: [{ id: 'q_fail', text: 'will fail to send', ts: Date.now(), anchor: { project: 'proj' } }],
+      dispatch: null,
+    }));
+    const { deps, state, calls } = makeDeps();
+    state.streaming = false;
+    state.seqOk = false; // the PTY write fails
+    cq.initChatQueue(deps);
+    cq.hydrateRestoredQueue();
+    assert.equal(cq.isRestored('q_fail'), true);
+    const ok = cq.sendRestoredNow('q_fail', { project: 'proj', instanceKey: 'ccv-newview' });
+    assert.equal(ok, true, 'dispatch was attempted');
+    assert.equal(calls.seq.length, 1, 'a write was attempted');
+    // Failure must re-park into _restored (still restored, still queued), NOT the live FIFO —
+    // so a later turn-end must NOT auto-inject it.
+    assert.equal(cq.isRestored('q_fail'), true, 'failed send returns to parked restored');
+    const snap = cq.getSnapshot();
+    assert.equal(snap.length, 1);
+    assert.equal(snap[0].restored, true);
+    assert.equal(snap[0].status, 'queued');
+    cq.onTurnEnd();
+    assert.equal(calls.seq.length, 1, 'no auto-drain after the failed restored send');
+  });
+
+  it('same-basename guard: a restored item for /a/work is hidden from and refused by /b/work', async () => {
+    const qs = await import('../server/lib/queue-store.js');
+    const findcc = await import('../findcc.js');
+    const { writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const deadPid = 4194304;
+    // Both projects share the basename "work" but live at different absolute paths.
+    writeFileSync(join(findcc.LOG_DIR, `chat-queue-pty.${deadPid}.json`), JSON.stringify({
+      v: 1, mode: 'pty', savedAt: Date.now(), owner: { pid: deadPid, startedAt: Date.now() },
+      items: [{ id: 'q_w', text: 'for work A only', ts: Date.now(), anchor: { project: 'work', cwd: '/a/work' } }],
+      dispatch: null,
+    }));
+    const { deps, state, calls } = makeDeps();
+    state.streaming = false;
+    // The view resolves instanceKey → /b/work (a DIFFERENT workspace with the same basename).
+    deps.cwdForAnchor = (anchor) => (anchor && anchor.instanceKey === 'ccv-bview') ? '/b/work' : undefined;
+    cq.initChatQueue(deps);
+    cq.hydrateRestoredQueue();
+    // Hidden from the /b/work view even though the basename matches.
+    const viewSnap = cq.getSnapshot({ project: 'work', instanceKey: 'ccv-bview' });
+    assert.equal(viewSnap.length, 0, 'restored item hidden from a same-basename different-cwd view');
+    // …but visible in the unscoped (whole-queue) snapshot.
+    assert.equal(cq.getSnapshot().length, 1);
+    // And send-now from /b/work is REFUSED (the item stays parked).
+    const ok = cq.sendRestoredNow('q_w', { project: 'work', instanceKey: 'ccv-bview' });
+    assert.equal(ok, false, 'cross-workspace send refused');
+    assert.equal(calls.seq.length, 0, 'nothing injected');
+    assert.equal(cq.isRestored('q_w'), true, 'item remains parked for its own workspace');
   });
 });
