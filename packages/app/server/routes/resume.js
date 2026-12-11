@@ -7,7 +7,9 @@
 //
 //   GET  /api/live-processes
 //       Live main claude PTYs this server owns (one per activated project), for
-//       the Header's parallel-project chips. Read-only.
+//       the Header's parallel-project chips. Read-only. Each row carries a
+//       `busy` boolean — an abstract per-workspace "unfinished request in
+//       flight" flag that drives the tab bar's status dot (running ring).
 //
 //   POST /api/live-processes/attach  { project }
 //       Attach the main view's PTY stream to that project's record (multi-PTY
@@ -41,7 +43,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOG_DIR } from '../../findcc.js';
-import { _projectName, _v2Writer } from '../interceptor.js';
+import { _projectName, _v2Writer, activeStreamingScopes, activeTurnScopes } from '../interceptor.js';
 // Static import (not the route-local dynamic import) so the twin-ownership guard
 // can call listLivePtys synchronously — a static import keeps the single shared
 // module instance, and module state is shared either way.
@@ -50,6 +52,7 @@ import { listResumeSessions } from '../lib/v2/resume-list.js';
 import { sanitizePathComponent } from '../lib/v2/layout.js';
 import { resolveSessionDirName } from '../lib/v2/session-select.js';
 import { projectKeyForCwd } from '../lib/system-prompt-snapshots.js';
+import { normalizeProducerScope, scopeKeyOf } from '../lib/scope-router.js';
 import { isAdminReq } from '../lib/is-admin.js';
 import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
 import { reportSwallowed } from '../lib/error-report.js';
@@ -218,14 +221,125 @@ async function getSessionsHandler(req, res, parsedUrl) {
   }
 }
 
+/**
+ * Read-only busy probe for one live-process row: does this workspace have an
+ * unfinished request in flight? Derived from server.js's isStreamingFor/isTurnActiveFor
+ * scope logic with one deliberate EXTENSION: server.js's probes check only the
+ * exact scope key for an instance anchor, while this probe additionally reads the
+ * PROJECT-LEVEL bucket for an instance-keyed anchor (see below) — the same-cwd-twin
+ * hook scope collapses there. READ-ONLY — it only consults the already-active scope
+ * lists (activeTurnScopes/activeStreamingScopes), never turnStateFor/streamingStateFor,
+ * which would lazily CREATE a bucket on read (a GET handler must not mutate state).
+ * The bound project normalizes to the '' bucket.
+ *
+ * Bucket producers key under BOTH shapes — `_resolveScopeForHookPayload`
+ * (server.js) writes a PROJECT-ONLY key (`project`, instance=null) whenever the
+ * cwd has no unique live instance (e.g. two same-cwd twins), and an
+ * instance-keyed `project\0instance` bucket otherwise — so the probe must cover
+ * both: an anchor WITH an instanceKey checks its exact bucket AND the
+ * project-level bucket; an anchor WITHOUT one checks the project-level bucket
+ * and the `project\0*` prefix scan (any instance under it); and a BOUND anchor
+ * additionally checks bare `boundProject` + prefix `boundProject\0*`, covering
+ * the rebind window where a rebound workspace's in-flight buckets are still
+ * keyed under its name from before the rebind.
+ *
+ * KNOWN LIMITATION (pre-existing server scope model, deliberately not changed
+ * here): the bound project folds to the shared '' bucket BY NAME, so two
+ * same-basename workspaces (or bound-project twins) share one bucket — a turn
+ * in either lights both rows; and a silently-killed process (no Stop hook) or
+ * a same-cwd twin's first turn (project-level bucket, instance-scoped Stop
+ * clears a different key) can leave a bucket stuck `active` indefinitely — the
+ * instance-keyed variant only clears on a full workspace stop /
+ * resetScopeRuntime, not necessarily on the workspace's next completed turn.
+ * Fixing that lifecycle belongs in the turn-scope core, not in this read probe.
+ */
+function _scopeBusy(project, instanceKey, turnScopes, streamScopes, boundProject) {
+  const sc = normalizeProducerScope({ project, instance: instanceKey || null }, boundProject || '');
+  const direct = scopeKeyOf(sc.project, sc.instance);
+  if (turnScopes.includes(direct) || streamScopes.includes(direct)) return true;
+  if (sc.instance) {
+    // Instance-keyed anchor: the producer may have written the PROJECT-LEVEL
+    // bucket (instance=null) — e.g. a same-cwd twin launch where the hook's
+    // cwd scope upgrade found no unique owner.
+    const projOnly = scopeKeyOf(sc.project, null);
+    if (turnScopes.includes(projOnly) || streamScopes.includes(projOnly)) return true;
+    return false;
+  }
+  if (sc.project) {
+    const prefix = `${sc.project}\0`;
+    for (const k of turnScopes) if (k.startsWith(prefix)) return true;
+    for (const k of streamScopes) if (k.startsWith(prefix)) return true;
+  }
+  // Rebind window (correctness review): the bound anchor normalizes to '' above,
+  // but a workspace REBOUND to this project may still have in-flight buckets keyed
+  // under its NAME from before the rebind (producers keyed by name while it was
+  // foreign). Check bare `boundProject` and prefix `boundProject\0*` too, so a
+  // running rebound workspace doesn't read idle until its buckets migrate.
+  const bound = boundProject || '';
+  if (bound && sc.project === '') {
+    if (turnScopes.includes(bound) || streamScopes.includes(bound)) return true;
+    const prefix = `${bound}\0`;
+    for (const k of turnScopes) if (k.startsWith(prefix)) return true;
+    for (const k of streamScopes) if (k.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
+/**
+ * Busy probe for an SDK workspace row. The sdk-manager's turn gate is PER-INSTANCE
+ * and exact (its anchor resolver refuses ambiguous/unknown instances), so a
+ * non-null gate answer is authoritative — return it as-is. We key off
+ * `gate.state === 'running'` (a turn in flight: _queryBusy/_pendingTurns), NOT
+ * `!gate.idle` — idle is the stricter "can inject immediately" judgment that is
+ * also false for parked queues/pending approvals, which must NOT light the ring.
+ * Only when the gate is null (dropped/closed session, or the gate fn is
+ * unbound) or THROWS do we fall back to the shared bucket probe (the catch
+ * reports via reportSwallowed and degrades to the probe) — which is broader
+ * (SDK streaming stamps `_ccvInstance`, and the bound project collapses into
+ * the instance-less '' bucket), but never less accurate than reporting idle on
+ * a dropped session. The gate fn is passed in per request (no module-level
+ * mutation).
+ */
+function _sdkBusy(entry, turnScopes, streamScopes, getTurnGate, boundProject = '') {
+  try {
+    const gate = entry && typeof getTurnGate === 'function'
+      ? getTurnGate({ instanceKey: entry.instanceKey })
+      : null;
+    if (gate) return gate.state === 'running';
+  } catch (err) {
+    reportSwallowed('resume-route.live-sdk-busy', err);
+  }
+  return _scopeBusy(projectKeyForCwd(entry && entry.cwd || ''), entry && entry.instanceKey || null, turnScopes, streamScopes, boundProject);
+}
+
+// Test seams: drive either probe directly (the handler itself binds the gate fn
+// and reads the interceptor's live `_projectName` binding — a test cannot inject
+// those without going through initForWorkspace's full workspace reset).
+export function __scopeBusyForTests(project, instanceKey, boundProject = '') {
+  return _scopeBusy(project, instanceKey, activeTurnScopes(), activeStreamingScopes(), boundProject);
+}
+export function __sdkBusyForTests(entry, turnScopes, streamScopes, getTurnGate = null, boundProject = '') {
+  return _sdkBusy(entry, turnScopes, streamScopes, getTurnGate, boundProject);
+}
+
 // GET /api/live-processes — enumerate the LIVE main claude PTYs this server owns
 // (one per activated project, kept alive across project switches), for the Header's
-// parallel-project chips. Each entry: { kind:'main', project, cwd, pid, active }.
-// `project` is derived from cwd via projectKeyForCwd (same mapping the interceptor
-// uses for write routing). Read-only; a probe failure degrades to an empty list.
+// parallel-project chips. Each entry: { kind:'main', project, cwd, pid, active,
+// busy, instanceKey }. `project` is derived from cwd via projectKeyForCwd (same
+// mapping the interceptor uses for write routing). `busy` abstracts "an unfinished
+// request is in flight for this workspace" (turn active or streaming), letting the
+// tab bar show a per-workspace spinner WITHOUT a per-workspace subscription —
+// the client already polls this route every 5s. Read-only: the probe below only
+// enumerates the already-active scope buckets, never instantiating one (a GET
+// must stay side-effect free — reads must not mutate in-memory or on-disk state).
 async function getLiveProcessesHandler(req, res, parsedUrl) {
   const processes = [];
   let currentInstanceKey = null;
+  // Snapshot the active scopes ONCE per request. The maps are small (the eviction
+  // target is 16 buckets, and bound/active buckets are never evicted, so the list
+  // stays within a handful of live scopes) — a few dozen comparisons per poll.
+  const turnScopes = activeTurnScopes();
+  const streamScopes = activeStreamingScopes();
   try {
     const { listLivePtys } = await import('../pty-manager.js');
     const live = listLivePtys();
@@ -245,12 +359,14 @@ async function getLiveProcessesHandler(req, res, parsedUrl) {
       if (!currentInstanceKey && p.instanceKey && (p.cwd || '') === boundCwd) {
         currentInstanceKey = p.instanceKey;
       }
+      const proj = projectKeyForCwd(p.cwd);
       processes.push({
         kind: 'main',
-        project: projectKeyForCwd(p.cwd),
+        project: proj,
         cwd: p.cwd,
         pid: p.pid,
         active: p.isActive === true,
+        busy: _scopeBusy(proj, p.instanceKey || null, turnScopes, streamScopes, _projectName || ''),
         // Multi-instance (2026-10-06): surface the per-process instanceKey so the web tab bar
         // can tell two concurrent same-cwd instances apart and target attach/close precisely.
         instanceKey: p.instanceKey || null,
@@ -280,6 +396,7 @@ async function getLiveProcessesHandler(req, res, parsedUrl) {
           cwd: e.cwd,
           pid: null,
           active: e.active === true,
+          busy: _sdkBusy(e, turnScopes, streamScopes, sdk.getTurnGate, _projectName || ''),
           instanceKey: e.instanceKey || null,
         });
       }

@@ -147,6 +147,8 @@ const KEYS = [
   'ui.projectTabs.closeConfirm',
   'ui.projectTabs.closeFailed',
   'ui.projectTabs.closeForbidden',
+  // Multi-project tab bar: busy status dot tooltip/aria-label (2026-12):
+  'ui.projectTabs.running',
   // File explorer load failure with the server-provided reason (FileExplorer.jsx):
   'ui.fileExplorer.loadFailed',
   // New-workspace picker "show more" row (WorkspaceList.jsx):

@@ -144,6 +144,14 @@ export function activeTurnScopes() {
   return out;
 }
 
+/** Test seam: total bucket counts (active + dormant). active*Scopes() only
+ *  enumerate ACTIVE buckets, so a probe regression that lazily CREATES a
+ *  bucket via turnStateFor/streamingStateFor would stay invisible to them —
+ *  the size delta catches it. */
+export function __scopeBucketCountsForTests() {
+  return { turn: _turnByScope.size, streaming: _streamingByScope.size };
+}
+
 /** Get (or create) the turn bucket for a scope. */
 export function turnStateFor(scopeKey) {
   const k = (typeof scopeKey === 'string' && scopeKey) || BOUND_SCOPE;

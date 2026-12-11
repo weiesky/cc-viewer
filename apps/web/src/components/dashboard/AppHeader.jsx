@@ -145,6 +145,9 @@ function NewProjectButton({ onNewProject }) {
 // already in the label to the left). Clicking a chip switches the main view to
 // that project (onActivateChip → AppBase.handleActivateChip, a pure view switch
 // — no spawn/kill). Presentational; the poll lives in HeaderProjectSwitcher.
+// Chips carry NO busy/status dot (2026-12): the tab strip takes over whenever
+// 2+ projects are live, so a chip only ever represents the single-project form,
+// whose running state is already surfaced by the chat HUD/streaming indicator.
 function HeaderActiveChips({ onActivateChip, chips }) {
   if (!chips || !chips.length) return null;
   return (
@@ -331,9 +334,18 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
         tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTabClick(); } }}
       >
+        {/* Status dot, mutually exclusive (2026-12): tab switching (transient, top
+            priority) > busy (spinning arc ring) > viewing (solid blue dot) > hidden/inactive
+            (solid grey dot). busy comes from the /api/live-processes per-row probe (server
+            reads interceptor turn/streaming buckets + the SDK turn gate — an abstract
+            boolean, no content). Constant 8px slot, so a state flip never jitters the name. */}
         {isSwitching
           ? <span className={`${styles.projectTabRingSpin} ${ringClass}`} aria-hidden="true" />
-          : <span className={styles.projectTabDot} aria-hidden="true" />}
+          : tab.busy
+            ? <span className={`${styles.projectTabRingSpin} ${ringClass}`} title={t('ui.projectTabs.running')} role="img" aria-label={t('ui.projectTabs.running')} />
+            : isViewing
+              ? <span className={styles.projectTabDot} aria-hidden="true" />
+              : <span className={`${styles.projectTabDot} ${styles.projectTabDotIdle}`} aria-hidden="true" />}
         {/* Basename (tab.project) ellipsizes; the same-name ` [n]` discriminator lives in a
             non-shrinking sibling so a long name can't clip it off (P0 review). */}
         <span className={styles.projectTabName} title={tab.cwd || tab.project}>{tab.project}</span>

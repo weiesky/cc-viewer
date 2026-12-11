@@ -170,7 +170,7 @@ function applySameNameIndex(rows) {
  * redundant and non-actionable), so its main chip is dropped. Projects order
  * alphabetically for a stable, predictable layout. Pure + unit-tested.
  * @param {Array} processes - raw /api/live-processes `processes` rows:
- *   { kind:'main', project, cwd, pid, active?, instanceKey? }.
+ *   { kind:'main', project, cwd, pid, active?, busy?, instanceKey? }.
  * @param {string|null} currentProject - the bound project (top-level field);
  *   its main chip is excluded.
  * @returns {Array<{ key:string, project:string, label:string, suffix:string|null, cwd:string|null, pid:number, instanceKey:string|null }>}
@@ -222,8 +222,8 @@ export function deriveActiveProcessChips(processes, currentProject) {
  * instead of lighting up both. The header shows the tab strip only when the
  * result has ≥2 entries.
  * @param {Array} processes - raw /api/live-processes `processes` rows:
- *   { kind:'main', project, cwd, pid, active?, instanceKey? }.
- * @returns {Array<{ key:string, project:string, label:string, suffix:string|null, cwd:string|null, pid:number, instanceKey:string|null, active:boolean }>}
+ *   { kind:'main', project, cwd, pid, active?, busy?, instanceKey? }.
+ * @returns {Array<{ key:string, project:string, label:string, suffix:string|null, cwd:string|null, pid:number, instanceKey:string|null, active:boolean, busy:boolean, closable:boolean }>}
  */
 export function deriveProjectTabs(processes) {
   // Multi-instance (2026-10-06): key by instanceKey when present so two concurrent same-cwd
@@ -238,7 +238,9 @@ export function deriveProjectTabs(processes) {
     const id = hasInst ? p.instanceKey : proj; // instanceKey distinguishes instances; else basename (legacy)
     // `closable:false` lets the server suppress the × for a row without a closeable
     // lifecycle. PTY and SDK workspace sessions default to closable.
-    if (!byKey.has(id)) byKey.set(id, { project: proj, cwd: p.cwd || null, instanceKey: hasInst || null, pid: p.pid, active: p.active === true, closable: p.closable !== false });
+    // `busy` (2026-12): the server's read-only per-workspace "unfinished request
+    // in flight" flag — drives the tab bar's spinner dot.
+    if (!byKey.has(id)) byKey.set(id, { project: proj, cwd: p.cwd || null, instanceKey: hasInst || null, pid: p.pid, active: p.active === true, busy: p.busy === true, closable: p.closable !== false });
   }
   const rows = [...byKey.values()].sort((a, b) => String(a.project).localeCompare(String(b.project)));
   const labels = applySameNameIndex(rows);
@@ -255,6 +257,7 @@ export function deriveProjectTabs(processes) {
       pid: r.pid,
       instanceKey: r.instanceKey,
       active: r.active,
+      busy: r.busy,
       closable: r.closable,
     };
   });

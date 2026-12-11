@@ -1948,6 +1948,12 @@ async function setupTerminalWebSocket(httpServer) {
         // with normalizeProducerScope first — producers fold the BOUND project to the '' bucket
         // (scopeKeyForEntry / _resolveScopeForHookPayload), so a raw `scopeKeyOf(boundName, …)`
         // would read a never-written bucket and report a streaming bound TUI as idle (review P0).
+        // NOTE: routes/resume.js's `_scopeBusy` duplicates this probe for the live-processes
+        // busy flag, but deliberately EXTENDS it: it is read-only (these two call the lazy
+        // bucket-CREATING getters — fine for a mutation-allowed idle check) and additionally
+        // reads the PROJECT-LEVEL bucket for an instance-keyed anchor (the same-cwd-twin hook
+        // scope collapses there — a blind spot THESE probes retain). Keep the divergence in
+        // mind when touching either copy.
         isStreamingFor: (anchor) => {
           if (!anchor || typeof anchor !== 'object') return streamingState.active;
           const p = anchor.project || (anchor.cwd ? projectKeyForCwd(anchor.cwd) : null) || null;

@@ -17787,6 +17787,14 @@ const i18nData = {
     "ar": "غير مصرح بإغلاق المشروع (يلزم مسؤول)", "no": "Ikke autorisert til å lukke prosjektet (admin kreves)", "pt-BR": "Sem permissão para fechar o projeto (admin necessário)",
     "th": "ไม่มีสิทธิ์ปิดโปรเจกต์ (ต้องเป็นผู้ดูแลระบบ)", "tr": "Projeyi kapatma yetkiniz yok (yönetici gerekli)", "uk": "Немає прав на закриття проєкту (потрібен адміністратор)"
   },
+  "ui.projectTabs.running": {
+    "zh": "工作进行中", "en": "Working…", "zh-TW": "工作進行中",
+    "ko": "작업 진행 중", "ja": "処理中", "de": "Arbeit läuft",
+    "es": "Trabajando…", "fr": "Travail en cours", "it": "Lavoro in corso",
+    "da": "Arbejder…", "pl": "Praca w toku", "ru": "Выполняется работа",
+    "ar": "العمل جارٍ", "no": "Arbeider…", "pt-BR": "Trabalhando…",
+    "th": "กำลังทำงาน", "tr": "Çalışıyor", "uk": "Робота триває"
+  },
   "ui.slashCommand.terminalSetup": {
     "zh": "终端配置", "en": "Terminal setup", "zh-TW": "終端機設定",
     "ko": "터미널 설정", "ja": "ターミナル設定", "de": "Terminal-Setup",

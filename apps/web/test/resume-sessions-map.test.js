@@ -279,7 +279,20 @@ describe('deriveProjectTabs', () => {
     const tabs = deriveProjectTabs([{ kind: 'main', project: 'q' }]);
     // `closable` defaults to true for SDK and PTY rows; a server can still explicitly
     // suppress the action for a row that has no closeable lifecycle.
-    assert.deepEqual(tabs, [{ key: 'main:q', project: 'q', label: 'q', suffix: null, cwd: null, pid: undefined, instanceKey: null, active: false, closable: true }]);
+    assert.deepEqual(tabs, [{ key: 'main:q', project: 'q', label: 'q', suffix: null, cwd: null, pid: undefined, instanceKey: null, active: false, busy: false, closable: true }]);
+  });
+
+  it('busy passes through exactly: only the literal true marks a tab busy', () => {
+    // The server's per-workspace "unfinished request" flag — truthy-but-not-true
+    // payloads (1, "yes") must NOT light the spinner; absent busy → false.
+    const tabs = deriveProjectTabs([
+      { kind: 'main', project: 'a', cwd: '/p/a', pid: 1, busy: true },
+      { kind: 'main', project: 'b', cwd: '/p/b', pid: 2 },
+      { kind: 'main', project: 'c', cwd: '/p/c', pid: 3, busy: 1 },
+    ]);
+    assert.equal(tabs.find(t => t.project === 'a').busy, true);
+    assert.equal(tabs.find(t => t.project === 'b').busy, false, 'absent busy → false');
+    assert.equal(tabs.find(t => t.project === 'c').busy, false, 'truthy non-true → false');
   });
 
   it('SDK rows with cwd-stable instance keys become separate closable same-name tabs', () => {
