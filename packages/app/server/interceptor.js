@@ -19,7 +19,7 @@ import { registerGlobalDefaultProvider, registerSeedProvider, getSessionProxy, r
 import { V2Writer } from './lib/v2/v2-writer.js';
 import { reportSwallowed } from './lib/error-report.js';
 import { latestMainSessionDir, sessionHasMainTurn, sessionHasCompletedMainTurn } from './lib/v2/session-select.js';
-import { sanitizePathComponent } from './lib/v2/layout.js';
+import { sanitizePathComponent, normalizeSessionCwd } from './lib/v2/layout.js';
 import { parseAgentId, findHeader } from './lib/v2/agent-id.js';
 import { parseUserId } from './lib/session-id.js';
 import { setRetryConfigPath, loadRetryConfig, DEFAULT_RETRY_CONFIG } from './lib/proxy/proxy-retry.js';
@@ -78,11 +78,26 @@ function _newStreamingBucket() {
 
 /** Producer scope for one intercepted request entry: the bound project's own
  *  claude (self-report header present but matching the bound name) collapses to
- *  ''; a foreign project keeps its name, narrowed by instance when present. */
+ *  ''; a foreign project keeps its name, narrowed by instance when present.
+ *  case① (2026-12): a producer whose RAW cwd (`_resumeProjectCwd`, surfaced by
+ *  the x-ccv-project-dir header) differs from the bound cwd is a FOREIGN
+ *  same-basename workspace (/b/work vs bound /a/work) — do NOT collapse to '',
+ *  keep project + instance so its streaming bucket is separable from the bound
+ *  workspace's (fixes the cross-lit busy/spinner for two same-named dirs). cwd
+ *  is compared with normalizeSessionCwd on both sides; no cwd info → legacy fold. */
 export function scopeKeyForEntry(entry) {
   if (!entry || typeof entry !== 'object') return BOUND_SCOPE;
   const p = (typeof entry._resumeProject === 'string' && entry._resumeProject) || '';
-  if (!p || p === (_projectName || '')) return BOUND_SCOPE;
+  if (!p || p === (_projectName || '')) {
+    // case① cross-dir same-basename: producer cwd differs from the bound cwd →
+    // foreign workspace; keep project + instance (do NOT fold to '').
+    const prodCwd = (typeof entry._resumeProjectCwd === 'string' && entry._resumeProjectCwd) || '';
+    const boundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
+    if (prodCwd && boundCwd && normalizeSessionCwd(prodCwd) !== normalizeSessionCwd(boundCwd)) {
+      return scopeKeyOf(p, (typeof entry._ccvInstance === 'string' && entry._ccvInstance) || null);
+    }
+    return BOUND_SCOPE; // bound MAIN / no cwd info → legacy '' singleton (unchanged)
+  }
   return scopeKeyOf(p, (typeof entry._ccvInstance === 'string' && entry._ccvInstance) || null);
 }
 

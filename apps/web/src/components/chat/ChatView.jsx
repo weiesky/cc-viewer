@@ -5158,12 +5158,15 @@ class ChatView extends React.Component {
       // Stop keeps the busy queue parked (product decision): suppress the automatic
       // turn-end drain so the ESC'd turn doesn't immediately fire the queued bubbles.
       // Per-workspace (2026-10): carry the view's project/instance so the server
-      // clears exactly this scope's turn flag (absent ⇒ bound).
+      // clears exactly this scope's turn flag (absent ⇒ bound). Plan C (2026-12):
+      // also carry the live turn's sessionId so the server tag-scan clears the
+      // instance-keyed START bucket that a project-level view scope would miss.
       if (this._inputWs && this._inputWs.readyState === WebSocket.OPEN) {
         this._inputWs.send(JSON.stringify({
           type: 'queue-suppress',
           project: this.props.viewProject || this.props.projectName || null,
           instanceKey: this.props.viewInstance || null,
+          sessionId: this.props.turnSessionId || null,
         }));
       }
     }

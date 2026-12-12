@@ -815,15 +815,19 @@ class AppBase extends React.Component {
       if (vm.turnStaleTimer) { clearTimeout(vm.turnStaleTimer); vm.turnStaleTimer = null; }
       vm.turnActiveSince = null;
       vm.turnSignalTs = null;
+      vm.turnSessionId = null; // a stale sid must never survive a view switch
       vm.react.streamingLatest = null;
       vm.react.isStreaming = false;
       vm.react.turnActive = false;
+      vm.react.turnSessionId = null;
     } else {
+      this._localVm.turnSessionId = null;
       this._localVm.react.streamingLatest = null;
       this._localVm.react.isStreaming = false;
       this._localVm.react.turnActive = false;
+      this._localVm.react.turnSessionId = null;
     }
-    this.setState({ streamingLatest: null, isStreaming: false, turnActive: false });
+    this.setState({ streamingLatest: null, isStreaming: false, turnActive: false, turnSessionId: null });
   }
 
   // Detach the view back to follow-latest (the "return to current session" chip,
@@ -1017,7 +1021,7 @@ class AppBase extends React.Component {
         contextBarLocked: false, contextBarOptimistic: false,
         // A departing mid-stream conversation must not leave its typewriter bubble / spinner
         // on the new empty view until the cold load's load_end commits.
-        streamingLatest: null, isStreaming: false, turnActive: false,
+        streamingLatest: null, isStreaming: false, turnActive: false, turnSessionId: null,
       });
     }
     // Multi-PTY: re-anchor the shared terminal stream to the chip's project BEFORE
@@ -2337,7 +2341,8 @@ class AppBase extends React.Component {
       if (vm.turnStaleTimer) { clearTimeout(vm.turnStaleTimer); vm.turnStaleTimer = null; }
       vm.turnActiveSince = null;
       vm.turnSignalTs = null;
-      if (vm.react.turnActive) this._commitChannel(ch, { turnActive: false });
+      vm.turnSessionId = null; // drop the live turn's sid with the transient live state
+      if (vm.react.turnActive) this._commitChannel(ch, { turnActive: false, turnSessionId: null });
       if (ch) {
         vm.chunkedEntries = [];
         vm.chunkedTotal = 0;
@@ -3690,6 +3695,7 @@ class AppBase extends React.Component {
           streamingLatest: null,
           isStreaming: false,
           turnActive: false, // new workspace/view owns its own turn state
+          turnSessionId: null, // the departing turn's sid must never ride the switch
           contextBarLocked: false,
         });
         this.setState({
@@ -3809,6 +3815,7 @@ class AppBase extends React.Component {
       contextBarLocked: false,
       isStreaming: false,
       turnActive: false, // new workspace/view owns its own turn state
+      turnSessionId: null, // the departing turn's sid must never ride the switch
     });
   }
   _onContextWindow(channel, event) {
@@ -4081,11 +4088,13 @@ class AppBase extends React.Component {
 
   // turn_active SSE — turn-level loading truth (PTY mode): the UserPromptSubmit
   // hook lights it at prompt time; the RAW Stop-hook POST clears it (pre-debounce).
-  // This is what keeps the spinner alive across local tool execution gaps.
+  // This is what keeps the spinner alive across local tool execution gaps. The
+  // frame carries the turn's sessionId (server tag) — keep it so the queue-suppress
+  // interrupt can target the instance-keyed START bucket too (Plan C).
   _onTurnActive(channel, event) {
     try {
       const data = JSON.parse(event?.data || '{}');
-      this._applyTurnActive(!!data.active, channel);
+      this._applyTurnActive(!!data.active, channel, data.sessionId || null);
     } catch (err) { reportSwallowed('sse.turn_active', err); }
   }
 
@@ -4669,25 +4678,37 @@ class AppBase extends React.Component {
   // drops isStreaming so the spinner dies with the turn, not 2s later.
   // `channel` targets one scope (defaults to the rendered channel — the WS
   // caller and the Esc sniff are rendered-scope signals).
-  _applyTurnActive = (active, channel = null) => {
+  _applyTurnActive = (active, channel = null, sessionId = null) => {
     const ch = channel || this._channels.getRendered();
     const vm = (ch && ch.vm) || this._localVm;
     vm.turnSignalTs = Date.now(); // any turn-level frame proves the turn is alive
+    if (sessionId) vm.turnSessionId = sessionId; // track the live turn's sid (queue-suppress)
     if (active) {
-      if (vm.react.turnActive) return; // idempotent
+      // Idempotent on the flag, but commit a newly-learned sid even while active:
+      // the SSE connect replay carries `sessionId:null`, so a mid-turn refresh lights
+      // turnActive with NO sid; the 10s heartbeat carries the real tag and must land
+      // in React state, or the queue-suppress interrupt skips the server tag scan
+      // (the exact stuck-instance-bucket bug② this feature closes).
+      if (vm.react.turnActive) {
+        if (sessionId && vm.react.turnSessionId !== vm.turnSessionId) {
+          this._commitChannel(ch, { turnSessionId: vm.turnSessionId });
+        }
+        return;
+      }
       vm.turnActiveSince = Date.now();
       clearTimeout(vm.turnStaleTimer);
       vm.turnStaleTimer = setTimeout(() => this._checkTurnActiveStale(ch), TURN_ACTIVE_STALE_MS);
-      this._commitChannel(ch, { turnActive: true, isStreaming: true });
+      this._commitChannel(ch, { turnActive: true, isStreaming: true, turnSessionId: vm.turnSessionId || null });
       return;
     }
     if (!vm.react.turnActive) return; // idempotent
     vm.turnActiveSince = null;
+    vm.turnSessionId = null;
     clearTimeout(vm.turnStaleTimer);
     vm.turnStaleTimer = null;
     clearTimeout(vm.streamingOffTimer);
     vm.streamingOffTimer = null;
-    this._commitChannel(ch, { turnActive: false, isStreaming: false });
+    this._commitChannel(ch, { turnActive: false, isStreaming: false, turnSessionId: null });
   };
 
   // Staleness escape for the turn-level flag, self-rescheduling: fires only when the
@@ -4853,6 +4874,7 @@ class AppBase extends React.Component {
           contextBarLocked: false,
           isStreaming: false,
           turnActive: false, // new workspace/view owns its own turn state
+          turnSessionId: null, // the departing turn's sid must never ride the switch
         });
         this.setState({
           boundInstance: null,

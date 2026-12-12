@@ -94,13 +94,41 @@ describe('server.js initChatQueue target-scoped probes', () => {
   it('wires isStreamingFor / isTurnActiveFor / getPtyKindFor / hasLivePtyFor / cwdForAnchor', () => {
     const idx = SERVER_SRC.indexOf('chatQueue.initChatQueue({');
     assert.ok(idx >= 0, 'initChatQueue wiring present');
-    // Window sized generously — the deps object grows as probes are added (a fixed small
-    // window silently truncates and drops trailing keys from the check).
-    // NOTE: getQueueSnapshot was removed (the /compact fairness probe now reads the live-only
-    // snapshot directly inside chat-queue), so it is no longer asserted here.
-    const window = SERVER_SRC.slice(idx, idx + 4000);
+    // Assert each probe key individually rather than a fixed-size window — the
+    // deps object grows as probes/comments are added, so a fixed window silently
+    // truncates and drops trailing keys (a false red, not a real deletion).
+    // NOTE: getQueueSnapshot was removed (the /compact fairness probe now reads
+    // the live-only snapshot directly inside chat-queue), so it is no longer
+    // asserted here. The deps object closes with a bare `\n      });` line (the
+    // `initChatQueue({ ... })` call end); a plain '}));' would over-match a nested
+    // `ws.send(JSON.stringify(...))` further down and over-span the block.
+    const depsEnd = SERVER_SRC.indexOf('\n      });', idx);
+    assert.ok(depsEnd > idx, 'initChatQueue deps object is closed');
+    const depsBlock = SERVER_SRC.slice(idx, depsEnd);
     for (const key of ['isStreamingFor', 'isTurnActiveFor', 'getPtyKindFor', 'hasLivePtyFor', 'cwdForAnchor']) {
-      assert.ok(window.includes(key), `initChatQueue carries ${key}`);
+      assert.ok(depsBlock.includes(key), `initChatQueue carries ${key}`);
     }
+  });
+
+  it('case①: the target probes resolve the anchor cwd (via _anchorCwd) so a FOREIGN same-basename anchor keeps its instance', () => {
+    // Review P1-2: without the cwd, normalizeProducerScope folds a foreign anchor
+    // to '' and the probe reads the BOUND bucket — missing the foreign workspace's
+    // own `work\0inst` bucket and letting an inject (e.g. /compact, sendNow) land
+    // in a busy target. Slice each probe END-AT-the-next-probe (a fixed +N window
+    // would over-span into the next probe's identical body and pass even when the
+    // first probe reverted — the exact flaw the comment below guards against).
+    const streamingStart = SERVER_SRC.indexOf('isStreamingFor: (anchor)');
+    const turnActiveStart = SERVER_SRC.indexOf('isTurnActiveFor: (anchor)');
+    assert.ok(streamingStart >= 0 && turnActiveStart > streamingStart, 'both probes present and ordered');
+    const streamingProbe = SERVER_SRC.slice(streamingStart, turnActiveStart);
+    const turnActiveProbe = SERVER_SRC.slice(turnActiveStart, SERVER_SRC.indexOf('getPtyKindFor:', turnActiveStart));
+    for (const [label, probeSrc] of [['isStreamingFor', streamingProbe], ['isTurnActiveFor', turnActiveProbe]]) {
+      assert.ok(/_anchorCwd\(anchor\)/.test(probeSrc), `${label} resolves the anchor cwd via _anchorCwd`);
+      assert.ok(/normalizeProducerScope\(\{ project: p, instance: inst, cwd: _anchorCwd\(anchor\) \|\| null \}, _projectName \|\| '', boundCwd\)/.test(probeSrc),
+        `${label} passes the resolved cwd to normalizeProducerScope (foreign keeps instance)`);
+      assert.ok(/const boundCwd = process\.env\.CCV_PROJECT_DIR \|\| process\.cwd\(\);/.test(probeSrc), `${label} computes boundCwd`);
+    }
+    // cwdForAnchor delegates to the same helper (no divergent copy).
+    assert.ok(/cwdForAnchor: \(anchor\) => _anchorCwd\(anchor\),/.test(SERVER_SRC), 'cwdForAnchor delegates to _anchorCwd');
   });
 });

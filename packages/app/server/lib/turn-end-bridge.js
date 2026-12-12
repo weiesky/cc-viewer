@@ -74,7 +74,15 @@ try {
 } catch { /* fine */ }
 
 const internalToken = process.env.CCVIEWER_INTERNAL_TOKEN || '';
-const body = JSON.stringify({ sessionId, transcriptPath, cwd, ts: Date.now() });
+// Same-cwd twin routing (template from session-start-bridge.js): the PTY that
+// spawned this claude stamped its instanceKey into the env. Forward it so the Stop
+// routes to THIS instance's scope rather than the project-level fallback — a
+// first-turn START may have been forced to project-level while this Stop resolves
+// instance-level, which is the START/STOP mismatch that leaked a permanent bucket
+// (bug②). Validate the shape — a stale/foreign value must never steer routing.
+const rawInstance = process.env.CCVIEWER_INSTANCE_KEY || '';
+const instanceKey = /^ccv-[0-9a-f]+$/.test(rawInstance) ? rawInstance : null;
+const body = JSON.stringify({ sessionId, transcriptPath, cwd, instanceKey, ts: Date.now() });
 const reqOpts = {
   hostname: '127.0.0.1',
   port: parseInt(port, 10),

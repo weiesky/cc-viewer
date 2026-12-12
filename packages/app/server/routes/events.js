@@ -14,6 +14,7 @@ import { initialShardCursor } from '../lib/v2/shard-manager.js';
 import { createAttachBufferClient, flushAttachBuffer } from '../lib/attach-buffer.js';
 import { resolveSessionDirName, latestMainSessionDir } from '../lib/v2/session-select.js';
 import { sanitizePathComponent, normalizeSessionCwd } from '../lib/v2/layout.js';
+import { projectKeyForCwd } from '../lib/system-prompt-snapshots.js';
 import { listLivePtys } from '../pty-manager.js';
 import { findSdkSessionByInstance } from '../lib/sdk-session-index.js';
 import { enrichRawIfNeeded } from '../lib/enrich-plan-input.js';
@@ -62,8 +63,10 @@ function turnEndNotify(req, res, parsedUrl, isLocal, deps) {
     deps.scheduleTurnEndBroadcast(payload.sessionId || null, payload.ts || Date.now(), payload.transcriptPath || null, scope);
     // Turn-level loading clears on the RAW Stop POST arrival — the debounced
     // `turn_end` SSE frame (voice-pack semantics) would keep the spinner up for
-    // the whole debounce window. Idempotent on the server side.
-    try { deps.onTurnActiveClear?.(scope); }
+    // the whole debounce window. Idempotent on the server side. Plan A (2026-12):
+    // forward the payload's sessionId so the server can tag-scan and clear the
+    // START bucket when START and STOP resolved to different keys (bug②).
+    try { deps.onTurnActiveClear?.(scope, payload.sessionId || null); }
     catch (err) { reportSwallowed('turn-end-notify.turn-active-clear', err); }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true }));
@@ -830,9 +833,28 @@ export async function serveEventStream(sink, params, deps) {
   // parallel view never receives the bound project's checklist (and vice versa).
   // The scope key is built by the SAME normalizer the producers use (bound
   // collapses to ''), so a bound view and its producer always meet in one bucket.
+  // case① (2026-12): a FOREIGN same-basename view (e.g. ?project=work&instance=
+  // ccv-B, /b/work while bound /a/work) must keep its instance so the replay reads
+  // ITS OWN bucket, not the bound '' bucket. Resolve the view's cwd from its live
+  // record (same pick as the cold-load's targetCwd) and pass it to the normalizer.
+  let _viewCwd = null;
+  if (instanceParam) {
+    try {
+      const ptyRec = listLivePtys().find((p) => p && p.instanceKey === instanceParam);
+      const sdkRec = findSdkSessionByInstance(instanceParam);
+      const rec = ptyRec || sdkRec;
+      // If the record's cwd disagrees with the requested view project (an incoherent
+      // ?project=X&instance=Y pair), do not let the record cwd re-scope the view —
+      // drop the cwd hint so the legacy fold applies and the bound viewer's replay
+      // is not lost on refresh (review P3).
+      _viewCwd = rec && rec.cwd && (!viewedProject || projectKeyForCwd(rec.cwd) === viewedProject)
+        ? normalizeSessionCwd(rec.cwd) : null;
+    } catch (err) { _viewCwd = null; reportSwallowed('events.view-cwd', err); }
+  }
   const _viewScopeKey = scopeKeyForProducer(
-    { project: viewedProject || null, instance: instanceParam || null },
+    { project: viewedProject || null, instance: instanceParam || null, cwd: _viewCwd },
     _projectName || '',
+    process.env.CCV_PROJECT_DIR || process.cwd(),
   );
   try {
     const snap = typeof deps.getTaskSnapshot === 'function' ? deps.getTaskSnapshot(_viewScopeKey) : null;

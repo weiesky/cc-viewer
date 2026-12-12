@@ -45,10 +45,27 @@ describe('resolver cwd→instance upgrade (server.js source contract)', () => {
       /const inst = pm && typeof pm\.resolveInstanceForCwd === 'function' \? pm\.resolveInstanceForCwd\(cwd\) : null;/.test(SERVER_SRC),
       'cwd branch resolves the instance',
     );
+    // Plan C (2026-12): the hook's self-reported instanceKey takes priority over
+    // resolveInstanceForCwd (which returns null for same-cwd twins). The resolver
+    // emits `effectiveInst` = hookInst || inst.
     assert.ok(
-      /return normalizeProducerScope\(\{ project: proj, instance: inst \}, _projectName \|\| ''\);/.test(SERVER_SRC),
-      'scope carries the resolved instance',
+      /const effectiveInst = hookInst \|\| inst;/.test(SERVER_SRC),
+      'Plan C: hook instanceKey takes priority, resolveInstanceForCwd is the fallback',
     );
+    assert.ok(
+      /return normalizeProducerScope\(\{ project: proj, instance: effectiveInst, cwd \}, _projectName \|\| '', boundCwd\);/.test(SERVER_SRC),
+      'scope carries the resolved instance + cwd for the case① distinction',
+    );
+  });
+
+  it('the hook instanceKey is validated against a live record before steering scope', () => {
+    // Plan C validation: shape regex + live-record cwd match (env is inherited and
+    // could be forged/stale — a shape check alone must not fabricate a bucket). The
+    // cwd match is normalized (house convention from resolveInstanceForCwd) so a
+    // trailing slash / alias from the hook stdin cannot split it.
+    assert.ok(/function _validatedHookInstance\(raw, cwd, pm\) \{/.test(SERVER_SRC), 'validator in server.js');
+    assert.ok(/\/\^ccv-\[0-9a-f\]\+\$\//.test(SERVER_SRC), 'shape regex on the hook key');
+    assert.ok(/recCwd && normalizeSessionCwd\(recCwd\) === want/.test(SERVER_SRC), 'cwd ownership match required (normalized)');
   });
 
   it('precedence is still sid → cwd → bound (sid first)', () => {

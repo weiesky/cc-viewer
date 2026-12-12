@@ -45,6 +45,36 @@ describe('normalizeProducerScope', () => {
     assert.deepEqual(normalizeProducerScope({ project: 'beta', instance: null }, 'alpha'), { project: 'beta', instance: null });
   });
 
+  it('case① cross-dir same-basename: cwd differs from the bound cwd → foreign, instance kept (no bound fold)', () => {
+    // Bound is /a/alpha; a producer in /b/alpha (same basename "alpha", different dir).
+    const scope = { project: 'alpha', instance: 'ccv-b1', cwd: '/b/alpha' };
+    assert.deepEqual(normalizeProducerScope(scope, 'alpha', '/a/alpha'), { project: 'alpha', instance: 'ccv-b1' },
+      'foreign same-basename keeps project+instance (separable from the bound workspace)');
+    // A foreign same-basename with NO instance → project-level foreign (still separated from '').
+    assert.deepEqual(normalizeProducerScope({ project: 'alpha', instance: null, cwd: '/b/alpha' }, 'alpha', '/a/alpha'), { project: 'alpha', instance: null });
+  });
+
+  it('case① requires cwd AND boundCwd — omitting either falls back to the legacy bound fold (backward-compat)', () => {
+    // No boundCwd → legacy fold (existing 2-arg callers unchanged).
+    assert.deepEqual(normalizeProducerScope({ project: 'alpha', instance: 'ccv-b1', cwd: '/b/alpha' }, 'alpha'), { project: '', instance: null });
+    // No cwd → legacy fold too.
+    assert.deepEqual(normalizeProducerScope({ project: 'alpha', instance: 'ccv-b1' }, 'alpha', '/a/alpha'), { project: '', instance: null });
+  });
+
+  it('case② bound same-cwd twin still folds to the sentinel (deferred limitation)', () => {
+    // Same cwd as the bound workspace — cwd does NOT distinguish the twin.
+    assert.deepEqual(normalizeProducerScope({ project: 'alpha', instance: 'ccv-twin', cwd: '/a/alpha' }, 'alpha', '/a/alpha'), { project: '', instance: null },
+      'same-cwd twin still collapses to the shared bound bucket');
+  });
+
+  it('case① cwd compare is normalized (trailing slash / dot segments do not split it)', () => {
+    // A bound cwd written with a trailing slash should still match (not foreign).
+    assert.deepEqual(normalizeProducerScope({ project: 'alpha', instance: null, cwd: '/a/alpha/' }, 'alpha', '/a/alpha'), { project: '', instance: null },
+      'same cwd with trailing slash → still bound (not foreign)');
+    // Dot-segment spelling of the same dir → still bound.
+    assert.deepEqual(normalizeProducerScope({ project: 'alpha', instance: null, cwd: '/a/./alpha' }, 'alpha', '/a/alpha'), { project: '', instance: null });
+  });
+
   it('scopeKeyForProducer is normalize + key in one step', () => {
     assert.equal(scopeKeyForProducer({ project: 'alpha', instance: 'ccv-aa' }, 'alpha'), BOUND_SCOPE);
     assert.equal(scopeKeyForProducer({ project: 'beta', instance: 'ccv-aa' }, 'alpha'), 'beta\x00ccv-aa');

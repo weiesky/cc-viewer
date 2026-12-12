@@ -517,6 +517,38 @@ describe('POST /api/turn-end-notify', () => {
     assert.equal(cleared, 1, 'onTurnActiveClear fired exactly once on valid POST');
   });
 
+  it('Plan A: passes the Stop payload sessionId to onTurnActiveClear (tag-scan input)', async () => {
+    // The tag-scan clear needs the sessionId to find the START bucket when START
+    // and STOP resolved to different keys (bug②). Assert the dep receives it as
+    // the second argument; the resolver scope stays the first.
+    const calls = [];
+    const deps = {
+      ...depsT(),
+      resolveScopeForHookPayload: () => ({ project: 'proj', instance: null }),
+      onTurnActiveClear: (scope, sid) => { calls.push([scope, sid]); },
+    };
+    const res = await postT({
+      headers: { 'x-ccviewer-internal': TOKEN },
+      body: JSON.stringify({ sessionId: 'sid-stop', ts: 1 }),
+    }, deps);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 1, 'onTurnActiveClear fired once');
+    assert.deepEqual(calls[0][0], { project: 'proj', instance: null }, 'resolver scope is arg 1 (unchanged)');
+    assert.equal(calls[0][1], 'sid-stop', 'payload sessionId forwarded as arg 2');
+  });
+
+  it('Plan A: a null/absent sessionId still fires onTurnActiveClear (no crash)', async () => {
+    const calls = [];
+    const deps = { ...depsT(), onTurnActiveClear: (scope, sid) => { calls.push([scope, sid]); } };
+    const res = await postT({
+      headers: { 'x-ccviewer-internal': TOKEN },
+      body: JSON.stringify({ ts: 1 }),
+    }, deps);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][1], null, 'null sessionId → resolver-scope clear only, no throw');
+  });
+
   it('does NOT fire onTurnActiveClear when the token is rejected (403)', async () => {
     let cleared = 0;
     const deps = { ...depsT(), onTurnActiveClear: () => { cleared++; } };

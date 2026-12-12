@@ -236,9 +236,13 @@ describe('GET /api/live-processes busy flag', () => {
     // initForWorkspace sets the interceptor's live `_projectName` binding to A,
     // so the handler's probe folds A's row to the '' bucket — this is the only
     // end-to-end coverage of the `_projectName` wiring (the other bound cases
-    // use the explicit-bound seam). initForWorkspace does NOT clear scope
-    // buckets, so the hot '' bucket below survives into the GET.
+    // use the explicit-bound seam). CCV_PROJECT_DIR must ALSO be dirA so the
+    // probe's cwd check sees row A as the bound MAIN (cwd == bound cwd) and
+    // folds it to '' — without it the row's cwd (dirA) would differ from
+    // process.cwd() and case① would (correctly) classify A as foreign.
+    const prevProjDir = process.env.CCV_PROJECT_DIR;
     interceptor.initForWorkspace(dirA, { forceNew: true });
+    process.env.CCV_PROJECT_DIR = dirA;
     interceptor.turnStateFor('').active = true;
     try {
       const { status, body } = await callGet();
@@ -247,6 +251,8 @@ describe('GET /api/live-processes busy flag', () => {
       assert.equal(rowFor(body, projB).busy, false, 'foreign row B stays idle');
     } finally {
       interceptor.resetWorkspace();
+      if (prevProjDir === undefined) delete process.env.CCV_PROJECT_DIR;
+      else process.env.CCV_PROJECT_DIR = prevProjDir;
     }
   });
 
@@ -327,6 +333,98 @@ describe('GET /api/live-processes busy flag', () => {
       assert.equal(sdkRow.busy, false, 'authoritative idle gate must not OR the row\'s own hot bucket');
     } finally {
       process.env.CCV_SDK_MODE = '0';
+    }
+  });
+
+  it('case① end-to-end: two same-basename workspaces in DIFFERENT dirs get SEPARATE busy (no cross-light)', async () => {
+    // Bound workspace at /tmp/.../bound/work; foreign at /tmp/.../foreign/work —
+    // same basename "work", different parent. Before case① the foreign producer
+    // folded to '', so both tabs shared one bucket and cross-lit. After case① the
+    // cwd distinction keys the foreign producer to `work\0inst` and the bound one
+    // to '' — their busy probes separate.
+    const dirBound = join(tmpDir, 'bound', 'work');
+    const dirForeign = join(tmpDir, 'foreign', 'work');
+    mkdirSync(dirBound, { recursive: true });
+    mkdirSync(dirForeign, { recursive: true });
+    const projName = projectKeyForCwd(dirBound); // === projectKeyForCwd(dirForeign) === 'work'
+    const prevProjDir = process.env.CCV_PROJECT_DIR;
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(fakePtyImport);
+    interceptor.initForWorkspace(dirBound, { forceNew: true });
+    process.env.CCV_PROJECT_DIR = dirBound;
+    await ptyMgr.spawnClaude(9999, dirBound, [], 'claude');
+    await ptyMgr.spawnClaude(9999, dirForeign, [], 'claude');
+    const boundRow = ptyMgr.listLivePtys().find((r) => r.cwd === dirBound);
+    const foreignRow = ptyMgr.listLivePtys().find((r) => r.cwd === dirForeign);
+    try {
+      // Bound producer active → bound row busy, foreign row NOT busy.
+      interceptor.turnStateFor('').active = true; // bound '' bucket hot
+      // Foreign producer's scopeKeyForEntry must NOT collapse to '' (case①).
+      const foreignScope = interceptor.scopeKeyForEntry({
+        _resumeProject: projName,
+        _resumeProjectCwd: dirForeign,
+        _ccvInstance: foreignRow.instanceKey,
+      });
+      assert.notEqual(foreignScope, '', 'foreign same-basename producer does NOT fold to bound bucket');
+      assert.equal(foreignScope, `${projName}\0${foreignRow.instanceKey}`, 'foreign keys to project\0instance');
+      // Bound producer (cwd == bound cwd) still folds to ''.
+      const boundScope = interceptor.scopeKeyForEntry({
+        _resumeProject: projName,
+        _resumeProjectCwd: dirBound,
+        _ccvInstance: boundRow.instanceKey,
+      });
+      assert.equal(boundScope, '', 'bound MAIN still folds to the bound sentinel');
+      // The GET handler separates busy: bound busy=true, foreign busy=false.
+      const { body } = await callGet();
+      const rows = body.processes || [];
+      const bRow = rows.find((r) => r.cwd === dirBound);
+      const fRow = rows.find((r) => r.cwd === dirForeign);
+      assert.equal(bRow.busy, true, 'bound tab busy when bound producer is active');
+      assert.equal(fRow.busy, false, 'foreign tab does NOT cross-light (case① fixed)');
+
+      // Reverse direction (review P1-1): hot the FOREIGN bucket only. Before the
+      // rebind-residue guard, the bound row's prefix scan `work\0*` matched the
+      // foreign bucket and cross-lit the bound tab. After it, the bound row's
+      // rebind scan only matches buckets of the bound workspace's OWN live
+      // instances (cwd == boundCwd), so a foreign busy workspace can NOT light
+      // the idle bound tab.
+      interceptor.clearScopeState(); // reset all buckets
+      interceptor.turnStateFor(scopeKeyOf(projName, foreignRow.instanceKey)).active = true; // foreign bucket hot
+      const { body: body2 } = await callGet();
+      const bRow2 = (body2.processes || []).find((r) => r.cwd === dirBound);
+      const fRow2 = (body2.processes || []).find((r) => r.cwd === dirForeign);
+      assert.equal(fRow2.busy, true, 'foreign tab busy when foreign producer is active');
+      assert.equal(bRow2.busy, false, 'bound tab does NOT cross-light (rebind-residue guard)');
+
+      // Positive half of the residue guard (review P2): a bucket keyed under the
+      // bound workspace's OWN live instance IS in boundResidueKeys — the rebind
+      // scan must still light the bound row (the set is not merely a blocklist).
+      interceptor.clearScopeState(); // reset all buckets
+      interceptor.turnStateFor(scopeKeyOf(projName, boundRow.instanceKey)).active = true; // bound own-instance residue hot
+      const { body: body3 } = await callGet();
+      const bRow3 = (body3.processes || []).find((r) => r.cwd === dirBound);
+      const fRow3 = (body3.processes || []).find((r) => r.cwd === dirForeign);
+      assert.equal(bRow3.busy, true, 'bound tab lights from its OWN live-instance residue bucket');
+      assert.equal(fRow3.busy, false, 'foreign tab not lit by the bound residue bucket');
+
+      // Normalized residue-set compare (review P3): a CCV_PROJECT_DIR spelled with
+      // a trailing slash must NOT empty boundResidueKeys — the set build and the
+      // probe classification both use normalizeSessionCwd, so the bound row's own
+      // live instance is still matched under a non-canonical env spelling.
+      interceptor.clearScopeState(); // reset all buckets
+      interceptor.turnStateFor(scopeKeyOf(projName, boundRow.instanceKey)).active = true;
+      process.env.CCV_PROJECT_DIR = dirBound + '/'; // non-canonical spelling
+      const { body: body4 } = await callGet();
+      const bRow4 = (body4.processes || []).find((r) => r.cwd === dirBound);
+      assert.equal(bRow4.busy, true, 'bound tab still lights under a trailing-slash CCV_PROJECT_DIR spelling');
+      process.env.CCV_PROJECT_DIR = dirBound; // restore for the rest of the fixture
+    } finally {
+      if (prevProjDir === undefined) delete process.env.CCV_PROJECT_DIR;
+      else process.env.CCV_PROJECT_DIR = prevProjDir;
+      // Reset the live-bound project name too — initForWorkspace(dirBound) above
+      // leaves _projectName = 'work', which any test appended after this one
+      // would inherit (same reason the earlier test resets it).
+      interceptor.resetWorkspace();
     }
   });
 });

@@ -100,7 +100,11 @@ describe('queue-suppress scope plumbing (source anchors, both ends)', () => {
     const { dirname, join } = await import('node:path');
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../server/server.js'), 'utf8');
     assert.ok(/msg\.type === 'queue-suppress'[\s\S]{0,1600}?const qScope = normalizeProducerScope\(/.test(src), 'queue-suppress normalizes the message scope');
-    assert.ok(/const qScope = normalizeProducerScope\([\s\S]{0,300}?\);[\s\S]{0,200}?_setTurnActive\(false, null, qScope, 'interrupted'\)/.test(src), 'the clear lands on the normalized scope with the interrupted source');
+    assert.ok(/const qScope = normalizeProducerScope\([\s\S]{0,1600}?\);[\s\S]{0,300}?_setTurnActive\(false, null, qScope, 'interrupted'\)/.test(src), 'the clear lands on the normalized scope with the interrupted source');
+    // review P2 (2026-12): the mutation consumer (queue-suppress clear) uses the
+    // EXACT-only cwd hint (_anchorCwdExact) — never the ambiguous project-name
+    // fallback, which could land the clear on a foreign same-basename bucket.
+    assert.ok(/const qScope = normalizeProducerScope\([\s\S]{0,1600}?_anchorCwdExact\(/.test(src), 'queue-suppress clear uses the exact-only cwd hint (_anchorCwdExact)');
   });
 });
 
