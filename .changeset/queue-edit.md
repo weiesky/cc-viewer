@@ -1,5 +1,0 @@
----
-"cc-viewer": patch
----
-
-feat(web+server): re-edit queued prompts in place. Each busy-queue bubble gains a hover-revealed pencil button (before the × remove button; always visible on touch) that opens a re-edit popup. Plain prompts get a textarea with a removable/addable attachment strip; UltraPlan prompts get the shared tabbed UltraplanPanel (expert tab switcher) embedded in the modal. A new `queue-edit` WS verb updates the queued text in place — preserving FIFO position, id and ts — in both the PTY (`chat-queue.update`) and SDK (`sdk-manager.updateQueued`) backends, re-sanitizing/capping like enqueue and refusing the dispatch slot, with a directed `queue-edit-rejected` ack on refusal. Because the queue stores only the flattened send text, a new pure module (`queueEditDraft`) parses attachment path tokens back into chips and recovers the UltraPlan variant/prompt/files (byte-preserving the custom-expert template snapshot so a deleted/edited expert never silently alters the queued prompt), then re-flattens on save via the same `composeOutgoingText`/`buildLocalUltraplan` helpers used at enqueue time for byte-exact round-trips.
