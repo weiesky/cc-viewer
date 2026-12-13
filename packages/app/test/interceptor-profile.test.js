@@ -484,4 +484,58 @@ describe('initForWorkspace / resetWorkspace（1.7.0：无 v1 日志文件可复�
   });
 });
 
+describe('writeWorkspaceActiveFor（按 projectKey 写任意 workspace，不依赖绑定态）', () => {
+  // session-scope 热切换的持久化出口：镜像到「会话所属 workspace」的文件（可能 ≠ 当前绑定
+  // workspace），只写该 workspace 文件，绝不碰 profile.json.active / 绑定 workspace 文件。
+  // 本 describe 放在文件末尾（绑定态已被上一组 reset 清空，_logDir=''）——恰好证明
+  // writeWorkspaceActiveFor 不读 _projectName/_logDir 全局态，纯按 projectKey 参数寻址。
+
+  it('绑定态为空时仍能写入指定 workspace 的文件', () => {
+    assert.equal(mod._logDir, '', '前置：绑定态已清空');
+    const ok = mod.writeWorkspaceActiveFor('sessWs', 'p9', { subagent: 'p8', teammate: 'follow' });
+    assert.equal(ok, true);
+    const written = JSON.parse(readFileSync(join(__isoDir, 'sessWs', 'active-profile.json'), 'utf-8'));
+    assert.equal(written.activeId, 'p9');
+    assert.equal(written.roles.subagent, 'p8');
+    assert.equal(written.roles.teammate, 'follow');
+  });
+
+  it('merge 语义：只改 activeId 时保留文件既有 roles（反之亦然）', () => {
+    mod.writeWorkspaceActiveFor('mergeWs', 'p1', { subagent: 'subX', teammate: 'teamY' });
+    mod.writeWorkspaceActiveFor('mergeWs', 'p2', undefined); // 只改 main → roles 保留
+    let w = JSON.parse(readFileSync(join(__isoDir, 'mergeWs', 'active-profile.json'), 'utf-8'));
+    assert.equal(w.activeId, 'p2');
+    assert.equal(w.roles.subagent, 'subX', '未提交的 subagent 保留');
+    assert.equal(w.roles.teammate, 'teamY', '未提交的 teammate 保留');
+    mod.writeWorkspaceActiveFor('mergeWs', undefined, { subagent: 'subZ' }); // 只改一个 role
+    w = JSON.parse(readFileSync(join(__isoDir, 'mergeWs', 'active-profile.json'), 'utf-8'));
+    assert.equal(w.activeId, 'p2', '未提交的 activeId 保留');
+    assert.equal(w.roles.subagent, 'subZ');
+    assert.equal(w.roles.teammate, 'teamY');
+  });
+
+  it('绝不触碰 profile.json.active', () => {
+    writeProfile({ active: 'globP', profiles: [{ id: 'max', name: 'Default' }, { id: 'p1', name: 'P1', baseURL: 'x', apiKey: 'k' }] });
+    const before = readFileSync(mod.PROFILE_PATH, 'utf-8');
+    mod.writeWorkspaceActiveFor('otherWs', 'p7');
+    assert.equal(readFileSync(mod.PROFILE_PATH, 'utf-8'), before, 'profile.json 字节完全不变');
+    assert.equal(JSON.parse(readFileSync(join(__isoDir, 'otherWs', 'active-profile.json'), 'utf-8')).activeId, 'p7');
+  });
+
+  it('非法 projectKey（空 / . / .. / 含分隔符）→ 返回 false 不落盘', () => {
+    for (const bad of ['', '.', '..', 'a/b', 'a\\b', null, undefined]) {
+      assert.equal(mod.writeWorkspaceActiveFor(bad, 'p1'), false, `reject ${JSON.stringify(bad)}`);
+    }
+    assert.equal(existsSync(join(__isoDir, '..', 'active-profile.json')), false, '没有越界写出 LOG_DIR');
+  });
+
+  it('写入失败（目标路径被同名普通文件占用）→ 返回 false 且不抛、不留孤儿 tmp', () => {
+    const blocker = join(__isoDir, 'conflictWs');
+    writeFileSync(blocker, 'i am a file, not a dir');
+    assert.equal(mod.writeWorkspaceActiveFor('conflictWs', 'p1'), false, '目录被文件占用 → 写失败');
+    assert.equal(existsSync(`${blocker}.tmp-${process.pid}`), false, '不留孤儿 tmp');
+    rmSync(blocker, { force: true });
+  });
+});
+
 // resolveResumeChoice：v1 resume 交互机器已随写路径删除（导出不复存在），对应用例一并移除。

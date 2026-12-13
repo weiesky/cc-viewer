@@ -248,7 +248,12 @@ export default function ProxyModal({
       {showMaxWarning && <div className={styles.proxyWarning}>⚠️ {t('ui.proxy.maxWarning')}</div>}
       {!hideRoles && (
         <div className={styles.roleAssignSection}>
-          <div className={styles.roleAssignTitle}>{t('ui.proxy.assignmentTitle')}</div>
+          <div className={styles.roleAssignTitleRow}>
+            <div className={styles.roleAssignTitle}>{t('ui.proxy.assignmentTitle')}</div>
+            <Button size="small" className={styles.globalDefaultBtn} onClick={handleSetGlobalDefault}>
+              {t('ui.proxy.setGlobalDefault')}
+            </Button>
+          </div>
           <div className={styles.roleAssignRow}>
             <label>{t('ui.proxy.roleMain')}</label>
             <Select
@@ -324,12 +329,6 @@ export default function ProxyModal({
           <Button type="dashed" icon={<PlusOutlined />} style={{ flex: 1 }} onClick={handleStartNew}>
             {t('ui.proxy.addProxy')}
           </Button>
-        </div>
-        <div style={{ marginTop: 8 }}>
-          <Button type="text" size="small" style={{ padding: 0 }} onClick={handleSetGlobalDefault}>
-            {t('ui.proxy.setGlobalDefault')}
-          </Button>
-          <span style={{ marginLeft: 8, color: 'var(--text-tertiary)', fontSize: 12 }}>{t('ui.proxy.globalDefaultHint')}</span>
         </div>
       </div>
   );

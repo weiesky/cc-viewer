@@ -1,14 +1,16 @@
 /**
  * GET/POST /api/proxy-profiles session scope: GET ?instanceKey= resolves a bound
- * session's own main/roles; POST scope:'session' writes ONLY the in-memory session
- * binding (never the workspace file / global default); POST scope:'global' sets the
- * global default. Session-scope SSE frames go only to that instance's clients.
+ * session's own main/roles; POST scope:'session' writes the in-memory session binding
+ * (never profile.json.active) AND mirrors the choice to the OWNING session's workspace
+ * active-profile.json (so a restart re-seeds that workspace from the last pick);
+ * POST scope:'global' sets the global default. Session-scope SSE frames go only to
+ * that instance's clients.
  *
  * Env isolated before dynamic imports (PROFILE_PATH = LOG_DIR/profile.json).
  */
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { EventEmitter } from 'node:events';
@@ -121,7 +123,7 @@ describe('POST /api/proxy-profiles scope', () => {
     return JSON.parse(readFileSync(PROFILE_PATH, 'utf8')).active;
   }
 
-  it("scope:'session' writes ONLY the session binding, leaving profile.json.active and the global untouched", async () => {
+  it("scope:'session' writes the session binding, leaving profile.json.active untouched", async () => {
     const deps = mkDeps();
     const res = mkRes();
     postRoute(mkReq(JSON.stringify({ scope: 'session', instanceKey: KEY_A, active: 'sB', profiles: PROFILES })), res, parsedUrl(), true, deps);
@@ -130,6 +132,80 @@ describe('POST /api/proxy-profiles scope', () => {
     assert.equal(registry.getSessionProxy(KEY_A)?.main, 'sB');
     assert.equal(registry.getSessionProxy(KEY_A)?.origin, 'user', 'session-scope write pins provenance as user');
     assert.equal(profileFileActive(), 'gA', 'session scope must NOT touch the global default');
+  });
+
+  // ── 工作区级持久化(本次修复):session 切换镜像到「会话所属 workspace」的文件,不写全局默认 ──
+  it("scope:'session' mirrors the choice to the OWNING workspace file (seed tag fast path)", async () => {
+    registry.seedSessionProxyProfile(KEY_A, 'wsA'); // seed 打上 workspace tag(wsA 会话)
+    const res = mkRes();
+    postRoute(mkReq(JSON.stringify({ scope: 'session', instanceKey: KEY_A, active: 'sB', profiles: PROFILES })), res, parsedUrl(), true, mkDeps());
+    await new Promise((r) => setImmediate(r));
+    assert.equal(res.statusCode, 200);
+    const ws = JSON.parse(readFileSync(join(tmpDir, 'wsA', 'active-profile.json'), 'utf8'));
+    assert.equal(ws.activeId, 'sB', '工作区文件写入会话选择');
+    assert.equal(profileFileActive(), 'gA', '全局默认不被 session 写触碰');
+  });
+
+  it("scope:'session' roles-only merges per-key into the workspace file (keeps the other role + activeId)", async () => {
+    // 预置工作区文件:已有 activeId + teammate,只提交 subagent
+    writeFileSync(join(tmpDir, 'profile.json'), JSON.stringify({ active: 'gA', profiles: PROFILES }));
+    registry.seedSessionProxyProfile(KEY_A, 'wsB');
+    // 先写一次 main + 完整 roles 建基线
+    postRoute(mkReq(JSON.stringify({ scope: 'session', instanceKey: KEY_A, active: 'gA', profiles: PROFILES, roles: { subagent: 'max', teammate: 'sB' } })), mkRes(), parsedUrl(), true, mkDeps());
+    await new Promise((r) => setImmediate(r));
+    // 再只提交 subagent(改 main 不动 teammate)
+    const res = mkRes();
+    postRoute(mkReq(JSON.stringify({ scope: 'session', instanceKey: KEY_A, active: 'sB', profiles: PROFILES, roles: { subagent: 'gA' } })), res, parsedUrl(), true, mkDeps());
+    await new Promise((r) => setImmediate(r));
+    assert.equal(res.statusCode, 200);
+    const ws = JSON.parse(readFileSync(join(tmpDir, 'wsB', 'active-profile.json'), 'utf8'));
+    assert.equal(ws.activeId, 'sB', 'main 更新');
+    assert.equal(ws.roles.subagent, 'gA', '提交的 role 更新');
+    assert.equal(ws.roles.teammate, 'sB', '未提交的 teammate 保留(不被冲成 follow)');
+  });
+
+  it("scope:'session' main-only keeps the workspace file's stored roles", async () => {
+    mkdirSync(join(tmpDir, 'wsC'), { recursive: true });
+    writeFileSync(join(tmpDir, 'wsC', 'active-profile.json'), JSON.stringify({ activeId: 'gA', roles: { subagent: 'sB', teammate: 'max' } }));
+    registry.seedSessionProxyProfile(KEY_A, 'wsC');
+    const res = mkRes();
+    postRoute(mkReq(JSON.stringify({ scope: 'session', instanceKey: KEY_A, active: 'sB', profiles: PROFILES })), res, parsedUrl(), true, mkDeps());
+    await new Promise((r) => setImmediate(r));
+    assert.equal(res.statusCode, 200);
+    const ws = JSON.parse(readFileSync(join(tmpDir, 'wsC', 'active-profile.json'), 'utf8'));
+    assert.equal(ws.activeId, 'sB', 'main 更新');
+    assert.equal(ws.roles.subagent, 'sB', '文件既有 subagent 保留');
+    assert.equal(ws.roles.teammate, 'max', '文件既有 teammate 保留');
+  });
+
+  it("scope:'session' with no tag and no SDK session persists nothing but still 200s (best-effort)", async () => {
+    // 无 seed(无 workspace tag),且 sdk-manager 反查不到该 instanceKey(未注册会话)。
+    // 用独立目录快照对比:本用例不得新增任何 active-profile.json(共享 tmpDir 已被前序用例建了 wsA/wsB/wsC)。
+    const before = readdirSync(tmpDir).filter((d) => existsSync(join(tmpDir, d, 'active-profile.json'))).sort();
+    registry.setSessionProxyProfile(KEY_A, { main: 'gA' });
+    const res = mkRes();
+    postRoute(mkReq(JSON.stringify({ scope: 'session', instanceKey: KEY_A, active: 'sB', profiles: PROFILES })), res, parsedUrl(), true, mkDeps());
+    await new Promise((r) => setImmediate(r));
+    assert.equal(res.statusCode, 200, '内存绑定生效即成功,落盘失败不报错');
+    assert.equal(registry.getSessionProxy(KEY_A)?.main, 'sB');
+    assert.equal(registry.getSessionProxy(KEY_A)?.workspace, undefined, '确认无 workspace tag');
+    const after = readdirSync(tmpDir).filter((d) => existsSync(join(tmpDir, d, 'active-profile.json'))).sort();
+    assert.deepEqual(after, before, '无 tag 无 SDK 会话 → 不新增任何工作区文件');
+  });
+
+  it("scope:'session' skips the workspace write entirely under CCV_IM_PLATFORM", async () => {
+    process.env.CCV_IM_PLATFORM = 'dingtalk';
+    try {
+      registry.seedSessionProxyProfile(KEY_A, 'IM_dingtalk');
+      const res = mkRes();
+      postRoute(mkReq(JSON.stringify({ scope: 'session', instanceKey: KEY_A, active: 'sB', profiles: PROFILES })), res, parsedUrl(), true, mkDeps());
+      await new Promise((r) => setImmediate(r));
+      assert.equal(res.statusCode, 200);
+      assert.equal(registry.getSessionProxy(KEY_A)?.main, 'sB', '内存绑定仍生效');
+      assert.equal(existsSync(join(tmpDir, 'IM_dingtalk', 'active-profile.json')), false, 'IM 工作区文件不被写(平台配置才是事实源)');
+    } finally {
+      delete process.env.CCV_IM_PLATFORM;
+    }
   });
 
   it("scope:'session' rejects a missing/invalid instanceKey or an unknown profile", async () => {

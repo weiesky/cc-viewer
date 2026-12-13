@@ -95,11 +95,25 @@
   border: 1px solid var(--border-secondary);
 }
 
+.roleAssignTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 .roleAssignTitle {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
-  margin-bottom: 8px;
+}
+
+.globalDefaultBtn {
+  color: var(--text-tertiary);
+  border-color: var(--border-secondary);
+  background: transparent;
+  font-size: 12px;
 }
 
 .roleAssignRow {

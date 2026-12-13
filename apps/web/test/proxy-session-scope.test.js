@@ -28,7 +28,6 @@ describe('ProxyModal — session-scoped proxy change', () => {
   it('a "set as global default" path exists (scope:global)', () => {
     assert.ok(modal.includes("scope: 'global', active: activeId"), 'global-default action present');
     assert.ok(modal.includes("t('ui.proxy.setGlobalDefault')"), 'global-default button label');
-    assert.ok(modal.includes("t('ui.proxy.globalDefaultHint')"), 'global-default hint');
   });
   it('list save / import refresh do not carry an active id (no accidental scope write)', () => {
     assert.ok(modal.includes('onProxyProfileChange({ profiles: newProfiles })'), 'save → profiles only');
@@ -74,7 +73,7 @@ describe('AppBase — per-session proxy wiring', () => {
 
 describe('per-session proxy i18n — all 18 locales', () => {
   const LOCALES = ['zh', 'en', 'zh-TW', 'ko', 'ja', 'de', 'es', 'fr', 'it', 'da', 'pl', 'ru', 'ar', 'no', 'pt-BR', 'th', 'tr', 'uk'];
-  for (const key of ['setGlobalDefault', 'globalDefaultHint', 'globalDefaultSet']) {
+  for (const key of ['setGlobalDefault', 'globalDefaultSet']) {
     it(`ui.proxy.${key} translated in every locale`, () => {
       const m = i18n.match(new RegExp(`"ui\\.proxy\\.${key}": \\{([\\s\\S]*?)\\n  \\}`));
       assert.ok(m, `missing ui.proxy.${key}`);

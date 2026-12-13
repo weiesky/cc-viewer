@@ -218,6 +218,17 @@ export function listSdkSessions() {
 
 registerSdkSessionLister(listSdkSessions);
 
+/** Resolve the owning workspace's project key for a session by instanceKey — read-only.
+ *  Used by the session-scope proxy hot-switch to mirror the user's choice into the OWNING
+ *  session's workspace active-profile.json (which may differ from the currently-bound
+ *  workspace). Returns null when the instanceKey is unknown (closed/foreign session) so the
+ *  caller can skip the best-effort persist. */
+export function getSessionProjectKey(instanceKey) {
+  const sess = typeof instanceKey === 'string' ? _sessions.get(instanceKey) : undefined;
+  if (!sess) return null;
+  return projectKeyForCwd(sess.cwd) || null;
+}
+
 /** Whether a session is registered for the given anchor (cwd/project/instanceKey).
  *  Used by the IM worker's isSessionAvailable so a dropped/closed session fails fast
  *  (noSession) instead of queuing into a 2-minute timeout (review-concurrency P1-2). */

@@ -264,6 +264,9 @@ export let _cachedHaikuModel = null;
 //     roles（可接受；新版下次写只把 roles 键以默认 follow 带回，原分配不恢复）。
 //     跨进程并发写是 read-modify-write 无 CAS（同 workspace 双实例同时写不同字段会
 //     丢先写方）——概率极低，已知限制。切换 active/roles 只影响当前 workspace。
+//     session-scope 用户切换（routes/preferences.js）经 writeWorkspaceActiveFor 把选择
+//     镜像到「会话所属 workspace」的文件（可能 ≠ 当前绑定 workspace），不写 profile.json.active，
+//     让重启后该 workspace 从最后一次选择重新 seed。
 // profile.json 存放在 LOG_DIR 下，受 --log-dir / CCV_LOG_DIR 影响
 const PROFILE_PATH = join(LOG_DIR, 'profile.json');
 let _activeProfile = null; // { id, name, baseURL?, apiKey?, effort?, ANTHROPIC_MODEL?, ANTHROPIC_DEFAULT_OPUS_MODEL?, ANTHROPIC_DEFAULT_SONNET_MODEL?, ANTHROPIC_DEFAULT_HAIKU_MODEL?, activeModel?(legacy) }
@@ -335,14 +338,10 @@ function _readWorkspaceActiveId() {
   return _readWorkspaceActive().activeId;
 }
 
-function _writeWorkspaceActive(activeId, roles) {
-  const p = _getActiveProfileFilePath();
-  if (!p) {
-    // 诊断用：能把"为什么 workspace 路径不可用"暴露到启动 ccv 的终端
-    console.error('[ccv proxy-profile] skip workspace write: ' +
-      `_projectName="${_projectName}" _logDir="${_logDir}" (both required)`);
-    return false;
-  }
+// Path-parameterized core: mkdir → read existing (corrupt treated as none) →
+// mergeActivePayload → tmp+rename atomic write. Shared by the bound-workspace writer
+// (_writeWorkspaceActive) and the explicit-project writer (writeWorkspaceActiveFor).
+function _writeWorkspaceActiveFile(p, activeId, roles) {
   try {
     mkdirSync(dirname(p), { recursive: true });
     // 合并语义：调用方只改 activeId 时必须保留文件里的 roles（反之亦然）——roles 只存
@@ -362,8 +361,37 @@ function _writeWorkspaceActive(activeId, roles) {
     return true;
   } catch (err) {
     console.error('[ccv proxy-profile] workspace write failed:', p, err && err.message);
+    reportSwallowed('proxy-profile.workspace-write', err);
     return false;
   }
+}
+
+function _writeWorkspaceActive(activeId, roles) {
+  const p = _getActiveProfileFilePath();
+  if (!p) {
+    // 诊断用：能把"为什么 workspace 路径不可用"暴露到启动 ccv 的终端
+    console.error('[ccv proxy-profile] skip workspace write: ' +
+      `_projectName="${_projectName}" _logDir="${_logDir}" (both required)`);
+    return false;
+  }
+  return _writeWorkspaceActiveFile(p, activeId, roles);
+}
+
+// Write the active-profile.json of an ARBITRARY workspace (by project key), independent of
+// the currently-bound _projectName/_logDir. Used by session-scope proxy hot-switch to mirror
+// the user's choice into the OWNING session's workspace file (which may differ from the
+// workspace this process is bound to), so a restart re-seeds that workspace from the last
+// pick. ONLY writes the workspace file — NEVER touches profile.json.active. Best-effort:
+// returns false on any failure (caller refreshes via _loadProxyProfile; the watchFile on the
+// bound workspace also converges if the written workspace happens to be the bound one).
+export function writeWorkspaceActiveFor(projectKey, activeId, roles) {
+  // Defensive validation: projectKey feeds a path join, so reject separators / traversal.
+  if (typeof projectKey !== 'string' || !projectKey
+    || projectKey === '.' || projectKey === '..'
+    || projectKey.includes('/') || projectKey.includes('\\')) {
+    return false;
+  }
+  return _writeWorkspaceActiveFile(join(LOG_DIR, projectKey, 'active-profile.json'), activeId, roles);
 }
 
 // Resolve a profile's effective apiKey for request injection. The key lives in the credential

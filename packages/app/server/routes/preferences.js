@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, unlin
 import { join, dirname, parse } from 'node:path';
 import { homedir } from 'node:os';
 import { LOG_DIR, setLogDir, getClaudeConfigDir, discoverClaudeExecutables, resolveExplicitClaudePath, CLAUDE_EXECUTABLE_PREF_KEY } from '../../findcc.js';
-import { PROFILE_PATH, _defaultConfig, getActiveProfileId, getStoredRoles, isOfficialDefaultEndpoint, setActiveProfileForWorkspace, _loadProxyProfile, getGlobalDefaultProfileId, hydrateProfilesWithApiKeys, RETRY_CONFIG_PATH, _retryConfigState, _loadRetryConfigState } from '../interceptor.js';
+import { PROFILE_PATH, _defaultConfig, getActiveProfileId, getStoredRoles, isOfficialDefaultEndpoint, setActiveProfileForWorkspace, _loadProxyProfile, getGlobalDefaultProfileId, hydrateProfilesWithApiKeys, RETRY_CONFIG_PATH, _retryConfigState, _loadRetryConfigState, writeWorkspaceActiveFor } from '../interceptor.js';
 import { migrateProxyProfileList, isValidRoleValue, PROXY_ROLE_KEYS } from '../lib/interceptor-core.js';
 import { getSessionProxy, setSessionProxyProfile, pruneSessionProxyProfiles } from '../lib/proxy-session-registry.js';
 import { filterClientsByInstance } from '../lib/v2/view-router.js';
@@ -421,6 +421,38 @@ function sessionBindingRoles(binding) {
   return { subagent: binding.roles?.subagent || 'follow', teammate: binding.roles?.teammate || 'follow' };
 }
 
+// Mirror a session-scope proxy choice into the OWNING session's workspace active-profile.json,
+// so a restart re-seeds that workspace from the user's last pick (the read side always prefers
+// the workspace file, interceptor.js: ws.activeId || data.active). The live in-memory binding
+// stays the source of truth for the running session — this only persists the "next launch /
+// fresh session" default; it NEVER touches profile.json.active (that's global-scope semantics).
+// Best-effort and fully non-throwing: the in-memory binding is already in effect, so any failure
+// here must not surface as a request error (which would read as "failed but actually applied").
+async function _persistSessionWorkspaceChoice(sessionKey, { activeId, roles } = {}) {
+  try {
+    // IM workers project IM_<id>/active-profile.json from the platform config on every boot —
+    // writing here would create a second source of truth that the next boot overwrites. Skip.
+    if (process.env.CCV_IM_PLATFORM) return false;
+    const hasActive = typeof activeId === 'string' && activeId;
+    const hasRoles = roles && typeof roles === 'object' && Object.keys(roles).length > 0;
+    if (!hasActive && !hasRoles) return false; // empty patch: don't bump the file mtime → no watcher flap
+    // Resolve the owning workspace: prefer the registry tag (fast path, set at seed and
+    // carried forward across user writes); fall back to a sdk-manager lookup by instanceKey.
+    let projectKey = getSessionProxy(sessionKey)?.workspace;
+    if (!projectKey) {
+      try {
+        const sdk = await import('../lib/sdk-manager.js');
+        projectKey = sdk.getSessionProjectKey(sessionKey);
+      } catch (err) { reportSwallowed('proxy-profiles.session-ws-resolve', err); }
+    }
+    if (!projectKey) return false; // PTY mode / closed or foreign session: nothing to persist to
+    return writeWorkspaceActiveFor(projectKey, hasActive ? activeId : undefined, hasRoles ? roles : undefined);
+  } catch (err) {
+    reportSwallowed('proxy-profiles.session-workspace-persist', err);
+    return false;
+  }
+}
+
 function proxyProfilesGet(req, res, parsedUrl, isLocal, deps) {
   try {
     let data = existsSync(PROFILE_PATH) ? JSON.parse(readFileSync(PROFILE_PATH, 'utf-8')) : deps.defaultProxyProfiles;
@@ -492,8 +524,10 @@ function proxyProfilesPost(req, res, parsedUrl, isLocal, deps) {
         res.end(JSON.stringify({ error: 'Invalid profile data: profiles must be an array' }));
         return;
       }
-      // active/roles 作用域：'session'（按 instanceKey 写会话映射，不落盘）/
-      // 'global'（设为全局默认 + workspace）/ 缺省（旧客户端 = 现状，workspace+全局回退）。
+      // active/roles 作用域：'session'（按 instanceKey 写会话映射；不写 profile.json.active，
+      // 但会把选择镜像到「会话所属 workspace」的 active-profile.json，让重启后该 workspace 从
+      // 最后一次选择重新 seed）/ 'global'（设为全局默认 + workspace）/ 缺省（旧客户端 = 现状，
+      // workspace+全局回退）。
       // 在读/校验阶段只确定 scope 与 instanceKey；active/roles 的具体校验在 sanitizedRoles
       // 之后、落盘之前（见下），以便 roles-only 会话调用也有合法判定依据。
       const scope = incoming.scope === 'session' || incoming.scope === 'global' ? incoming.scope : null;
@@ -556,7 +590,7 @@ function proxyProfilesPost(req, res, parsedUrl, isLocal, deps) {
       }, { mode: 0o600, strictCorrupt: true, fallback: {} });
       // active/roles 走 workspace 级别存储（当前进程独占）；合并语义：缺省字段保留文件现值
       if (scope === 'session') {
-        // 会话级：写进程内映射（主代理 + 角色），不碰 workspace 文件 / 全局默认。
+        // 会话级：写进程内映射（主代理 + 角色）——活会话的唯一事实源，不碰全局默认。
         // roles 按 key 合并：未提交的角色保留会话现值（与 workspace mergeActivePayload 同语义）。
         const existing = getSessionProxy(sessionKey);
         setSessionProxyProfile(sessionKey, {
@@ -566,6 +600,12 @@ function proxyProfilesPost(req, res, parsedUrl, isLocal, deps) {
             teammate: sanitizedRoles && 'teammate' in sanitizedRoles ? sanitizedRoles.teammate : (existing?.roles?.teammate || 'follow'),
           },
         });
+        // 持久化到「会话所属 workspace」的 active-profile.json（不写全局默认），让重启后该
+        // workspace 从最后一次选择重新 seed。best-effort、全路径不 reject（内存绑定已生效）。
+        // 先于 _loadProxyProfile()：若写的恰是当前绑定 workspace，紧接的 reload + reconcile
+        // 立即看到新值收敛，避免 watcher 1.5s 延迟抖动。roles 传已校验的提交子集（非会话合并
+        // 后完整 roles），per-key 合并不冲另一角色的存储值。
+        await _persistSessionWorkspaceChoice(sessionKey, { activeId: hasActive ? incoming.active : undefined, roles: sanitizedRoles });
         _loadProxyProfile(); // 列表可能同时变了
       } else if (hasActive || sanitizedRoles) {
         setActiveProfileForWorkspace(hasActive ? incoming.active : undefined, sanitizedRoles);

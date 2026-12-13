@@ -117,4 +117,16 @@ describe('sdk session → proxy binding lifecycle', () => {
     sdk.stopSession();
     assert.deepEqual(registry.listSessionProxyProfiles(), [], 'stopSession clears every binding');
   });
+
+  it('getSessionProjectKey resolves the owning workspace by instanceKey, null for unknown', () => {
+    sdk.__setQueryForTests(makeQuery());
+    sdk.initSdkSession('/wa', 'wa', deps);
+    const key = keyFor('/wa');
+    assert.equal(sdk.getSessionProjectKey(key), projectKeyForCwd('/wa'), 'registered session resolves to its cwd project key');
+    assert.equal(sdk.getSessionProjectKey('ccv-deadbeef'), null, 'unknown instanceKey → null');
+    assert.equal(sdk.getSessionProjectKey(undefined), null);
+    assert.equal(sdk.getSessionProjectKey(null), null);
+    sdk.closeSdkSession({ instanceKey: key });
+    assert.equal(sdk.getSessionProjectKey(key), null, 'closed session → null');
+  });
 });
