@@ -246,6 +246,15 @@ export default function ProxyModal({
   const bodyNode = (
     <div>
       {showMaxWarning && <div className={styles.proxyWarning}>⚠️ {t('ui.proxy.maxWarning')}</div>}
+      {/* 「设为全局默认」无条件可用：hideRoles（内置 Default + 官方端点）时角色区隐藏，
+          但它是全仓唯一发 scope:'global' 的入口，不能连带消失（回归修复）。 */}
+      {hideRoles && (
+        <div className={styles.globalDefaultRow}>
+          <Button size="small" className={styles.globalDefaultBtn} onClick={handleSetGlobalDefault}>
+            {t('ui.proxy.setGlobalDefault')}
+          </Button>
+        </div>
+      )}
       {!hideRoles && (
         <div className={styles.roleAssignSection}>
           <div className={styles.roleAssignTitleRow}>

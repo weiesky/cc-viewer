@@ -35,6 +35,7 @@ const KEYS = [
   'ui.proxy.modelMapHint',  // proxy hot-switch extended-model field description (ProxyModal.jsx)
   'ui.proxy.setGlobalDefault',  // per-session proxy: "set as global default" button (ProxyModal.jsx)
   'ui.proxy.globalDefaultSet',  // per-session proxy: toast after setting the global default
+  'ui.proxy.sessionPickNotPersisted', // per-session proxy: toast when a session switch isn't saved to disk (AppBase.jsx)
   'ui.systemMessage',       // mid-conversation role:"system" meta row label (ChatMessage/ChatView role filter)
   // remote plugin panel shell (PanelHost.jsx / PluginPanelModal.jsx):
   'ui.pluginPanel.loading',

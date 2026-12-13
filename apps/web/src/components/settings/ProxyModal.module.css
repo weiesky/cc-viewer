@@ -99,6 +99,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
 }
@@ -107,13 +108,25 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
+  min-width: 0;
 }
 
-.globalDefaultBtn {
+/* hideRoles 时按钮单独成行（角色区隐藏，「设为全局默认」仍需可达），右对齐。 */
+.globalDefaultRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
+/* 复合选择器（0,2,0）压过 antd 的 .ant-btn-color-default.ant-btn-variant-outlined，
+   否则 background/border-color 不生效（review P2）。 */
+.roleAssignTitleRow .globalDefaultBtn,
+.globalDefaultRow .globalDefaultBtn {
   color: var(--text-tertiary);
-  border-color: var(--border-secondary);
+  border-color: var(--border-hover);
   background: transparent;
   font-size: 12px;
+  flex-shrink: 0;
 }
 
 .roleAssignRow {

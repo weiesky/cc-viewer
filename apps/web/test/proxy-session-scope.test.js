@@ -29,6 +29,15 @@ describe('ProxyModal — session-scoped proxy change', () => {
     assert.ok(modal.includes("scope: 'global', active: activeId"), 'global-default action present');
     assert.ok(modal.includes("t('ui.proxy.setGlobalDefault')"), 'global-default button label');
   });
+  it('the global-default button stays reachable when the role section is hidden (hideRoles)', () => {
+    // Regression: the button must NOT live only inside the `!hideRoles && (...)` block —
+    // under the built-in Default + official endpoint (hideRoles) the whole role section hides,
+    // and it is the only control emitting scope:'global'. A standalone `hideRoles && (...`
+    // branch must render it.
+    assert.ok(/hideRoles && \([\s\S]{0,400}setGlobalDefault/.test(modal), 'button renders in a hideRoles branch');
+    // And it must still also be in the role-assignment title row when roles are shown.
+    assert.ok(modal.includes('roleAssignTitleRow'), 'still in the role title row when roles visible');
+  });
   it('list save / import refresh do not carry an active id (no accidental scope write)', () => {
     assert.ok(modal.includes('onProxyProfileChange({ profiles: newProfiles })'), 'save → profiles only');
     assert.ok(modal.includes('onProxyProfileChange({ profiles: pd.profiles })'), 'ccswitch refresh → profiles only');

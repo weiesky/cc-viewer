@@ -6,8 +6,9 @@
 // a session is registered/activated and dropped when it closes or the process stops.
 // The live binding itself is never persisted here — but a session-scope POST
 // (routes/preferences.js) mirrors the user's choice into the OWNING workspace's
-// active-profile.json so a restart re-seeds that workspace from the last choice
-// (see writeWorkspaceActiveFor in interceptor.js).
+// session-pick.json slot so a restart re-seeds NEW sessions from the last pick
+// (see writeSessionPickFor in interceptor.js). That slot is NOT the workspace
+// default file, so it never re-aligns running seed-origin sibling sessions.
 //
 // Boundary: this is an L1 lib. It must NOT import sdk-manager (that would eagerly
 // load the Agent SDK in PTY mode) or interceptor (an L2 consumer). interceptor

@@ -4964,6 +4964,11 @@ class AppBase extends React.Component {
           ...(typeof resp?.globalActive === 'string' ? { globalProxyActiveId: resp.globalActive } : {}),
           ...(typeof resp?.scope === 'string' ? { proxySessionScoped: resp.scope === 'session' } : {}),
         });
+        // 持久化回执:session 切换在内存生效但没落盘(磁盘满/无权限/IM 模式/无实例)时,
+        // 重启后不会恢复——给一行轻提示,避免"以为留了其实没留"。
+        if (respScope === 'session' && resp?.persisted === false) {
+          try { message.info(t('ui.proxy.sessionPickNotPersisted')); } catch { }
+        }
       })
       .catch(() => { });
   };
