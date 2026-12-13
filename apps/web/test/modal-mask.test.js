@@ -28,6 +28,7 @@ const EXPECTED_CONSUMERS = [
   'apps/web/src/utils/modalMask.js',
   'apps/web/src/App.jsx',                                    // Log Management
   'apps/web/src/components/chat/UserPromptsModal.jsx',       // User prompts summary (nav "more")
+  'apps/web/src/components/chat/QueueEditModal.jsx',         // Queued-prompt re-edit popup
   'apps/web/src/components/plugins/PluginPanelModal.jsx',    // Remote plugin panels
   'apps/web/src/components/settings/PluginModal.jsx',        // Plugin Management
   'apps/web/src/components/settings/ProcessModal.jsx',       // CCV Process Manager

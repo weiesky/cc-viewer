@@ -1174,3 +1174,58 @@
   color: var(--text-primary);
   background: rgba(128, 128, 128, 0.12);
 }
+
+/* Re-edit (pencil) — hover-revealed inside the bubble, mirroring the composer image chip's
+   remove button (ChatInputBar.module.css .imagePreviewRemove). It keeps its layout slot while
+   hidden (opacity, not display) so the text clamp and send-now pill don't shift on hover.
+   On touch (hover: none) it stays always visible. */
+.queueBubbleEdit {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.queueBubble:hover .queueBubbleEdit {
+  opacity: 1;
+}
+
+.queueBubbleEdit:focus-visible {
+  opacity: 1;
+}
+
+.queueBubbleEdit:hover {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.queueBubbleEdit:disabled {
+  cursor: default;
+  opacity: 0;
+}
+
+.queueBubble:hover .queueBubbleEdit:disabled {
+  opacity: 0.5;
+}
+
+@media (hover: none) {
+  .queueBubbleEdit {
+    opacity: 1;
+    min-width: 22px;
+    min-height: 22px;
+  }
+
+  .queueBubbleEdit:disabled {
+    opacity: 0.5;
+  }
+}

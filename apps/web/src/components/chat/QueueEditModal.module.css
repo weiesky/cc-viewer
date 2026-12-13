@@ -1,0 +1,45 @@
+/* QueueEditModal — re-edit popup for a queued prompt. Two modes share one footer; the plain
+   mode's attachment strip reuses ChatInputBar.module.css classes directly (imported there). */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 180px;
+  max-height: 50vh;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-composer);
+  border: 1px solid var(--border-secondary);
+  border-radius: 12px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.textarea:focus {
+  border-color: var(--color-primary);
+}
+
+.textarea::placeholder {
+  color: var(--text-disabled);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.footerSpacer {
+  flex: 1;
+}
