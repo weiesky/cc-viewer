@@ -93,6 +93,8 @@ import UltraplanExpertManagerModal from '../terminal/UltraplanExpertManagerModal
 import { visibleExpertKeys } from '../../utils/ultraplanExperts';
 import { TerminalWsContext } from '../terminal/TerminalWsContext';
 import CustomUltraplanEditModal from '../terminal/CustomUltraplanEditModal';
+import QueueEditModal from './QueueEditModal';
+import { parseQueuedPromptForEdit, buildEditedQueueText, QUEUE_EDIT_MAX_LEN } from '../../utils/queueEditDraft';
 import { buildLocalUltraplan } from '../../utils/ultraplanTemplates';
 import { Virtuoso } from 'react-virtuoso';
 import { StickyBottomController } from '../../utils/stickyBottomController';
@@ -360,6 +362,9 @@ class ChatView extends React.Component {
       queuedMessages: [],
       // Local send-now placeholders: visible until the real prompt renders.
       optimisticQueueMessages: [],
+      // Re-edit popup: the queued item id being edited + its parseQueuedPromptForEdit() seed.
+      queueEditId: null,
+      queueEditParsed: null,
       stickyBottom: true,
       userScrolling: false, // 用户滚动意图暂停窗口（wheel/touch/pointer 拖动进行中或空窗内）
       ptyPrompt: null,
@@ -3852,6 +3857,12 @@ class ChatView extends React.Component {
           this.setState(
             (prev) => ({
               queuedMessages: items,
+              // Vanish-guard: close the re-edit popup if its item left the queue (edited /
+              // sent / removed elsewhere). Runs only here — never on a transient WS close or
+              // a view switch — so a reconnect can't discard an in-progress draft.
+              ...(prev.queueEditId && !items.some((it) => it.id === prev.queueEditId)
+                ? { queueEditId: null, queueEditParsed: null }
+                : null),
               optimisticQueueMessages: reconcileOptimisticQueueMessages(
                 prev.optimisticQueueMessages.map((pending) => items.some((item) => item.id === pending.id && item.status === 'dispatching')
                   ? { ...pending, dispatchingSeen: true }
@@ -3877,6 +3888,11 @@ class ChatView extends React.Component {
             );
           }
           message.warning(t(msg.reason === 'target-gone' ? 'ui.chatInput.queueTargetGone' : 'ui.chatInput.queueFull'));
+        } else if (msg.type === 'queue-edit-rejected') {
+          // Directed ack: the server refused an in-place re-edit (the item is dispatching,
+          // over the length cap, or belongs to another scope). The converging queue-state
+          // already restored the bubble; just tell the initiating user why nothing changed.
+          message.warning(t('ui.chatInput.queueEditFailed'));
         }
     } catch (e) { reportSwallowed('ws.terminal-msg', e, { msgType: msg?.type }); }
   };
@@ -3899,6 +3915,42 @@ class ChatView extends React.Component {
       this._scheduleOptimisticQueueSweep();
     });
     this._inputWs.send(JSON.stringify({ type: 'queue-send-now', id: item.id, project: this.props.viewProject || this.props.projectName, instanceKey: this.props.viewInstance || null }));
+  };
+
+  // Open the re-edit popup for one queued bubble. Guards mirror the remove button: a
+  // dispatching item is owned by the dispatch slot, and an item with a send-now placeholder
+  // in flight is being acked — editing either would desync the optimistic reconciliation.
+  _openQueueEdit = (item) => {
+    if (!item || item.status === 'dispatching') return;
+    if ((this.state.optimisticQueueMessages || []).some((p) => p.id === item.id)) return;
+    let parsed;
+    try {
+      parsed = parseQueuedPromptForEdit(item.text, { customExperts: this.state.customUltraplanExperts });
+    } catch (err) {
+      reportSwallowed('queue-edit.parse', err);
+      parsed = { mode: 'plain', text: item.text || '', attachments: [] };
+    }
+    this.setState({ queueEditId: item.id, queueEditParsed: parsed });
+  };
+
+  _closeQueueEdit = () => this.setState({ queueEditId: null, queueEditParsed: null });
+
+  // Re-flatten the edited draft and send the in-place queue-edit frame. The server owns the
+  // result: on success every client converges via queue-state; on refusal a directed
+  // queue-edit-rejected toast explains why (and the bubble is restored untouched).
+  _handleQueueEditSave = (draft) => {
+    const id = this.state.queueEditId;
+    if (!id) return;
+    const text = buildEditedQueueText(draft);
+    if (!text) { message.warning(t('ui.chatInput.queueEditEmpty')); return; }
+    if (text.length > QUEUE_EDIT_MAX_LEN) { message.warning(t('ui.chatInput.queueEditTooLong', { max: QUEUE_EDIT_MAX_LEN })); return; }
+    if (!this._inputWs || this._inputWs.readyState !== WebSocket.OPEN) { message.warning(t('ui.chatInput.queueEditFailed')); return; }
+    this._inputWs.send(JSON.stringify({
+      type: 'queue-edit', id, text,
+      project: this.props.viewProject || this.props.projectName,
+      instanceKey: this.props.viewInstance || null,
+    }));
+    this._closeQueueEdit();
   };
 
   _queueViewScope(props = this.props) {
@@ -5158,12 +5210,15 @@ class ChatView extends React.Component {
       // Stop keeps the busy queue parked (product decision): suppress the automatic
       // turn-end drain so the ESC'd turn doesn't immediately fire the queued bubbles.
       // Per-workspace (2026-10): carry the view's project/instance so the server
-      // clears exactly this scope's turn flag (absent ⇒ bound).
+      // clears exactly this scope's turn flag (absent ⇒ bound). Plan C (2026-12):
+      // also carry the live turn's sessionId so the server tag-scan clears the
+      // instance-keyed START bucket that a project-level view scope would miss.
       if (this._inputWs && this._inputWs.readyState === WebSocket.OPEN) {
         this._inputWs.send(JSON.stringify({
           type: 'queue-suppress',
           project: this.props.viewProject || this.props.projectName || null,
           instanceKey: this.props.viewInstance || null,
+          sessionId: this.props.turnSessionId || null,
         }));
       }
     }
@@ -6806,6 +6861,19 @@ class ChatView extends React.Component {
                     <span className={styles.queueBubbleText}>{item.text}</span>
                     <button
                       type="button"
+                      className={styles.queueBubbleEdit}
+                      aria-label={t('ui.chatInput.queueEdit')}
+                      title={t('ui.chatInput.queueEdit')}
+                      disabled={item.status === 'dispatching'}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => this._openQueueEdit(item)}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
                       className={styles.queueBubbleRemove}
                       aria-label={t('ui.chatInput.queueRemove')}
                       title={t('ui.chatInput.queueRemove')}
@@ -7010,6 +7078,19 @@ class ChatView extends React.Component {
               onSave={this._saveCustomUltraplanExpert}
               onDelete={this._deleteCustomUltraplanExpert}
               onClose={this._closeCustomUltraplanEditor}
+            />
+            <QueueEditModal
+              open={!!this.state.queueEditParsed}
+              parsed={this.state.queueEditParsed}
+              customExperts={this.state.customUltraplanExperts}
+              expertOrder={this.state.ultraplanExpertOrder}
+              expertHidden={this.state.ultraplanExpertHidden}
+              viewProject={this.props.viewProject || this.props.projectName}
+              viewInstance={this.props.viewInstance}
+              uploadFile={uploadFileAndGetPath}
+              onSave={this._handleQueueEditSave}
+              onClose={this._closeQueueEdit}
+              onUpdatePreferences={this.props.onUpdatePreferences}
             />
             <UltraplanExpertManagerModal
               open={this.state.ultraplanManagerOpen}

@@ -143,6 +143,11 @@ afterEach(() => {
   ptyMgr._setPtyImportForTests(null);
   sdk.stopSession();
   sdk.__setQueryForTests(undefined);
+  // Clear the scope buckets too — a test that hot-wires turnStateFor('').active
+  // (the case① pre-rebind close test) would otherwise leave the bound '' bucket
+  // lit for every later test in this file (resetWorkspace does not touch the
+  // scope maps), causing cross-test bleed.
+  interceptor.clearScopeState();
 });
 
 describe('POST /api/live-processes/close', () => {
@@ -205,6 +210,181 @@ describe('POST /api/live-processes/close', () => {
     assert.equal(live[0].isActive, true, 'the survivor becomes the active attachment');
     // The shared no-arg readers follow the re-anchor (terminal stays usable).
     assert.equal(ptyMgr.getPtyState().running, true);
+  });
+
+  it('Plan C close-reaper: reaps the killed twin\'s INSTANCE bucket even with a same-cwd survivor', async () => {
+    // Same-cwd twins A1/A2 (bug② scenario): their START buckets are instance-keyed
+    // after Plan C. Killing one must reap its OWN instance bucket — the survivor's
+    // bucket (a different key) is unaffected. Before this fix the reaper only
+    // cleared the project-level key and skipped cleanup entirely when a survivor
+    // shared the cwd, so the killed twin's instance bucket stayed active forever.
+    const twinA = join(tmpDir, 'twinReapProj');
+    mkdirSync(twinA, { recursive: true });
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(fakePtyImport);
+    await ptyMgr.spawnClaude(9999, twinA, [], 'claude');
+    await ptyMgr.spawnClaude(9999, twinA, [], 'claude');
+    const [keyA1, keyA2] = ptyMgr.listLivePtys().map((r) => r.instanceKey);
+    const proj = projectKeyForCwd(twinA);
+
+    const cleared = [];
+    const deps = reboundDeps({
+      clearScopeRuntimeFor(scope) { cleared.push(scope); },
+      // Bound to a DIFFERENT project so the twin's own instance bucket keeps its
+      // `proj\0instance` shape (a bound twin would fold to '' — a separate case).
+      projectName: 'some-other-bound-proj',
+    });
+    const { status, body } = await callClose({
+      body: JSON.stringify({ project: proj, instanceKey: keyA1 }),
+      deps,
+    });
+    assert.equal(status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(ptyMgr.listLivePtys().length, 1, 'the other twin survives');
+    // The killed twin's instance bucket was reaped; the survivor's was NOT.
+    assert.ok(cleared.includes(`${proj}\0${keyA1}`), 'killed twin instance bucket reaped');
+    assert.ok(!cleared.includes(`${proj}\0${keyA2}`), 'survivor bucket untouched');
+  });
+
+  it('case① close-reaper: closing a FOREIGN same-basename instance reaps its own bucket, never the bound \'\' bucket', async () => {
+    // Bound workspace at /tmp/.../bound/work; foreign at /tmp/.../foreign/work —
+    // same basename "work", different parent. The foreign producer keys to
+    // `work\0foreignInst` (case①), NOT to the bound ''. Closing the foreign twin
+    // must reap THAT bucket and must NOT wipe the bound workspace's '' bucket —
+    // a regression would fold the foreign close to '' and kill the bound spinner.
+    const dirBound = join(tmpDir, 'closeBound', 'work');
+    const dirForeign = join(tmpDir, 'closeForeign', 'work');
+    mkdirSync(dirBound, { recursive: true });
+    mkdirSync(dirForeign, { recursive: true });
+    const projName = projectKeyForCwd(dirBound); // === projectKeyForCwd(dirForeign) === 'work'
+    const prevProjDir = process.env.CCV_PROJECT_DIR;
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(fakePtyImport);
+    interceptor.initForWorkspace(dirBound, { forceNew: true });
+    process.env.CCV_PROJECT_DIR = dirBound;
+    await ptyMgr.spawnClaude(9999, dirBound, [], 'claude');
+    await ptyMgr.spawnClaude(9999, dirForeign, [], 'claude');
+    const foreignKey = ptyMgr.listLivePtys().find((r) => r.cwd === dirForeign).instanceKey;
+
+    const cleared = [];
+    const deps = reboundDeps({
+      clients: [makeSseClient()],
+      clearScopeRuntimeFor(scope) { cleared.push(scope); },
+      projectName: projName, // bound name (foreign close does NOT rebind)
+    });
+    try {
+      const { status, body } = await callClose({
+        body: JSON.stringify({ project: projName, instanceKey: foreignKey }),
+        deps,
+      });
+      assert.equal(status, 200);
+      assert.equal(body.ok, true);
+      assert.equal(ptyMgr.listLivePtys().length, 1, 'the bound twin survives');
+      // The foreign twin's own bucket is reaped; the bound '' bucket is NOT.
+      assert.ok(cleared.includes(`${projName}\0${foreignKey}`), 'foreign instance bucket reaped');
+      assert.ok(!cleared.includes(''), 'the bound \'\' bucket is NOT cleared (case① fixed)');
+    } finally {
+      if (prevProjDir === undefined) delete process.env.CCV_PROJECT_DIR;
+      else process.env.CCV_PROJECT_DIR = prevProjDir;
+      // Reset the live-bound project name too (initForWorkspace above leaves
+      // _projectName = 'work'), so a test appended later cannot inherit it.
+      interceptor.resetWorkspace();
+    }
+  });
+
+  it('case① close-reaper: closing the BOUND twin with a same-basename survivor reaps the \'\' bucket (pre-rebind cwd)', async () => {
+    // Regression guard (review P1-2/P1-3): _maybeRebindAfterClose moves
+    // CCV_PROJECT_DIR to the survivor (dir-only rebind for a same-basename
+    // survivor) BEFORE the reaper reads boundCwd. Without the pre-rebind capture,
+    // the killed BOUND workspace (cwd = the OLD bound dir) would be misclassified
+    // as foreign (its cwd ≠ post-rebind boundCwd) and its '' bucket never reaped —
+    // a permanent spinner on the rebound survivor. With preRebindBoundCwd the
+    // killed workspace folds to '' and is reaped correctly.
+    const dirBound = join(tmpDir, 'closeBound2', 'work');
+    const dirSurvivor = join(tmpDir, 'closeSurvivor2', 'work');
+    mkdirSync(dirBound, { recursive: true });
+    mkdirSync(dirSurvivor, { recursive: true });
+    const projName = projectKeyForCwd(dirBound); // === projectKeyForCwd(dirSurvivor) === 'work'
+    const prevProjDir = process.env.CCV_PROJECT_DIR;
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(fakePtyImport);
+    interceptor.initForWorkspace(dirBound, { forceNew: true });
+    process.env.CCV_PROJECT_DIR = dirBound;
+    await ptyMgr.spawnClaude(9999, dirBound, [], 'claude');
+    await ptyMgr.spawnClaude(9999, dirSurvivor, [], 'claude');
+    const boundKey = ptyMgr.listLivePtys().find((r) => r.cwd === dirBound).instanceKey;
+    // Hot the bound '' bucket (the bound MAIN's turn) before the close.
+    interceptor.turnStateFor('').active = true;
+
+    const cleared = [];
+    const deps = reboundDeps({
+      clients: [makeSseClient()],
+      clearScopeRuntimeFor(scope) { cleared.push(scope); },
+      projectName: projName, // dir-only rebind keeps the same basename
+    });
+    try {
+      const { status, body } = await callClose({
+        body: JSON.stringify({ project: projName, instanceKey: boundKey }),
+        deps,
+      });
+      assert.equal(status, 200);
+      assert.equal(body.ok, true);
+      assert.equal(ptyMgr.listLivePtys().length, 1, 'the survivor remains');
+      // The killed BOUND workspace's '' bucket is reaped (pre-rebind cwd kept the
+      // bound classification) — NOT a foreign `work\0killedInst` (never written).
+      assert.ok(cleared.includes(''), 'the bound \'\' bucket is reaped (pre-rebind cwd)');
+      assert.ok(!cleared.includes(`${projName}\0${boundKey}`), 'no bogus foreign key cleared');
+    } finally {
+      if (prevProjDir === undefined) delete process.env.CCV_PROJECT_DIR;
+      else process.env.CCV_PROJECT_DIR = prevProjDir;
+      // Reset the live-bound project name too (initForWorkspace above leaves
+      // _projectName = 'work'), so a test appended later cannot inherit it.
+      interceptor.resetWorkspace();
+    }
+  });
+
+  it('Plan C close-reaper: a BOUND twin close does NOT clear the survivor\'s shared \'\' bucket', async () => {
+    // Regression guard: for the BOUND project, normalizeProducerScope folds the
+    // killed instance's bucket to the shared '' singleton — the SAME key the
+    // survivor lights. The reap must skip it (guarded by `if (n.instance)`), or
+    // closing one of two same-cwd bound twins would wipe the survivor's spinner/
+    // turn state. The survivor's project-level clear is also survivor-gated, so
+    // nothing about the bound survivor is cleared here.
+    const boundTwin = join(tmpDir, 'boundReapProj');
+    mkdirSync(boundTwin, { recursive: true });
+    const boundProj = projectKeyForCwd(boundTwin);
+    const prevProjDir = process.env.CCV_PROJECT_DIR;
+    ptyMgr._resetForTests();
+    ptyMgr._setPtyImportForTests(fakePtyImport);
+    interceptor.initForWorkspace(boundTwin, { forceNew: true });
+    process.env.CCV_PROJECT_DIR = boundTwin;
+    await ptyMgr.spawnClaude(9999, boundTwin, [], 'claude');
+    await ptyMgr.spawnClaude(9999, boundTwin, [], 'claude');
+    const [keyB1] = ptyMgr.listLivePtys().map((r) => r.instanceKey);
+
+    const cleared = [];
+    const deps = reboundDeps({
+      clients: [makeSseClient()],
+      clearScopeRuntimeFor(scope) { cleared.push(scope); },
+      projectName: boundProj, // the bound project IS the twin's project
+    });
+    try {
+      const { status, body } = await callClose({
+        body: JSON.stringify({ project: boundProj, instanceKey: keyB1 }),
+        deps,
+      });
+      assert.equal(status, 200);
+      assert.equal(body.ok, true);
+      assert.equal(ptyMgr.listLivePtys().length, 1, 'the bound twin survivor remains');
+      assert.ok(!cleared.includes(''), 'the shared bound \'\' bucket is NOT reaped');
+    } finally {
+      if (prevProjDir === undefined) delete process.env.CCV_PROJECT_DIR;
+      else process.env.CCV_PROJECT_DIR = prevProjDir;
+      // Reset the live-bound project name too (initForWorkspace above leaves
+      // _projectName = the bound basename), so a test appended later cannot
+      // inherit it.
+      interceptor.resetWorkspace();
+    }
   });
 
   it('killing the last live project leaves a dead-state attachment (no crash)', async () => {

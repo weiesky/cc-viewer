@@ -64,13 +64,32 @@ describe('proxy-session-registry', () => {
     assert.equal(seeded.main, 'glob1');
     assert.equal(seeded.origin, 'seed');
     assert.equal(seeded.workspace, 'wsA');
-    // A re-seed must not clobber a user choice.
+    // A re-seed must not clobber a user choice — and the upgrade to a user binding
+    // CARRIES FORWARD the seed's workspace tag so the choice can be mirrored to that
+    // workspace's active-profile.json on a later session-scope POST.
     reg.setSessionProxyProfile(KEY_A, { main: 'userPicked' });
     assert.equal(reg.seedSessionProxyProfile(KEY_A, 'wsA'), false);
     const after = reg.getSessionProxy(KEY_A);
     assert.equal(after.main, 'userPicked');
     assert.equal(after.origin, 'user');
-    assert.equal(after.workspace, undefined, 'user bindings carry no workspace tag');
+    assert.equal(after.workspace, 'wsA', 'user binding preserves the seed workspace tag');
+  });
+
+  it('a user binding without a prior seed carries no workspace tag', () => {
+    reg.setSessionProxyProfile(KEY_A, { main: 'userPicked' });
+    assert.equal(reg.getSessionProxy(KEY_A).workspace, undefined);
+  });
+
+  it('a tagged user binding is never re-aligned by reseedSeedOriginBindings', () => {
+    writeFileSync(join(__isoDir, 'profile.json'), JSON.stringify({ active: 'glob1', profiles: [] }));
+    reg.seedSessionProxyProfile(KEY_A, 'wsA');
+    reg.setSessionProxyProfile(KEY_A, { main: 'userPicked' }); // now origin:'user', keeps workspace:'wsA'
+    const n = reg.reseedSeedOriginBindings(
+      { main: 'seedNew', roles: { subagent: 'follow', teammate: 'follow' } },
+      { workspace: 'wsA' },
+    );
+    assert.equal(n, 0, 'user binding is pinned even though it still carries the wsA tag');
+    assert.equal(reg.getSessionProxy(KEY_A).main, 'userPicked');
   });
 
   it('a registered global-default provider wins over the disk fallback', () => {

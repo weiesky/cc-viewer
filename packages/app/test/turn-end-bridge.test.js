@@ -105,8 +105,10 @@ describe('turn-end-bridge.js', { concurrency: false }, () => {
     try {
       const runP = runBridge({
         // Clear any token inherited from the launching harness so we assert the
-        // "no token" code path (header omitted).
-        env: { CCVIEWER_PORT: String(port), CCVIEWER_INTERNAL_TOKEN: '' },
+        // "no token" code path (header omitted). Clear the instance env too so the
+        // inherited value does not leak into this assertion (the suite may run
+        // inside a cc-viewer-spawned PTY where CCVIEWER_INSTANCE_KEY is set).
+        env: { CCVIEWER_PORT: String(port), CCVIEWER_INTERNAL_TOKEN: '', CCVIEWER_INSTANCE_KEY: '' },
         stdin: JSON.stringify({ session_id: 'sess-42', transcript_path: '/tmp/t.jsonl' }),
       });
       const cap = await hitPromise;
@@ -122,8 +124,41 @@ describe('turn-end-bridge.js', { concurrency: false }, () => {
       assert.ok(payload.ts > 0);
       // Empty token env → header must be absent (internalToken falsy → spread {})
       assert.equal(cap.headers['x-ccviewer-internal'], undefined);
+      // Empty instance env → null (never forwards a blank/garbage key)
+      assert.equal(payload.instanceKey, null);
     } finally {
       server.close();
+    }
+  });
+
+  it('Plan C: forwards CCVIEWER_INSTANCE_KEY as instanceKey; invalid shape → null', async () => {
+    const { server, hitPromise } = captureServer();
+    const port = await listen(server);
+    try {
+      const runP = runBridge({
+        env: { CCVIEWER_PORT: String(port), CCVIEWER_INTERNAL_TOKEN: '', CCVIEWER_INSTANCE_KEY: 'ccv-ab12cd34' },
+        stdin: JSON.stringify({ session_id: 'sess-i' }),
+      });
+      const cap = await hitPromise;
+      await runP;
+      assert.equal(JSON.parse(cap.body).instanceKey, 'ccv-ab12cd34', 'valid instance key forwarded');
+    } finally {
+      server.close();
+    }
+
+    // Invalid shape must NOT steer routing — dropped to null (server re-validates).
+    const bad = captureServer();
+    const badPort = await listen(bad.server);
+    try {
+      const runP = runBridge({
+        env: { CCVIEWER_PORT: String(badPort), CCVIEWER_INTERNAL_TOKEN: '', CCVIEWER_INSTANCE_KEY: 'not-an-instance' },
+        stdin: JSON.stringify({ session_id: 'sess-i' }),
+      });
+      const cap = await bad.hitPromise;
+      await runP;
+      assert.equal(JSON.parse(cap.body).instanceKey, null, 'invalid instance key dropped');
+    } finally {
+      bad.server.close();
     }
   });
 

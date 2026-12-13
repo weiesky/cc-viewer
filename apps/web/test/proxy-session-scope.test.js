@@ -28,7 +28,15 @@ describe('ProxyModal — session-scoped proxy change', () => {
   it('a "set as global default" path exists (scope:global)', () => {
     assert.ok(modal.includes("scope: 'global', active: activeId"), 'global-default action present');
     assert.ok(modal.includes("t('ui.proxy.setGlobalDefault')"), 'global-default button label');
-    assert.ok(modal.includes("t('ui.proxy.globalDefaultHint')"), 'global-default hint');
+  });
+  it('the global-default button stays reachable when the role section is hidden (hideRoles)', () => {
+    // Regression: the button must NOT live only inside the `!hideRoles && (...)` block —
+    // under the built-in Default + official endpoint (hideRoles) the whole role section hides,
+    // and it is the only control emitting scope:'global'. A standalone `hideRoles && (...`
+    // branch must render it.
+    assert.ok(/hideRoles && \([\s\S]{0,400}setGlobalDefault/.test(modal), 'button renders in a hideRoles branch');
+    // And it must still also be in the role-assignment title row when roles are shown.
+    assert.ok(modal.includes('roleAssignTitleRow'), 'still in the role title row when roles visible');
   });
   it('list save / import refresh do not carry an active id (no accidental scope write)', () => {
     assert.ok(modal.includes('onProxyProfileChange({ profiles: newProfiles })'), 'save → profiles only');
@@ -74,7 +82,7 @@ describe('AppBase — per-session proxy wiring', () => {
 
 describe('per-session proxy i18n — all 18 locales', () => {
   const LOCALES = ['zh', 'en', 'zh-TW', 'ko', 'ja', 'de', 'es', 'fr', 'it', 'da', 'pl', 'ru', 'ar', 'no', 'pt-BR', 'th', 'tr', 'uk'];
-  for (const key of ['setGlobalDefault', 'globalDefaultHint', 'globalDefaultSet']) {
+  for (const key of ['setGlobalDefault', 'globalDefaultSet']) {
     it(`ui.proxy.${key} translated in every locale`, () => {
       const m = i18n.match(new RegExp(`"ui\\.proxy\\.${key}": \\{([\\s\\S]*?)\\n  \\}`));
       assert.ok(m, `missing ui.proxy.${key}`);

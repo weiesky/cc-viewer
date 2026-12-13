@@ -156,13 +156,13 @@ describe('AppBase.jsx 源码锚点(防重构漂移)', () => {
 
   it('turnActive 下降沿同时清 isStreaming(回合结束即灭灯)', () => {
     assert.ok(
-      /_applyTurnActive = \(active, channel = null\)[\s\S]{0,1100}?turnActive: false, isStreaming: false/.test(APPBASE_SRC),
+      /_applyTurnActive = \(active, channel = null, sessionId = null\)[\s\S]{0,1600}?turnActive: false, isStreaming: false, turnSessionId: null/.test(APPBASE_SRC),
       '_applyTurnActive(false) 必须同时清 isStreaming');
   });
 
   it('turnActive 上升沿同步点亮 isStreaming(prompt/push 即转,不等首个 API)', () => {
     assert.ok(
-      /_applyTurnActive = \(active, channel = null\)[\s\S]{0,800}?turnActive: true, isStreaming: true/.test(APPBASE_SRC),
+      /_applyTurnActive = \(active, channel = null, sessionId = null\)[\s\S]{0,1200}?turnActive: true, isStreaming: true, turnSessionId:/.test(APPBASE_SRC),
       '_applyTurnActive(true) 必须同步点亮 isStreaming');
   });
 

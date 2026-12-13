@@ -12,14 +12,14 @@ import http from 'node:http';
 import https from 'node:https';
 import { homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dirname, join, basename } from 'node:path';
+import { dirname, join, basename, resolve, sep } from 'node:path';
 import { LOG_DIR } from '../findcc.js';
 import { assembleStreamMessage, createStreamAssembler, isAnthropicApiPath, isMainAgentRequest, replaceTopLevelModel, replaceTopLevelSystem, injectOutputConfigEffort, resolveProfileModel, extractAgentSpawnPairs, classifyProxyRole, resolveRoleProfile, resolveSessionMainProfile, resolveSessionRoleProfile, normalizeRoles, mergeActivePayload } from './lib/interceptor-core.js';
 import { registerGlobalDefaultProvider, registerSeedProvider, getSessionProxy, reseedSeedOriginBindings } from './lib/proxy-session-registry.js';
 import { V2Writer } from './lib/v2/v2-writer.js';
 import { reportSwallowed } from './lib/error-report.js';
 import { latestMainSessionDir, sessionHasMainTurn, sessionHasCompletedMainTurn } from './lib/v2/session-select.js';
-import { sanitizePathComponent } from './lib/v2/layout.js';
+import { sanitizePathComponent, normalizeSessionCwd } from './lib/v2/layout.js';
 import { parseAgentId, findHeader } from './lib/v2/agent-id.js';
 import { parseUserId } from './lib/session-id.js';
 import { setRetryConfigPath, loadRetryConfig, DEFAULT_RETRY_CONFIG } from './lib/proxy/proxy-retry.js';
@@ -78,11 +78,26 @@ function _newStreamingBucket() {
 
 /** Producer scope for one intercepted request entry: the bound project's own
  *  claude (self-report header present but matching the bound name) collapses to
- *  ''; a foreign project keeps its name, narrowed by instance when present. */
+ *  ''; a foreign project keeps its name, narrowed by instance when present.
+ *  case① (2026-12): a producer whose RAW cwd (`_resumeProjectCwd`, surfaced by
+ *  the x-ccv-project-dir header) differs from the bound cwd is a FOREIGN
+ *  same-basename workspace (/b/work vs bound /a/work) — do NOT collapse to '',
+ *  keep project + instance so its streaming bucket is separable from the bound
+ *  workspace's (fixes the cross-lit busy/spinner for two same-named dirs). cwd
+ *  is compared with normalizeSessionCwd on both sides; no cwd info → legacy fold. */
 export function scopeKeyForEntry(entry) {
   if (!entry || typeof entry !== 'object') return BOUND_SCOPE;
   const p = (typeof entry._resumeProject === 'string' && entry._resumeProject) || '';
-  if (!p || p === (_projectName || '')) return BOUND_SCOPE;
+  if (!p || p === (_projectName || '')) {
+    // case① cross-dir same-basename: producer cwd differs from the bound cwd →
+    // foreign workspace; keep project + instance (do NOT fold to '').
+    const prodCwd = (typeof entry._resumeProjectCwd === 'string' && entry._resumeProjectCwd) || '';
+    const boundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
+    if (prodCwd && boundCwd && normalizeSessionCwd(prodCwd) !== normalizeSessionCwd(boundCwd)) {
+      return scopeKeyOf(p, (typeof entry._ccvInstance === 'string' && entry._ccvInstance) || null);
+    }
+    return BOUND_SCOPE; // bound MAIN / no cwd info → legacy '' singleton (unchanged)
+  }
   return scopeKeyOf(p, (typeof entry._ccvInstance === 'string' && entry._ccvInstance) || null);
 }
 
@@ -142,6 +157,14 @@ export function activeTurnScopes() {
   const out = [];
   for (const [k, v] of _turnByScope) if (v && v.active) out.push(k);
   return out;
+}
+
+/** Test seam: total bucket counts (active + dormant). active*Scopes() only
+ *  enumerate ACTIVE buckets, so a probe regression that lazily CREATES a
+ *  bucket via turnStateFor/streamingStateFor would stay invisible to them —
+ *  the size delta catches it. */
+export function __scopeBucketCountsForTests() {
+  return { turn: _turnByScope.size, streaming: _streamingByScope.size };
 }
 
 /** Get (or create) the turn bucket for a scope. */
@@ -241,6 +264,11 @@ export let _cachedHaikuModel = null;
 //     roles（可接受；新版下次写只把 roles 键以默认 follow 带回，原分配不恢复）。
 //     跨进程并发写是 read-modify-write 无 CAS（同 workspace 双实例同时写不同字段会
 //     丢先写方）——概率极低，已知限制。切换 active/roles 只影响当前 workspace。
+//     Session-scope user switches (routes/preferences.js) do NOT write this file: they write
+//     the sibling slot <projectDir>/session-pick.json (writeSessionPickFor), consumed ONLY by
+//     the seed provider. That slot has no watcher and takes no part in reconcile, so a live
+//     session's choice can never hot-swap sibling seed sessions of the same workspace; it only
+//     shapes the NEXT new session / restart seed. profile.json.active is never touched.
 // profile.json 存放在 LOG_DIR 下，受 --log-dir / CCV_LOG_DIR 影响
 const PROFILE_PATH = join(LOG_DIR, 'profile.json');
 let _activeProfile = null; // { id, name, baseURL?, apiKey?, effort?, ANTHROPIC_MODEL?, ANTHROPIC_DEFAULT_OPUS_MODEL?, ANTHROPIC_DEFAULT_SONNET_MODEL?, ANTHROPIC_DEFAULT_HAIKU_MODEL?, activeModel?(legacy) }
@@ -312,6 +340,31 @@ function _readWorkspaceActiveId() {
   return _readWorkspaceActive().activeId;
 }
 
+// Path-parameterized core: mkdir → read existing (corrupt treated as none) →
+// mergeActivePayload → tmp+rename atomic write. Shared by the bound-workspace writer
+// (_writeWorkspaceActive) and the explicit-project writer (writeWorkspaceActiveFor).
+function _writeWorkspaceActiveFile(p, activeId, roles) {
+  try {
+    // 合并语义：调用方只改 activeId 时必须保留文件里的 roles（反之亦然）——roles 只存
+    // 在这个文件里，整文件覆盖会丢角色分配。原子写走 writeJsonAtomic（随机 tmp 后缀 +
+    // renameSyncWithRetry(抗 Windows 占用 EPERM) + chmod 复断言），其他 ccv 进程经
+    // watchFile 轮询读此文件，不能读到写一半的撕裂内容。
+    let existing = null;
+    try { if (existsSync(p)) existing = JSON.parse(readFileSync(p, 'utf-8')); }
+    catch (err) {
+      // 损坏的文件按"无 existing"覆盖（丢既有分配）——属丢数据级,必须记账,不能静默吞。
+      reportSwallowed('proxy-profile.workspace-merge-read', err);
+    }
+    const payload = mergeActivePayload(existing, { activeId, roles });
+    writeJsonAtomic(p, payload, { mode: 0o600 });
+    return true;
+  } catch (err) {
+    console.error('[ccv proxy-profile] workspace write failed:', p, err && err.message);
+    reportSwallowed('proxy-profile.workspace-write', err);
+    return false;
+  }
+}
+
 function _writeWorkspaceActive(activeId, roles) {
   const p = _getActiveProfileFilePath();
   if (!p) {
@@ -320,26 +373,104 @@ function _writeWorkspaceActive(activeId, roles) {
       `_projectName="${_projectName}" _logDir="${_logDir}" (both required)`);
     return false;
   }
-  try {
-    mkdirSync(dirname(p), { recursive: true });
-    // 合并语义：调用方只改 activeId 时必须保留文件里的 roles（反之亦然）——roles 只存
-    // 在这个文件里，整文件覆盖会丢角色分配。tmp+rename 原子写：其他 ccv 进程（teammate /
-    // 多窗口）经 watchFile 轮询读此文件，不能读到写一半的撕裂内容。
-    let existing = null;
-    try { if (existsSync(p)) existing = JSON.parse(readFileSync(p, 'utf-8')); } catch { }
-    const payload = mergeActivePayload(existing, { activeId, roles });
-    const tmp = `${p}.tmp-${process.pid}`;
+  return _writeWorkspaceActiveFile(p, activeId, roles);
+}
+
+// Write the active-profile.json of an ARBITRARY workspace (by project key), independent of
+// the currently-bound _projectName/_logDir. ONLY writes the workspace file — NEVER touches
+// profile.json.active. Best-effort: returns false on any failure (caller refreshes via
+// _loadProxyProfile; the watchFile on the bound workspace also converges if the written
+// workspace happens to be the bound one). NOTE: no production caller since the session-scope
+// hot-switch moved to writeSessionPickFor — kept as a projectKey-addressed writer (exercised
+// by tests) and as the future seam for any deliberate cross-workspace workspace-default write.
+// projectKey 校验(白名单 + 落点断言):取代黑名单(仅挡分隔符/`.`/`..`,Windows 下 `'.. '`
+// 等尾点/尾空格变体可绕过)。先正列表限定字符集,再用 resolve 断言落点在 LOG_DIR 之内——
+// 生产来源本都经 projectKeyForCwd 白名单净化,这是给未来任何新调用方的纵深防御。
+const _PROJECT_KEY_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
+function _isValidProjectKey(projectKey) {
+  if (typeof projectKey !== 'string' || !_PROJECT_KEY_RE.test(projectKey)) return false;
+  if (projectKey === '.' || projectKey === '..' || projectKey.endsWith('.')) return false;
+  // 落点断言:解析后的绝对路径必须仍在 LOG_DIR 之下(防大小写/规范化/尾点绕过)。
+  const target = resolve(LOG_DIR, projectKey);
+  return target === resolve(LOG_DIR) || target.startsWith(resolve(LOG_DIR) + sep);
+}
+
+export function writeWorkspaceActiveFor(projectKey, activeId, roles) {
+  if (!_isValidProjectKey(projectKey)) return false;
+  return _writeWorkspaceActiveFile(join(LOG_DIR, projectKey, 'active-profile.json'), activeId, roles);
+}
+
+// Path of the per-workspace "session pick" slot: the last session-scope proxy choice, kept
+// SEPARATE from active-profile.json. active-profile.json is the workspace DEFAULT — it has a
+// watcher and _loadProxyProfile re-aligns seed-origin session bindings from it
+// (_reconcileSeedBindings), so mirroring a live session's choice there would hot-swap every
+// sibling seed session in the same workspace. This slot has NO watcher and NO reconcile: it
+// is consumed ONLY by the seed provider (registerSeedProvider below), i.e. it shapes the
+// NEXT new session's seed after a restart and never the currently-running sessions. Returns
+// '' for an invalid projectKey (empty / traversal / separators).
+function _sessionPickPath(projectKey) {
+  if (!_isValidProjectKey(projectKey)) return '';
+  return join(LOG_DIR, projectKey, 'session-pick.json');
+}
+
+// Write the session-pick slot of an ARBITRARY workspace (by project key). Same atomic
+// mkdir → per-key merge → tmp+rename write as the workspace file (_writeWorkspaceActiveFile),
+// and like writeWorkspaceActiveFor it NEVER touches profile.json.active. Deliberately does
+// NOT call _loadProxyProfile and does NOT arm a watcher: the pick is not an "effective value"
+// for the running process (GET/UI keep reading the workspace default), only the next seed's
+// input. Best-effort: returns false on invalid projectKey or any write failure.
+export function writeSessionPickFor(projectKey, activeId, roles) {
+  const p = _sessionPickPath(projectKey);
+  if (!p) return false;
+  // mergeActivePayload always fills roles with follow/follow (interceptor-core). For a
+  // main-only pick (roles === undefined) that would persist a default roles object and make
+  // the next seed take the pick's follow/follow over the workspace's stored role assignments.
+  // Omit the roles key entirely when the caller didn't submit roles — but preserve any roles
+  // already stored in the pick file (an earlier roles-inclusive pick shouldn't be wiped by a
+  // later main-only switch). Atomically (tmp+rename) like _writeWorkspaceActiveFile.
+  if (roles === undefined) {
     try {
-      writeFileSync(tmp, JSON.stringify(payload, null, 2), { mode: 0o600 });
-      renameSync(tmp, p);
-    } catch (writeErr) {
-      try { rmSync(tmp, { force: true }); } catch { } // 不留孤儿 tmp（磁盘满 / 中断场景）
-      throw writeErr;
+      let existing = null;
+      try { if (existsSync(p)) existing = JSON.parse(readFileSync(p, 'utf-8')); }
+      catch (err) { reportSwallowed('proxy-profile.session-pick-merge-read', err); }
+      const payload = {};
+      if (activeId !== undefined) payload.activeId = (typeof activeId === 'string' && activeId) ? activeId : 'max';
+      else if (typeof existing?.activeId === 'string' && existing.activeId) payload.activeId = existing.activeId;
+      if (existing && typeof existing.roles === 'object' && existing.roles && !Array.isArray(existing.roles)) {
+        payload.roles = normalizeRoles(existing.roles); // keep the stored pick roles, don't clobber
+      }
+      writeJsonAtomic(p, payload, { mode: 0o600 });
+      return true;
+    } catch (err) {
+      console.error('[ccv proxy-profile] session pick write failed:', p, err && err.message);
+      reportSwallowed('proxy-profile.session-pick-write', err);
+      return false;
     }
-    return true;
+  }
+  return _writeWorkspaceActiveFile(p, activeId, roles);
+}
+
+// Read the session-pick slot for seeding a NEW session. Missing file → empty (the seed
+// provider falls back to the workspace/global default). Corrupt file → same empty fallback,
+// recorded via reportSwallowed (data-loss class like _readWorkspaceActive: the next seed
+// silently reverts to the workspace default). `roles` stays null unless the file carries a
+// non-array roles object, so the provider can distinguish "pick has role assignments" from
+// "no pick" and fall back to the workspace's stored roles.
+function _readSessionPick(projectKey) {
+  const p = _sessionPickPath(projectKey);
+  const empty = { activeId: null, roles: null };
+  if (!p) return empty;
+  try {
+    if (!existsSync(p)) return empty;
+    const data = JSON.parse(readFileSync(p, 'utf-8'));
+    const activeId = (typeof data?.activeId === 'string' && data.activeId) ? data.activeId : null;
+    const roles = (data && typeof data.roles === 'object' && data.roles && !Array.isArray(data.roles))
+      ? normalizeRoles(data.roles)
+      : null;
+    return { activeId, roles };
   } catch (err) {
-    console.error('[ccv proxy-profile] workspace write failed:', p, err && err.message);
-    return false;
+    reportSwallowed('proxy-profile.session-pick-read', err);
+    return empty;
   }
 }
 
@@ -927,11 +1058,20 @@ _armWorkspaceActiveWatcher();
 // Let the per-session registry resolve the global default (profile.json.active) from the
 // live value instead of re-reading disk on every session seed.
 registerGlobalDefaultProvider(() => _globalDefaultId);
-// Seed a fresh session with the WORKSPACE-EFFECTIVE main (getActiveProfileId: workspace
-// override > profile.json.active) and the workspace's stored role assignments — so a
-// seeded session matches the legacy behavior (same upstream AND same role routing as an
-// unbound request), instead of silently dropping pre-existing role assignments.
-registerSeedProvider(() => ({ main: getActiveProfileId(), roles: { ..._roleIds } }));
+// Seed a fresh session with the workspace's last session-scope pick (session-pick.json)
+// when present, else the WORKSPACE-EFFECTIVE main (getActiveProfileId: workspace override >
+// profile.json.active) and the workspace's stored role assignments — so a seeded session
+// matches the legacy behavior (same upstream AND same role routing as an unbound request),
+// instead of silently dropping pre-existing role assignments. The pick slot is read HERE
+// only: it is not part of _loadProxyProfile/reconcile/GET, so persisting a live session's
+// choice can never hot-swap a sibling seed session of the same workspace.
+registerSeedProvider(() => {
+  const pick = _readSessionPick(_projectName);
+  return {
+    main: pick.activeId || getActiveProfileId(),
+    roles: pick.roles || { ..._roleIds },
+  };
+});
 
 // Retry config: initial load + watchFile cross-process sync (UI writes
 // retry-config.json → hot-reloaded within 1.5s, mirroring PROFILE_PATH above).

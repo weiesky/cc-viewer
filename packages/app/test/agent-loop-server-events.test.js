@@ -114,7 +114,7 @@ describe('PTY parity via _setTurnActive', () => {
     const { dirname, join } = await import('node:path');
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../server/server.js'), 'utf8');
     // Source anchor: the queue-suppress handler routes through the interrupted source.
-    assert.ok(/msg\.type === 'queue-suppress'[\s\S]{0,1600}?_setTurnActive\(false, null, qScope, 'interrupted'\)/.test(src),
+    assert.ok(/msg\.type === 'queue-suppress'[\s\S]{0,2200}?_setTurnActive\(false, null, qScope, 'interrupted'\)/.test(src),
       'queue-suppress clears with the interrupted source');
     // Behavior: an 'interrupted'-sourced transition fires agent_loop_end immediately.
     const scope = { project: 'projA', instance: null };

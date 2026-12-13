@@ -107,8 +107,8 @@ export function readCalibrationModel(calibrationModels) {
 }
 
 /**
- * Single source of truth for the context-bar percentage. Extracted from the
- * desktop header math so mobile cannot drift (mobile previously ignored the
+ * Single source of truth for the context-bar percentage AND its window denominator.
+ * Extracted from the desktop header math so mobile cannot drift (mobile previously ignored the
  * user's calibration choice and trusted the server's used_percentage raw).
  *
  * Inputs:
@@ -119,10 +119,14 @@ export function readCalibrationModel(calibrationModels) {
  *  - projectModelHint: claudeProjectModel from app state (see resolveCalibrationTokens)
  *  - contextWindow: server-pushed { used_percentage, context_window_size, total_input_tokens }
  *
+ * Returns { percent, maxTokens } where maxTokens is the exact calibrated window the percent was
+ * divided by — so a downstream consumer (the compaction watermark) can never evaluate against a
+ * different (e.g. smaller server-reported) denominator than the displayed percent.
+ *
  * Callers keep local-log gating, contextBarLocked/Optimistic handling and the
  * _lastContextPercent memo outside this function.
  */
-export function computeContextPercent({ calibrationModel, lastMainAgent, projectModelHint = null, contextWindow, lastTotalTokens = 0, lastInputTokens = 0 }) {
+export function computeContextUsage({ calibrationModel, lastMainAgent, projectModelHint = null, contextWindow, lastTotalTokens = 0, lastInputTokens = 0 }) {
   let calibrationTokens = resolveCalibrationTokens(calibrationModel, lastMainAgent, projectModelHint);
   // Adaptive correction: a window classified as 200K that has demonstrably held
   // more than 200K of input must actually be 1M. Skipped when the user pinned '200k'.
@@ -143,7 +147,12 @@ export function computeContextPercent({ calibrationModel, lastMainAgent, project
   } else if (lastMainAgent && lastTotalTokens > 0) {
     percent = Math.round(lastTotalTokens / calibrationTokens * 100);
   }
-  return Math.min(100, Math.max(0, percent));
+  return { percent: Math.min(100, Math.max(0, percent)), maxTokens: calibrationTokens };
+}
+
+/** Back-compat wrapper for callers that only need the percent (e.g. Mobile). */
+export function computeContextPercent(args) {
+  return computeContextUsage(args).percent;
 }
 
 /**

@@ -72,8 +72,17 @@ try {
 // Normalize to one canonical camelCase envelope regardless of hook event.
 // TaskCreated/TaskCompleted carry snake_case task fields at the top level;
 // PostToolUse carries a camelCase tool_input. Read both aliases defensively.
+// The envelope also carries `instanceKey` from the PTY-injected env (below).
 const hookEventName = parsed?.hook_event_name || null;
 const toolInput = (parsed?.tool_input && typeof parsed.tool_input === 'object') ? parsed.tool_input : {};
+// Same-cwd twin routing (template from session-start-bridge.js): the PTY that
+// spawned this claude stamped its instanceKey into the env. Forward it so a
+// first-turn prompt (sid not yet pinned in sidToKey) is routed to THIS instance's
+// scope, not the project-level fallback shared by same-cwd twins — that misroute
+// is what split a first turn's START/STOP across two buckets (bug②). Validate the
+// shape — a stale/foreign value must never steer routing (server re-validates).
+const rawInstance = process.env.CCVIEWER_INSTANCE_KEY || '';
+const instanceKey = /^ccv-[0-9a-f]+$/.test(rawInstance) ? rawInstance : null;
 const body = JSON.stringify({
   hookEventName,
   toolName: parsed?.tool_name || null,
@@ -88,6 +97,7 @@ const body = JSON.stringify({
   status: toolInput.status ?? null,
   owner: toolInput.owner ?? null,
   activeForm: toolInput.activeForm ?? null,
+  instanceKey,
   ts: Date.now(),
 });
 debug(`payload event=${hookEventName} tool=${parsed?.tool_name} taskId=${parsed?.task_id ?? toolInput.taskId} session=${parsed?.session_id} agent=${parsed?.agent_id}`);

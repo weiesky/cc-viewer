@@ -57,7 +57,7 @@
 - `sessionId` —— 解析到其所属的活实例。
 - `project` —— 必须恰好匹配一个活会话（按项目名或绝对 cwd）。0 个 → `404`；2 个及以上 → `409 target_ambiguous`，并附 `candidates` 列表供你消歧。
 
-**发现目标**：用 `GET /api/live-processes` 列出活目标（返回 `project`、`cwd`、`instanceKey`、`active`）。`sessionId` 是已产生至少一个 turn 的会话的 transcript UUID。
+**发现目标**：用 `GET /api/live-processes` 列出活目标（返回 `project`、`cwd`、`instanceKey`、`active`，以及逐行 `busy` 布尔——该工作区有未完成请求时为 true）。`sessionId` 是已产生至少一个 turn 的会话的 transcript UUID。
 
 ```json
 {

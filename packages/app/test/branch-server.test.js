@@ -331,10 +331,11 @@ try {
     const _wsmod = await import(${JSON.stringify(WS_ENTRY_URL)});
     const WebSocket = _wsmod.WebSocket || _wsmod.default || _wsmod;
     const tok = mod.getAccessToken();
-    const calls = { relay: [], sendNow: [], remove: [], clear: 0 };
+    const calls = { relay: [], sendNow: [], remove: [], update: [], clear: 0 };
     mod.setSdkSendUserMessage(async (t) => { calls.relay.push(t); });
     mod.setSdkSendQueuedNow((id) => { calls.sendNow.push(id); return [{ id: 'a9', kind: 'ask' }]; });
     mod.setSdkRemoveQueued((id) => { calls.remove.push(id); return true; });
+    mod.setSdkUpdateQueued((id, text) => { calls.update.push(id + '=' + text); return true; });
     mod.setSdkClearQueued(() => { calls.clear++; });
     mod.setSdkGetQueueSnapshot(() => [{ id: 'q_parked1', text: 'parked', ts: 1 }]);
     const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws/terminal?token=' + tok);
@@ -348,6 +349,8 @@ try {
     send({ type: 'queue-send-now', id: 'q_parked1' });   // → sendQueuedNow（返回 cancelled → 广播关弹窗）
     send({ type: 'queue-send-now', id: 'bad id!!' });    // 正则门禁丢弃
     send({ type: 'queue-remove', id: 'q_parked1' });
+    send({ type: 'queue-edit', id: 'q_parked1', text: 'edited inline' }); // → updateQueued 原位更新
+    send({ type: 'queue-edit', id: 'bad id!!', text: 'x' });              // 正则门禁丢弃
     send({ type: 'queue-clear' });
     send({ type: 'queue-suppress' });                    // SDK 模式有意 no-op（suppress 由 interruptTurn 内部处理）
     await new Promise((r) => setTimeout(r, 400));
@@ -355,6 +358,7 @@ try {
     const ok = calls.relay.join('|') === 'relay me'
       && calls.sendNow.join(',') === 'q_parked1'
       && calls.remove.join(',') === 'q_parked1'
+      && calls.update.join(',') === 'q_parked1=edited inline'
       && calls.clear === 1
       && replayed && Array.isArray(replayed.items) && replayed.items[0] && replayed.items[0].id === 'q_parked1';
     if (!ok) {

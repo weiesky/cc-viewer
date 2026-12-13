@@ -57,7 +57,7 @@ Precedence when several fields are supplied: **`instanceKey` → `sessionId` →
 - `sessionId` — resolved to its owning live instance.
 - `project` — must match exactly one live session (by project name or absolute cwd). Zero → `404`; two or more → `409 target_ambiguous` with a `candidates` list you can disambiguate from.
 
-**Discovery:** list live targets with `GET /api/live-processes` (returns `project`, `cwd`, `instanceKey`, `active`). A `sessionId` is the transcript UUID of a session that has produced at least one turn.
+**Discovery:** list live targets with `GET /api/live-processes` (returns `project`, `cwd`, `instanceKey`, `active`, plus a per-row `busy` boolean — true while that workspace has an unfinished request in flight). A `sessionId` is the transcript UUID of a session that has produced at least one turn.
 
 ```json
 {

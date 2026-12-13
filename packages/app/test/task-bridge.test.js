@@ -193,7 +193,10 @@ describe('task-bridge.js', { concurrency: false }, () => {
     const port = await listen(server);
     try {
       const runP = runBridge({
-        env: { CCVIEWER_PORT: String(port) },
+        // Clear the inherited instance env so the null assertion below is
+        // environment-hermetic (the suite may run inside a cc-viewer-spawned PTY
+        // where CCVIEWER_INSTANCE_KEY is set).
+        env: { CCVIEWER_PORT: String(port), CCVIEWER_INSTANCE_KEY: '' },
         stdin: JSON.stringify({
           hook_event_name: 'UserPromptSubmit',
           session_id: 'sess-uuid-1',
@@ -214,8 +217,40 @@ describe('task-bridge.js', { concurrency: false }, () => {
       assert.equal(payload.taskId, null, 'UserPromptSubmit carries no task_id');
       assert.equal(payload.sessionId, 'sess-uuid-1', 'sessionId passes through for the reset gate');
       assert.equal(payload.agentId, null, 'agent_id is not reliably present on this event');
+      assert.equal(payload.instanceKey, null, 'no instance env → null (never a blank/garbage key)');
     } finally {
       server.close();
+    }
+  });
+
+  it('Plan C: forwards CCVIEWER_INSTANCE_KEY as instanceKey (first-turn twin routing); invalid shape → null', async () => {
+    const { server, hitPromise } = captureServer();
+    const port = await listen(server);
+    try {
+      const runP = runBridge({
+        env: { CCVIEWER_PORT: String(port), CCVIEWER_INTERNAL_TOKEN: '', CCVIEWER_INSTANCE_KEY: 'ccv-ab12cd34' },
+        stdin: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 'sess-t', cwd: '/x/proj', prompt: 'go' }),
+      });
+      const cap = await hitPromise;
+      await runP;
+      assert.equal(JSON.parse(cap.body).instanceKey, 'ccv-ab12cd34', 'valid instance key forwarded');
+    } finally {
+      server.close();
+    }
+
+    // Invalid shape must NOT steer routing — dropped to null (server re-validates).
+    const bad = captureServer();
+    const badPort = await listen(bad.server);
+    try {
+      const runP = runBridge({
+        env: { CCVIEWER_PORT: String(badPort), CCVIEWER_INTERNAL_TOKEN: '', CCVIEWER_INSTANCE_KEY: 'bogus' },
+        stdin: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 'sess-t', cwd: '/x/proj', prompt: 'go' }),
+      });
+      const cap = await bad.hitPromise;
+      await runP;
+      assert.equal(JSON.parse(cap.body).instanceKey, null, 'invalid instance key dropped');
+    } finally {
+      bad.server.close();
     }
   });
 

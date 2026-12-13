@@ -23,6 +23,7 @@ import {
   compactionWatermarkPercent,
   compactionWatermarkTokens,
   shouldShowWatermark,
+  resolveWatermarkLine,
   createTriggerState,
   resetTriggerState,
   markTurnStart,
@@ -724,5 +725,58 @@ describe('trigger state machine', () => {
     assert.equal(a.key, a2.key, 'same reading same fingerprint (not double counted)');
     assert.notEqual(a.key, b.key, 'different ts → different fingerprint (new reading)');
     assert.notEqual(a.key, c.key, 'different source → different fingerprint');
+  });
+});
+
+/* ---------------- Watermark line resolution (same-source denominator) ---------------- */
+
+describe('resolveWatermarkLine', () => {
+  const norm = (arr) => arr.map((i) => normalizeCompactionItem(i)).filter(Boolean);
+
+  it('exact repro: a 1M-calibrated display hides the line at 231.1K that a 200K window wrongly showed', () => {
+    const items = normalizeCompactionConfig(undefined); // built-in default: percent 70
+    // The early-show bug: the gate used the server's small context_window_size (200K) while the
+    // displayed percent was calibrated to 1M. With the SAME 1M window the line must stay hidden.
+    assert.equal(resolveWatermarkLine({ items, currentTokens: 231100, barMaxTokens: null, calibratedMaxTokens: 1000000 }), null);
+    // Documents what the buggy 200K denominator produced: visible, drawn at 70%.
+    assert.deepEqual(resolveWatermarkLine({ items, currentTokens: 231100, barMaxTokens: null, calibratedMaxTokens: 200000 }), { tokens: 140000, percent: 70 });
+  });
+
+  it('shows only when genuinely within 10% of the window below the line (consistent window)', () => {
+    const items = normalizeCompactionConfig(undefined); // 70% of 1M = 700K; proximity 100K
+    assert.equal(resolveWatermarkLine({ items, currentTokens: 599999, barMaxTokens: null, calibratedMaxTokens: 1000000 }), null);
+    assert.deepEqual(resolveWatermarkLine({ items, currentTokens: 620000, barMaxTokens: null, calibratedMaxTokens: 1000000 }), { tokens: 700000, percent: 70 });
+    // Already past the line still shows.
+    assert.deepEqual(resolveWatermarkLine({ items, currentTokens: 999999, barMaxTokens: null, calibratedMaxTokens: 1000000 }), { tokens: 700000, percent: 70 });
+  });
+
+  it('prefers the SDK bar maxTokens over the calibrated fallback when both are present', () => {
+    const items = normalizeCompactionConfig(undefined);
+    // SDK bar at 200K drives the line; the 1M calibrated window would have hidden it.
+    assert.deepEqual(resolveWatermarkLine({ items, currentTokens: 150000, barMaxTokens: 200000, calibratedMaxTokens: 1000000 }), { tokens: 140000, percent: 70 });
+  });
+
+  it('gate and position come from ONE rule even in a mixed config (no cross-rule mismatch)', () => {
+    // tokens-mode rule 750K (earliest in token terms on 1M) vs percent-mode rule 60 (=600K).
+    // Old code could gate on one rule and draw the other; the resolver uses the min-token rule.
+    const items = norm([
+      { script: 'a', threshold: { mode: 'tokens', value: 750 } },
+      { script: 'b', threshold: { mode: 'percent', value: 60 } },
+    ]);
+    // No denominator at all → hidden (cannot place an absolute-token line on a percent bar).
+    assert.equal(resolveWatermarkLine({ items, currentTokens: 700000, barMaxTokens: null, calibratedMaxTokens: null }), null);
+    // With a 1M window the percent-60 rule (600K) is earliest; gate and position both derive from it.
+    assert.deepEqual(resolveWatermarkLine({ items, currentTokens: 600000, barMaxTokens: null, calibratedMaxTokens: 1000000 }), { tokens: 600000, percent: 60 });
+  });
+
+  it('off-scale / invalid denominators → null', () => {
+    const items = normalizeCompactionConfig(undefined);
+    // A tokens rule that converts to >100% is not drawable.
+    const big = norm([{ script: 'a', threshold: { mode: 'tokens', value: 2000 } }]);
+    assert.equal(resolveWatermarkLine({ items: big, currentTokens: 9999999, barMaxTokens: null, calibratedMaxTokens: 1000000 }), null);
+    // Zero/NaN denominators are ignored (fall back or hide).
+    assert.equal(resolveWatermarkLine({ items, currentTokens: 231100, barMaxTokens: 0, calibratedMaxTokens: 1000000 }), null);
+    assert.equal(resolveWatermarkLine({ items, currentTokens: 231100, barMaxTokens: NaN, calibratedMaxTokens: 1000000 }), null);
+    assert.equal(resolveWatermarkLine({ items, currentTokens: 231100, barMaxTokens: 0, calibratedMaxTokens: 0 }), null);
   });
 });

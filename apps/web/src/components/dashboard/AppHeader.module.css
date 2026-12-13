@@ -747,6 +747,14 @@
   background: var(--color-primary);
   flex-shrink: 0;
 }
+/* Not-currently-viewed tab's status dot (2026-12): solid grey, paired with the
+   viewed tab's solid primary dot for the "viewed = blue / not-viewed = grey"
+   two-state read (a busy workspace replaces the dot with the spinning ring).
+   ("Viewed" is the client-side viewing predicate — distinct from `isCurrent`,
+   which is the bound-project basename match used by click handling.) */
+.projectTabDotIdle {
+  background: var(--text-muted);
+}
 /* 切换中旋转圆环（替换状态点，见 AppHeader isSwitching）：空心环 + 缺口旋转，
    与任务列表 HUD 的状态 dot 同一尺寸量级与配色语义（激活=主色、未激活=灰）。
    恒 8px 占位，与 projectTabDot 一致，切换前后 tab 名不抖动。 */
@@ -766,6 +774,14 @@
 }
 .projectTabRingSpin {
   animation: ccvProjectTabRingSpin 0.7s linear infinite;
+}
+/* Motion-preference degradation: stop the spin under the system's "reduce
+   motion" setting, keeping the static ring as the placeholder (house idiom —
+   same guard as ImStatusChip/ActiveAgentsBar). */
+@media (prefers-reduced-motion: reduce) {
+  .projectTabRingSpin {
+    animation: none;
+  }
 }
 /* Header 级切换指示：tab 条左缘的总圆环，与 tab 内圆环同款，垂直居中且不被压缩。 */
 .projectTabsStripSpinner {

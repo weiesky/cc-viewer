@@ -17,7 +17,7 @@
  *  code can never drift from the factory shape. */
 export const REACT_SLICE_KEYS = [
   'requests', 'thinkingRequests', 'v2Rows', 'v2RowsMeta', 'mainAgentSessions', 'selectedIndex',
-  'pinnedStableId', 'streamingLatest', 'isStreaming', 'turnActive',
+  'pinnedStableId', 'streamingLatest', 'isStreaming', 'turnActive', 'turnSessionId',
   'contextWindow', 'serverCachedContent',
   'contextBarLocked', 'contextBarOptimistic',
   'fileLoading', 'fileLoadingCount', 'fileLoadingBytes',
@@ -37,6 +37,9 @@ export function createChannelState() {
       streamingLatest: null,
       isStreaming: false,
       turnActive: false,
+      // The live turn's sessionId (from the turn_active frame), committed so the
+      // queue-suppress interrupt can target the instance-keyed START bucket (Plan C).
+      turnSessionId: null,
       contextWindow: null,
       serverCachedContent: null,
       contextBarLocked: false,
@@ -55,6 +58,10 @@ export function createChannelState() {
     turnActiveSince: null,
     turnSignalTs: null,
     turnStaleTimer: null,
+    // The live turn's sessionId on this channel (mirror of the committed
+    // react.turnSessionId) — kept here because _applyTurnActive runs on the vm
+    // before the React commit.
+    turnSessionId: null,
     // SDK turn correlation: highest sdk-session-state turnStartedAt seen on this
     // channel — frames stamped with an older epoch belong to a dead turn and
     // are dropped (late idle must not clear a fresh turn's spinner).

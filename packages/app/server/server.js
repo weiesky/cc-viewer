@@ -118,7 +118,7 @@ import { _initPromise, _projectName, _logDir, _v2Writer, streamingState, resetSt
 import { V2LiveFeed } from './lib/v2/live-feed.js';
 import { filterClientsByViewProject, filterClientsByScope, projectOfSessionDir, resolveActivityFeedKey } from './lib/v2/view-router.js';
 import { BOUND_SCOPE, scopeKeyOf, parseScopeKey, normalizeProducerScope } from './lib/scope-router.js';
-import { sanitizePathComponent } from './lib/v2/layout.js';
+import { sanitizePathComponent, normalizeSessionCwd } from './lib/v2/layout.js';
 import { maybeResumeConvert } from './lib/v2/convert-manager.js';
 import { LOG_DIR, setLogDir, getClaudeConfigDir, isBrowserOpenSuppressed } from '../findcc.js';
 import { loadRetryConfig } from './lib/proxy/proxy-retry.js';
@@ -851,8 +851,12 @@ const deps = {
   // turn-level loading flag immediately — the debounced `turn_end` SSE frame is
   // voice-pack semantics and too slow for the spinner. This is the ONLY clear
   // path when the turn produced no API traffic (hook-only turn), so it must not
-  // wait on the debounce timer.
-  onTurnActiveClear: (scope = null) => { _setTurnActive(false, null, scope); },
+  // wait on the debounce timer. Plan A (2026-12): also pass the Stop payload's
+  // sessionId so the tag-scan clear can reach the START bucket when START and
+  // STOP resolved to different keys (bug② — a same-cwd twin's first turn).
+  onTurnActiveClear: (scope = null, sessionId = null) => {
+    _performTurnActiveClear(scope, sessionId);
+  },
   // SSE connect replay: a page refresh mid-turn restores the spinner without
   // waiting for the next streaming tick (routes/events.js events() connect block).
   getPtyTurnActive: (scopeKey = BOUND_SCOPE) => turnStateFor(scopeKey).active,
@@ -1932,6 +1936,36 @@ async function setupTerminalWebSocket(httpServer) {
     const MAX_SCRATCH_PTYS_TOTAL = 64;
     _writeToPty = writeToPty;
     _onPtyData = onPtyData;
+    // Resolve an anchor's ABSOLUTE cwd (restart-stable) so restored prompts can be matched to
+    // the right workspace even when two projects share a basename (`/a/work` vs `/b/work`).
+    // Used by the case① target probes and the prompt-restore matcher (cwdForAnchor).
+    function _anchorCwd(anchor) {
+      if (!anchor || typeof anchor !== 'object') return undefined;
+      if (typeof anchor.cwd === 'string' && anchor.cwd) return anchor.cwd;
+      if (anchor.instanceKey) {
+        const rec = listLivePtys().find((p) => p.instanceKey === anchor.instanceKey);
+        if (rec && rec.cwd) return rec.cwd;
+      }
+      if (anchor.project) {
+        const rec = listLivePtys().find((p) => p.ptyKind === 'claude' && projectKeyForCwd(p.cwd) === anchor.project);
+        if (rec && rec.cwd) return rec.cwd;
+      }
+      return undefined;
+    }
+    // Exact-only variant: returns a cwd ONLY when it is unambiguous (an explicit
+    // anchor.cwd, or a live record resolved via instanceKey) — never the
+    // project-name fallback, which picks the FIRST live same-basename record and
+    // can hit a foreign workspace. Use this for a MUTATING consumer (queue-suppress
+    // clear); the read-only probes use the lenient _anchorCwd above (review P2).
+    function _anchorCwdExact(anchor) {
+      if (!anchor || typeof anchor !== 'object') return undefined;
+      if (typeof anchor.cwd === 'string' && anchor.cwd) return anchor.cwd;
+      if (anchor.instanceKey) {
+        const rec = listLivePtys().find((p) => p.instanceKey === anchor.instanceKey);
+        if (rec && rec.cwd) return rec.cwd;
+      }
+      return undefined;
+    }
     // Chat-composer busy queue (terminal-hidden PTY mode): holds Enter-while-busy messages
     // and injects them via the same write path the IM bridge uses. SDK mode has no PTY —
     // sdk-manager owns its own queue there, so init is skipped entirely.
@@ -1948,11 +1982,26 @@ async function setupTerminalWebSocket(httpServer) {
         // with normalizeProducerScope first — producers fold the BOUND project to the '' bucket
         // (scopeKeyForEntry / _resolveScopeForHookPayload), so a raw `scopeKeyOf(boundName, …)`
         // would read a never-written bucket and report a streaming bound TUI as idle (review P0).
+        // NOTE: routes/resume.js's `_scopeBusy` duplicates this probe for the live-processes
+        // busy flag, but deliberately EXTENDS it: it is read-only (these two call the lazy
+        // bucket-CREATING getters — fine for a mutation-allowed idle check) and additionally
+        // reads the PROJECT-LEVEL bucket for an instance-keyed anchor (a hook with no usable
+        // instanceKey — e.g. two same-cwd twins without a validated hook key — collapses
+        // there). Plan C (2026-12) closed that blind spot for hooks that carry a validated
+        // instanceKey — the twin's START now lands `proj\0inst`, which THESE probes hit
+        // directly. The residual gap is only for hooks WITHOUT a validated instanceKey
+        // (project-level producer bucket, still missed here). Keep the divergence in
+        // mind when touching either copy.
         isStreamingFor: (anchor) => {
           if (!anchor || typeof anchor !== 'object') return streamingState.active;
           const p = anchor.project || (anchor.cwd ? projectKeyForCwd(anchor.cwd) : null) || null;
           const inst = (typeof anchor.instanceKey === 'string' && anchor.instanceKey) || null;
-          const sc = normalizeProducerScope({ project: p, instance: inst }, _projectName || '');
+          // case①: resolve the anchor cwd (anchors without one get it via _anchorCwd)
+          // so a FOREIGN same-basename anchor keeps its instance instead of folding
+          // to '' — else the probe would read the BOUND bucket and miss the foreign
+          // workspace's own `work\0inst` bucket (review P1-2).
+          const boundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
+          const sc = normalizeProducerScope({ project: p, instance: inst, cwd: _anchorCwd(anchor) || null }, _projectName || '', boundCwd);
           const direct = scopeKeyOf(sc.project, sc.instance);
           if (streamingStateFor(direct).active === true) return true;
           // Anchor without an instance key (a project-only view of parallel workspaces): the producer
@@ -1968,7 +2017,8 @@ async function setupTerminalWebSocket(httpServer) {
           if (!anchor || typeof anchor !== 'object') return turnActive.active === true;
           const p = anchor.project || (anchor.cwd ? projectKeyForCwd(anchor.cwd) : null) || null;
           const inst = (typeof anchor.instanceKey === 'string' && anchor.instanceKey) || null;
-          const sc = normalizeProducerScope({ project: p, instance: inst }, _projectName || '');
+          const boundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
+          const sc = normalizeProducerScope({ project: p, instance: inst, cwd: _anchorCwd(anchor) || null }, _projectName || '', boundCwd);
           const direct = scopeKeyOf(sc.project, sc.instance);
           if (turnStateFor(direct).active === true) return true;
           if (!sc.instance && sc.project) {
@@ -1986,21 +2036,9 @@ async function setupTerminalWebSocket(httpServer) {
           if (anchor.project) return listLivePtys().some((pty) => pty.ptyKind === 'claude' && projectKeyForCwd(pty.cwd) === anchor.project);
           return undefined;
         },
-        // Resolve an anchor's ABSOLUTE cwd (restart-stable) so restored prompts can be matched to
-        // the right workspace even when two projects share a basename (`/a/work` vs `/b/work`).
-        cwdForAnchor: (anchor) => {
-          if (!anchor || typeof anchor !== 'object') return undefined;
-          if (typeof anchor.cwd === 'string' && anchor.cwd) return anchor.cwd;
-          if (anchor.instanceKey) {
-            const rec = listLivePtys().find((p) => p.instanceKey === anchor.instanceKey);
-            if (rec && rec.cwd) return rec.cwd;
-          }
-          if (anchor.project) {
-            const rec = listLivePtys().find((p) => p.ptyKind === 'claude' && projectKeyForCwd(p.cwd) === anchor.project);
-            if (rec && rec.cwd) return rec.cwd;
-          }
-          return undefined;
-        },
+        // Resolve an anchor's ABSOLUTE cwd (see _anchorCwd above) so restored
+        // prompts match the right workspace.
+        cwdForAnchor: (anchor) => _anchorCwd(anchor),
         broadcastWs: (msg, item) => {
           if (msg.type !== 'queue-state') {
             const scope = item?.anchor || msg.scope;
@@ -3446,6 +3484,26 @@ async function setupTerminalWebSocket(httpServer) {
                 try { chatQueue.remove(qid, qAnchor); } catch (err) { reportSwallowed('server.queue-remove', err); }
               }
             }
+          } else if (msg.type === 'queue-edit') {
+            // Bubble "re-edit": update the queued text in place (FIFO position + id preserved).
+            // The queue-state broadcast converges every client; a directed reject ack lets the
+            // initiating client surface why its edit did not apply (dispatching / over-cap /
+            // cross-scope) instead of silently reverting.
+            const qid = (typeof msg.id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(msg.id)) ? msg.id : null;
+            const qtext = typeof msg.text === 'string' ? msg.text : null;
+            if (qid && qtext != null) {
+              let ok = false;
+              if (isSdkMode) {
+                if (_sdkUpdateQueued) { const qAnchor = ((typeof msg.project === 'string' && msg.project) || (typeof msg.instanceKey === 'string' && msg.instanceKey)) ? { project: msg.project, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined } : undefined; try { ok = _sdkUpdateQueued(qid, qtext, qAnchor); } catch (err) { reportSwallowed('server.queue-edit', err); } }
+              } else {
+                const qAnchor = { project: typeof msg.project === 'string' ? msg.project : undefined, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined };
+                try { ok = chatQueue.update(qid, qtext, qAnchor); } catch (err) { reportSwallowed('server.queue-edit', err); }
+              }
+              if (!ok) {
+                try { ws.send(JSON.stringify({ type: 'queue-edit-rejected', id: qid, ts: Date.now() })); }
+                catch (err) { reportSwallowed('server.queue-edit-reject-send', err); }
+              }
+            }
           } else if (msg.type === 'queue-clear') {
             // Session/workspace switch: drop the parked queue WITHOUT interrupting a running
             // turn. (Stop semantics live elsewhere: PTY queue-suppress, SDK sdk-interrupt.)
@@ -3466,12 +3524,36 @@ async function setupTerminalWebSocket(httpServer) {
               // Per-workspace: the message carries the view's project/instance so
               // the clear lands on exactly that scope (absent ⇒ bound).
               const qScope = normalizeProducerScope(
-                { project: (typeof msg.project === 'string' && msg.project) || null, instance: (typeof msg.instanceKey === 'string' && msg.instanceKey) || null },
+                {
+                  project: (typeof msg.project === 'string' && msg.project) || null,
+                  instance: (typeof msg.instanceKey === 'string' && msg.instanceKey) || null,
+                  // case① (2026-12): resolve the view's cwd so a FOREIGN same-basename
+                  // Stop clears the foreign `work\0inst` bucket, not the bound '' bucket
+                  // (a 2-arg normalize would fold it to '' and kill the bound turn).
+                  // review P2 (2026-12): _anchorCwd's project-name fallback picks the
+                  // FIRST live same-basename record — ambiguous when two same-basename
+                  // workspaces are live, and a clear is a MUTATION (it can land on the
+                  // other workspace's bucket). Only trust the hint when it is exact
+                  // (anchor.cwd, or a resolved live record via instanceKey); otherwise
+                  // pass null and keep the legacy name-fold.
+                  cwd: _anchorCwdExact({ project: msg.project || null, instanceKey: msg.instanceKey || null }) || null,
+                },
                 _projectName || '',
+                process.env.CCV_PROJECT_DIR || process.cwd(),
               );
               // Web Stop = user interrupt: the loop ends NOW (no Stop hook fires on
               // interrupt), so emit the immediate agent_loop_end alongside the clear.
               _setTurnActive(false, null, qScope, 'interrupted');
+              // Plan C follow-through (2026-12): the interrupt's view scope can be
+              // PROJECT-LEVEL while Plan C made the twin's START instance-keyed —
+              // qScope above then misses the lit bucket, which would stay active until
+              // the next completed turn's Stop (a stuck spinner). The Stop hook does
+              // NOT fire here, so the client now carries the active turn's sessionId
+              // (from the last turn_active frame) on the queue-suppress frame; run
+              // the same tag scan so the instance-keyed START bucket is cleared too —
+              // with the 'interrupted' source so the cleared scope emits its
+              // agent_loop_end (matching the qScope clear above).
+              if (typeof msg.sessionId === 'string' && msg.sessionId) _clearTurnActiveForSession(msg.sessionId, 'interrupted');
             }
           } else if (msg.type === 'image-remove-notify' || msg.type === 'image-upload-notify') {
             // Security: only allow paths within upload directories, reject traversal
@@ -3640,12 +3722,14 @@ function _normalizeKey(sessionId) {
 // boundary): the same precedence everywhere so a workspace's frames can never
 // split across two scope buckets. Order:
 //   1. sessionId → the live PTY record that owns it (exact project+instance);
-//   2. payload.cwd → projectKeyForCwd (no instance — hooks report no instance);
+//   2. payload.cwd → projectKeyForCwd, upgraded to an instance by the hook's
+//      validated self-reported instanceKey (Plan C) or resolveInstanceForCwd;
 //   3. the bound project ('' sentinel).
 // A dead record / a foreign sessionId yields null from the resolver and falls
 // through to the cwd/bound hints, never to a corpse scope.
 function _resolveScopeForHookPayload(payload) {
   const p = payload || {};
+  const boundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
   try {
     const sid = _normalizeKey(p.sessionId);
     if (sid) {
@@ -3653,7 +3737,9 @@ function _resolveScopeForHookPayload(payload) {
       const pm = _ptyManagerForScope || null;
       const rec = pm && typeof pm.resolvePtyForSession === 'function' ? pm.resolvePtyForSession(sid) : null;
       if (rec && rec.project) {
-        return normalizeProducerScope({ project: rec.project, instance: rec.instanceKey || null }, _projectName || '');
+        // case① (2026-12): the session-owning record's cwd differs from the bound
+        // cwd → foreign same-basename workspace; keep its instance (do NOT fold to '').
+        return normalizeProducerScope({ project: rec.project, instance: rec.instanceKey || null, cwd: rec.cwd || null }, _projectName || '', boundCwd);
       }
     }
   } catch (err) { reportSwallowed('scope.resolve-sid', err); }
@@ -3662,26 +3748,69 @@ function _resolveScopeForHookPayload(payload) {
     try {
       const proj = projectKeyForCwd(cwd);
       if (proj) {
-        // Upgrade to the exact instance ONLY when exactly one live record owns
-        // this cwd — a project-level frame (instance=null) reaches EVERY viewer
-        // of the project, over-delivering a same-cwd twin's hook to its sibling.
-        // Two live twins → no honest pick → keep project-level (today's behavior,
-        // and the twins' viewers share the cwd anyway).
+        // Upgrade to the exact instance when ONE live record owns this cwd —
+        // resolveInstanceForCwd returns null for two same-cwd twins (the blind
+        // spot Plan C fills below). A project-level frame (instance=null) reaches
+        // EVERY viewer of the project, over-delivering a twin's hook to its sibling.
         const pm = _ptyManagerForScope || null;
         const inst = pm && typeof pm.resolveInstanceForCwd === 'function' ? pm.resolveInstanceForCwd(cwd) : null;
-        if (!inst && pm && typeof pm.resolvePtyForSession === 'function') {
+        // Plan C (2026-12): the hook's self-reported instanceKey (PTY env injection,
+        // the same per-server key the resolver/sidToKey produce) takes priority over
+        // resolveInstanceForCwd — the latter returns null when two same-cwd twins are
+        // live, which is exactly the blind spot that splits a first turn's START/STOP
+        // across two buckets (bug②). The key is validated against a live record (shape
+        // is not enough — the env is inherited and could be forged/stale); a key with no
+        // live record, or whose cwd does not match the payload's, falls back to `inst`.
+        const hookInst = _validatedHookInstance(p.instanceKey, cwd, pm);
+        const effectiveInst = hookInst || inst;
+        if (!effectiveInst && pm && typeof pm.resolvePtyForSession === 'function') {
           // Diagnostic only: a project-level frame for a cwd that HAS live
           // instances is the over-delivery window — observable on real hardware.
+          // Gated on effectiveInst (not inst) so a Plan-C-resolved twin scope does
+          // not falsely report "scope stays project-level".
           try {
             const liveCount = (pm.listLivePtys?.() || []).filter((r) => r && r.cwd && projectKeyForCwd(r.cwd) === proj).length;
             if (liveCount > 1) reportSwallowed('scope.cwd-ambiguous', new Error(`cwd has ${liveCount} live instances, scope stays project-level`), { cwd: proj });
           } catch { /* best-effort */ }
         }
-        return normalizeProducerScope({ project: proj, instance: inst }, _projectName || '');
+        // case①: the hook's cwd differs from the bound cwd → foreign same-basename
+        // workspace; keep its instance (do NOT fold to '').
+        return normalizeProducerScope({ project: proj, instance: effectiveInst, cwd }, _projectName || '', boundCwd);
       }
     } catch (err) { reportSwallowed('scope.resolve-cwd', err); }
   }
   return { project: '', instance: null };
+}
+
+// Plan C helper: validate a hook-reported instanceKey against a LIVE PTY record
+// before letting it steer scope routing. The env var is process-inherited, so a
+// shape check alone is insufficient — a stale key (the record died) or an
+// inherited/forged key (a nested/teammate claude in a different cwd carrying the
+// parent's env) must not fabricate a bucket. Returns the instanceKey only when a
+// live record with that key exists AND its cwd matches the hook payload's cwd;
+// otherwise null (the resolver falls back to resolveInstanceForCwd / project-level).
+function _validatedHookInstance(raw, cwd, pm) {
+  if (typeof raw !== 'string' || !/^ccv-[0-9a-f]+$/.test(raw)) return null;
+  if (!pm || typeof pm.listLivePtys !== 'function') return null;
+  try {
+    // Normalize both sides (house convention from resolveInstanceForCwd): a
+    // trailing slash or `.`/`..` segment from the hook's stdin must not split
+    // the match and silently degrade a valid twin to project-level. The compare
+    // is lexical (path.resolve only) — a symlinked/aliased spelling (e.g. macOS
+    // /tmp vs /private/tmp) is NOT canonicalized and can still miss (see the
+    // resume.js KNOWN LIMITATION).
+    const want = normalizeSessionCwd(cwd);
+    for (const rec of pm.listLivePtys() || []) {
+      if (!rec || rec.instanceKey !== raw) continue;
+      const recCwd = (typeof rec.cwd === 'string' && rec.cwd) || '';
+      // cwd match is the honest ownership proof — a key inherited by a nested
+      // claude in another cwd must not steer this payload to the parent's scope.
+      if (recCwd && normalizeSessionCwd(recCwd) === want) return raw;
+      // project-name match alone is too weak for same-basename cross-dir twins.
+      return null;
+    }
+  } catch (err) { reportSwallowed('scope.hook-instance', err); }
+  return null;
 }
 
 // Cached pty-manager namespace (first successful lazy import). Scope resolution
@@ -3995,6 +4124,30 @@ function _setTurnActive(active, sessionId, scope = null, source = 'hook') {
   }
 }
 
+// Plan A (2026-12): clear every turn bucket whose START tag is this sessionId.
+// `_turnSessionIdByScope` (scopeKey → sid) is written at `_setTurnActive(true)`;
+// the Stop hook and the UserPromptSubmit hook forward the SAME `session_id`, so a
+// STOP can find and clear the bucket(s) a turn lit — including a MISALIGNED bucket
+// (bug②: START wrote the project-level key for a same-cwd twin's first turn while
+// the resolver's Stop scope resolves to `project\0instance`, which then early-
+// returns without clearing). Self-heals buckets stuck by the mismatch. Only clears
+// turn buckets; each scope's broadcast routes by parseScopeKey, same as heartbeat.
+function _clearTurnActiveForSession(sessionId, source = 'hook') {
+  const sid = (typeof sessionId === 'string' && sessionId) ? sessionId : null;
+  if (!sid) return;
+  for (const [key, tag] of [..._turnSessionIdByScope]) {
+    if (tag === sid) _setTurnActive(false, null, parseScopeKey(key), source);
+  }
+}
+
+// The Stop-hook clear, ONE shared body: resolver-scope fallback first (the
+// pre-Plan-A behavior), then the Plan A tag scan. The production dep and the
+// __testing seam both call this so they can never drift apart.
+function _performTurnActiveClear(scope = null, sessionId = null) {
+  _setTurnActive(false, null, scope); // resolver-scope clear (fallback, unchanged)
+  _clearTurnActiveForSession(sessionId);
+}
+
 // 统一的 streaming-state 观察入口。production polling 和 SDK push 都调它，测试也走它，
 // 不再为「测试桩」单独维护 mirror state（杜绝逻辑漂移）。返回是否检测到 rising edge。
 // `_isStopping` 时直接返回 false：shutdown 中迟到的 tick 不应再去 flush。
@@ -4058,6 +4211,18 @@ export const __testing = (process.env.NODE_ENV === 'test') ? {
   clearPtyTurnActive(scope = null) { _setTurnActive(false, null, scope); },
   getTurnSessionId(scopeKey = BOUND_SCOPE) { return _turnSessionIdByScope.get(scopeKey) || null; },
   resolveScopeForHookPayload(payload) { return _resolveScopeForHookPayload(payload); },
+  // Plan A seam: drive the tag-scan clear directly so tests can assert the
+  // misaligned-bucket cleanup without standing up the full hook chain.
+  clearTurnActiveForSession(sessionId) { _clearTurnActiveForSession(sessionId); },
+  // Mirror of the production dep (server.js onTurnActiveClear) so tests exercise
+  // the same two-step clear the Stop route performs — a thin wrapper over the
+  // shared _performTurnActiveClear body, never a divergent copy.
+  onTurnActiveClearForTests(scope = null, sessionId = null) {
+    _performTurnActiveClear(scope, sessionId);
+  },
+  // Plan C seam: warm the pty-manager scope namespace so resolver tests can
+  // exercise _validatedHookInstance against fake live records.
+  async warmScopeResolverForTests() { await _warmScopeResolver(); },
 } : Object.freeze({
   reset() {},
   onBroadcast() {},
@@ -4518,6 +4683,10 @@ export function setSdkSendQueuedNow(fn) { _sdkSendQueuedNow = fn; }
 /** Reference to sdk-manager's removeQueued (set by cli.js after import). */
 let _sdkRemoveQueued = null;
 export function setSdkRemoveQueued(fn) { _sdkRemoveQueued = fn; }
+
+/** Reference to sdk-manager's updateQueued (set by cli.js after import). */
+let _sdkUpdateQueued = null;
+export function setSdkUpdateQueued(fn) { _sdkUpdateQueued = fn; }
 
 /** Reference to sdk-manager's clearQueued (set by cli.js after import). */
 let _sdkClearQueued = null;

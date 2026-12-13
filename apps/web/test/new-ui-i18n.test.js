@@ -34,8 +34,8 @@ const KEYS = [
   'ui.proxy.effortDefault', // proxy hot-switch effort "not enforced by default" option (ProxyModal.jsx)
   'ui.proxy.modelMapHint',  // proxy hot-switch extended-model field description (ProxyModal.jsx)
   'ui.proxy.setGlobalDefault',  // per-session proxy: "set as global default" button (ProxyModal.jsx)
-  'ui.proxy.globalDefaultHint', // per-session proxy: explains global default affects only NEW sessions
   'ui.proxy.globalDefaultSet',  // per-session proxy: toast after setting the global default
+  'ui.proxy.sessionPickNotPersisted', // per-session proxy: toast when a session switch isn't saved to disk (AppBase.jsx)
   'ui.systemMessage',       // mid-conversation role:"system" meta row label (ChatMessage/ChatView role filter)
   // remote plugin panel shell (PanelHost.jsx / PluginPanelModal.jsx):
   'ui.pluginPanel.loading',
@@ -106,6 +106,13 @@ const KEYS = [
   'ui.chatInput.queueFull',    // toast when the server rejects an enqueue (queue full)
   'ui.chatInput.queueRestored', // restart-survivor bubble chip ("recovered after restart")
   'ui.chatInput.queueRestoredUncertain', // restart-survivor chip variant ("may already have been sent")
+  // Busy-queue bubble "re-edit" (QueueEditModal.jsx): hover pencil button + popup labels/toasts:
+  'ui.chatInput.queueEdit', // per-bubble re-edit (pencil) button aria/title
+  'ui.chatInput.queueEditTitle', // re-edit popup title
+  'ui.chatInput.queueEditPlaceholder', // re-edit textarea placeholder
+  'ui.chatInput.queueEditEmpty', // toast when the edited message is empty
+  'ui.chatInput.queueEditTooLong', // toast when the edited message exceeds the length cap ({max})
+  'ui.chatInput.queueEditFailed', // toast when the server rejects an in-place edit
   // Git changes panel: unpushed-section tooltip when the branch has no upstream (GitChanges.jsx):
   'ui.gitChanges.noUpstreamTip',
   // Git changes panel: current-branch row label + detached/unknown fallback (GitChanges.jsx):
@@ -147,6 +154,8 @@ const KEYS = [
   'ui.projectTabs.closeConfirm',
   'ui.projectTabs.closeFailed',
   'ui.projectTabs.closeForbidden',
+  // Multi-project tab bar: busy status dot tooltip/aria-label (2026-12):
+  'ui.projectTabs.running',
   // File explorer load failure with the server-provided reason (FileExplorer.jsx):
   'ui.fileExplorer.loadFailed',
   // New-workspace picker "show more" row (WorkspaceList.jsx):
@@ -236,6 +245,8 @@ describe('new UI key i18n coverage', () => {
     ['ui.im.proxyProfileDeleted', '{id}'],
     // Diff unchanged-run expand bar interpolation key (FullFileDiffView.jsx).
     ['ui.diffExpandLines', '{count}'],
+    // Queue re-edit length-cap toast interpolation key (QueueEditModal/ChatView).
+    ['ui.chatInput.queueEditTooLong', '{max}'],
   ];
   for (const [key, placeholder] of PLACEHOLDER_KEYS) {
     it(`${key} 每个 locale 保留占位符 ${placeholder}`, () => {

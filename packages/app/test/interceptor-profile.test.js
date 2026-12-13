@@ -19,7 +19,7 @@
  */
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync, readFileSync, mkdirSync, rmSync, mkdtempSync } from 'node:fs';
+import { existsSync, writeFileSync, readFileSync, mkdirSync, rmSync, mkdtempSync, readdirSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -481,6 +481,68 @@ describe('initForWorkspace / resetWorkspace（1.7.0：无 v1 日志文件可复�
     assert.equal(mod._logDir, '');
     assert.equal(mod.LOG_FILE, '');
     assert.equal(mod.getLiveLogSource(), '');
+  });
+});
+
+describe('writeSessionPickFor（按 projectKey 写会话选择槽，不依赖绑定态、不触发 reconcile）', () => {
+  // session-scope 热切换的持久化出口：写「会话所属 workspace」的 session-pick.json,只服务
+  // 重启后 seed 新会话,不碰 profile.json.active / 工作区默认 active-profile.json,不触发
+  // reconcile(独立槽位 → 运行中 seed 兄弟会话隔离)。放在文件末尾(绑定态已被上一组 reset 清空)。
+
+  it('绑定态为空时仍能写入指定 workspace 的 pick,且不建 active-profile.json', () => {
+    assert.equal(mod._logDir, '', '前置:绑定态已清空');
+    const ok = mod.writeSessionPickFor('sessWs', 'p9', { subagent: 'p8', teammate: 'follow' });
+    assert.equal(ok, true);
+    const written = JSON.parse(readFileSync(join(__isoDir, 'sessWs', 'session-pick.json'), 'utf-8'));
+    assert.equal(written.activeId, 'p9');
+    assert.equal(written.roles.subagent, 'p8');
+    assert.equal(existsSync(join(__isoDir, 'sessWs', 'active-profile.json')), false, '不建工作区默认文件');
+  });
+
+  it('merge 语义:roles 提交时 per-key 合并(未提交角色保留)', () => {
+    mod.writeSessionPickFor('mergeWs', 'p1', { subagent: 'subX', teammate: 'teamY' });
+    mod.writeSessionPickFor('mergeWs', undefined, { subagent: 'subZ' }); // roles-only(不动 main)
+    const w = JSON.parse(readFileSync(join(__isoDir, 'mergeWs', 'session-pick.json'), 'utf-8'));
+    assert.equal(w.activeId, 'p1', 'roles-only 不改 main(activeId 保留)');
+    assert.equal(w.roles.subagent, 'subZ', '提交的 role 更新');
+    assert.equal(w.roles.teammate, 'teamY', '未提交的 teammate 保留');
+  });
+
+  it('main-only(roles===undefined)省略 roles 键;已有 pick roles 时保留', () => {
+    mod.writeSessionPickFor('mainOnlyWs', 'p7'); // 全新 main-only
+    let w = JSON.parse(readFileSync(join(__isoDir, 'mainOnlyWs', 'session-pick.json'), 'utf-8'));
+    assert.equal(w.activeId, 'p7');
+    assert.equal('roles' in w, false, '全新 main-only 不写 roles 键(seed 回退工作区分配)');
+    // 先建一个带 roles 的 pick,再 main-only → 既有 roles 保留不被清
+    mod.writeSessionPickFor('keepWs', 'p1', { subagent: 'subX', teammate: 'max' });
+    mod.writeSessionPickFor('keepWs', 'p2');
+    w = JSON.parse(readFileSync(join(__isoDir, 'keepWs', 'session-pick.json'), 'utf-8'));
+    assert.equal(w.activeId, 'p2', 'main 更新');
+    assert.equal(w.roles.subagent, 'subX', '既有 roles 不被 main-only 清掉');
+    assert.equal(w.roles.teammate, 'max');
+  });
+
+  it('绝不触碰 profile.json.active', () => {
+    writeProfile({ active: 'globP', profiles: [{ id: 'max', name: 'Default' }, { id: 'p1', name: 'P1', baseURL: 'x', apiKey: 'k' }] });
+    const before = readFileSync(mod.PROFILE_PATH, 'utf-8');
+    mod.writeSessionPickFor('otherWs', 'p7');
+    assert.equal(readFileSync(mod.PROFILE_PATH, 'utf-8'), before, 'profile.json 字节完全不变');
+  });
+
+  it('非法 projectKey(空 / . / .. / 含分隔符)→ 返回 false 不落盘', () => {
+    for (const bad of ['', '.', '..', 'a/b', 'a\\b', null, undefined]) {
+      assert.equal(mod.writeSessionPickFor(bad, 'p1'), false, `reject ${JSON.stringify(bad)}`);
+    }
+    assert.equal(existsSync(join(__isoDir, '..', 'session-pick.json')), false, '没有越界写出 LOG_DIR');
+  });
+
+  it('写入失败(目标是目录,rename 失败)→ 返回 false 且不抛、不留孤儿 tmp', () => {
+    // 让 mkdir 成功、写 tmp 成功、但 renameSync 因目标已是个目录而失败,真正进入内部清理 catch。
+    mkdirSync(join(__isoDir, 'conflictWs', 'session-pick.json'), { recursive: true });
+    assert.equal(mod.writeSessionPickFor('conflictWs', 'p1'), false, '目标为目录 → rename 失败');
+    const leftovers = readdirSync(join(__isoDir, 'conflictWs')).filter(f => f.startsWith('session-pick.json.tmp'));
+    assert.deepEqual(leftovers, [], '不留孤儿 tmp');
+    rmSync(join(__isoDir, 'conflictWs'), { recursive: true, force: true });
   });
 });
 

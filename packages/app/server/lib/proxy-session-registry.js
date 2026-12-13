@@ -4,8 +4,11 @@
 //
 // This is intentionally process-local and IN-MEMORY ONLY: bindings are seeded when
 // a session is registered/activated and dropped when it closes or the process stops.
-// Nothing is persisted — a restart simply has no bindings (matches the product
-// requirement that the choice need not survive a restart).
+// The live binding itself is never persisted here — but a session-scope POST
+// (routes/preferences.js) mirrors the user's choice into the OWNING workspace's
+// session-pick.json slot so a restart re-seeds NEW sessions from the last pick
+// (see writeSessionPickFor in interceptor.js). That slot is NOT the workspace
+// default file, so it never re-aligns running seed-origin sibling sessions.
 //
 // Boundary: this is an L1 lib. It must NOT import sdk-manager (that would eagerly
 // load the Agent SDK in PTY mode) or interceptor (an L2 consumer). interceptor
@@ -23,7 +26,9 @@ const MAX_ENTRIES = 1024; // defensive cap: an unbounded map would be a slow lea
 //   main: profileId|'max',
 //   roles: { subagent, teammate },
 //   origin: 'seed'|'user',   // provenance: snapshotted at seed vs explicit session-scope choice
-//   workspace?: string,      // seed only: owning workspace's project key (opaque to this module)
+//   workspace?: string,      // owning workspace's project key (opaque to this module);
+//                            // set at seed and preserved across user writes so a later
+//                            // session-scope POST can mirror the choice to that workspace
 // }
 // 'max' is the explicit "Default" (no rewrite) value and MUST be stored verbatim —
 // an absent mapping means "not bound" (fall back to the process-global profile),
@@ -117,12 +122,13 @@ function _normalizeBinding({ main, roles } = {}) {
 }
 
 // Validate + FIFO-evict + write. `origin` records the caller's intent ('user' vs 'seed');
-// `workspace` is stored only for seed bindings so a later workspace change can be scoped
-// to the sessions that belong to it.
+// `workspace` (owning workspace's project key) is stored for any origin when provided —
+// seeds set it, and user writes carry it forward so the choice can later be mirrored to
+// the owning workspace's active-profile.json.
 function _writeBinding(instanceKey, value, origin, workspace) {
   if (!isValidInstanceKey(instanceKey)) return false;
   const binding = { ..._normalizeBinding(value), origin };
-  if (origin === 'seed' && typeof workspace === 'string' && workspace) binding.workspace = workspace;
+  if (typeof workspace === 'string' && workspace) binding.workspace = workspace;
   if (_byInstance.size >= MAX_ENTRIES && !_byInstance.has(instanceKey)) {
     // Evict the oldest entry (Map preserves insertion order).
     const oldest = _byInstance.keys().next().value;
@@ -135,8 +141,11 @@ function _writeBinding(instanceKey, value, origin, workspace) {
 // Overwrite a session's binding (user-driven change). Once a user has explicitly chosen,
 // the binding is pinned as 'user' and is never auto-overwritten by a workspace change for
 // the life of the session (it is only dropped when the session closes or the process stops).
+// The owning workspace tag set at seed time is carried forward so the choice can be
+// mirrored to that workspace's active-profile.json (restart re-seeds from the last pick).
 export function setSessionProxyProfile(instanceKey, value = {}) {
-  return _writeBinding(instanceKey, value, 'user');
+  const workspace = _byInstance.get(instanceKey)?.workspace;
+  return _writeBinding(instanceKey, value, 'user', workspace);
 }
 
 // Seed a session's binding ONLY when none exists yet (a returning/reattached session

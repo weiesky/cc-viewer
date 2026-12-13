@@ -112,6 +112,11 @@ export async function closeWorkspaceInstance({ project, instanceKey, deps }) {
   // broadcast workspace_started so every client (including the closing tab) lands
   // on the survivor. Judgment is by the killed record's ORIGINAL cwd vs
   // CCV_PROJECT_DIR — never by basename, or a same-name twin close would false-hit.
+  // case① reap correctness: capture the PRE-REBIND bound cwd NOW. _maybeRebindAfterClose
+  // moves CCV_PROJECT_DIR to the survivor (dir-only rebind for a same-basename survivor),
+  // so reading it at reap time would misclassify the killed BOUND workspace as foreign
+  // and miss its '' bucket — a permanent spinner on the rebound survivor (review P1-2).
+  const preRebindBoundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
   let rebound = null;
   try {
     rebound = _maybeRebindAfterClose(r, deps, survivorRecords);
@@ -132,24 +137,44 @@ export async function closeWorkspaceInstance({ project, instanceKey, deps }) {
   if (r.instanceKey) {
     for (const [uuid, owner] of _activeOwners) { if (owner === r.instanceKey) _activeOwners.delete(uuid); }
   }
-  // A same-cwd SURVIVOR (PTY or SDK) still owns this project's scope bucket + scratch
-  // shells — do NOT reap them, or the surviving sibling loses its spinner/turn state and
-  // its mini-terminals. Compute once, guard both cleanups below.
+  // A same-cwd SURVIVOR (PTY or SDK) still owns this project's project-level scope
+  // bucket + scratch shells — do NOT reap them, or the surviving sibling loses its
+  // spinner/turn state and its mini-terminals. Compute once, guard the project-level
+  // cleanup below.
   const survivorSharesCwd = _hasSurvivorSharingCwd(r.cwd);
   // A PTY killed here fires no Stop POST, so its scope's streaming/turn
   // bucket would stay `active:true` forever — the heartbeat/streaming timer
   // keeps re-broadcasting it and the client's 30s staleness escape is
   // perpetually reset by those same frames (the permanent-spinner leak).
-  // Reap exactly that scope. The producer buckets it under
-  // projectKeyForCwd(cwd) (interceptor scopeKeyForEntry / server
-  // _resolveScopeForHookPayload), NOT the instanceKey — so resolve the same
-  // project-scoped key here, collapsed to '' when it was the bound project.
+  // Reap the scope(s) it owned. Project-level buckets (the legacy shape, and
+  // the first-turn twin bucket before Plan C) are keyed `projectKeyForCwd(cwd)`
+  // with instance=null; Plan C (2026-12) makes the twin START instance-keyed,
+  // so we must ALSO reap the killed instance's own bucket — it is instance-keyed,
+  // the survivor has its OWN instance bucket, and no Stop hook fires on a kill.
   try {
-    if (r.cwd && !survivorSharesCwd && deps.clearScopeRuntimeFor) {
+    if (r.cwd && deps.clearScopeRuntimeFor) {
       const { normalizeProducerScope, scopeKeyOf } = await import('../lib/scope-router.js');
       const proj = projectKeyForCwd(r.cwd);
-      const n = normalizeProducerScope({ project: proj, instance: null }, deps.projectName || '');
-      deps.clearScopeRuntimeFor(scopeKeyOf(n.project, n.instance));
+      // Project-level bucket: only reap when no same-cwd survivor still owns it.
+      if (!survivorSharesCwd) {
+        // case①: a FOREIGN same-basename close (r.cwd differs from the bound cwd)
+        // keeps its instance — it must NOT fold to '' and wipe the bound workspace.
+        const n = normalizeProducerScope({ project: proj, instance: null, cwd: r.cwd }, deps.projectName || '', preRebindBoundCwd);
+        deps.clearScopeRuntimeFor(scopeKeyOf(n.project, n.instance));
+      }
+      // Instance-keyed bucket (Plan C): reap the killed instance's own bucket —
+      // but ONLY when the normalization keeps an instance. For the BOUND project
+      // the scope folds to the shared '' bucket, which the survivor lights too —
+      // clearing it would kill the survivor's spinner/turn state (the exact harm
+      // the survivorSharesCwd guard above exists to prevent). A non-bound twin's
+      // bucket stays `proj\0instance` — its own key, unaffected by the survivor's.
+      // PTY kills report the instanceKey as `key`; SDK closes report it as
+      // `instanceKey`/`key`.
+      const killedInstance = r.instanceKey || r.key || null;
+      if (killedInstance) {
+        const n = normalizeProducerScope({ project: proj, instance: killedInstance, cwd: r.cwd }, deps.projectName || '', preRebindBoundCwd);
+        if (n.instance) deps.clearScopeRuntimeFor(scopeKeyOf(n.project, n.instance));
+      }
     }
   } catch (err) { reportSwallowed('workspace-close.clear-scope', err); }
   // Closing a project/instance must also reap its scratch (mini-terminal) shells, or

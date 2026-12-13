@@ -10,7 +10,7 @@ import Loading from '../common/Loading';
 import { hasNativeZoom, isMac } from '../../env';
 import { MessageOutlined, FileTextOutlined, DashboardOutlined, SettingOutlined, BarChartOutlined, CodeOutlined, CopyOutlined, ApiOutlined, SwapOutlined, ThunderboltOutlined, QuestionCircleOutlined, PushpinOutlined, PushpinFilled, PlusOutlined } from '@ant-design/icons';
 import { QRCodeCanvas } from 'qrcode.react';
-import { formatTokenCount, computeTokenStats, computeCacheRebuildStats, computeToolUsageStats, computeSkillUsageStats, readCalibrationModel, computeContextPercent, sumUsageInputTokens, sumUsageContextTokens } from '../../utils/helpers';
+import { formatTokenCount, computeTokenStats, computeCacheRebuildStats, computeToolUsageStats, computeSkillUsageStats, readCalibrationModel, computeContextUsage, sumUsageInputTokens, sumUsageContextTokens } from '../../utils/helpers';
 import { contextSeverityColor } from '../../utils/formatters';
 import { PERM_AUTO_APPROVE_OPTIONS, PLAN_AUTO_APPROVE_OPTIONS, autoApproveSelectOptions, askAutoAnswerSelectOptions, askAutoAnswerUiValue, askAutoAnswerPrefValue } from '../../utils/autoApproveOptions';
 import { isMainAgent } from '@ccv/core/contentFilter';
@@ -145,6 +145,9 @@ function NewProjectButton({ onNewProject }) {
 // already in the label to the left). Clicking a chip switches the main view to
 // that project (onActivateChip → AppBase.handleActivateChip, a pure view switch
 // — no spawn/kill). Presentational; the poll lives in HeaderProjectSwitcher.
+// Chips carry NO busy/status dot (2026-12): the tab strip takes over whenever
+// 2+ projects are live, so a chip only ever represents the single-project form,
+// whose running state is already surfaced by the chat HUD/streaming indicator.
 function HeaderActiveChips({ onActivateChip, chips }) {
   if (!chips || !chips.length) return null;
   return (
@@ -331,9 +334,18 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
         tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTabClick(); } }}
       >
+        {/* Status dot, mutually exclusive (2026-12): tab switching (transient, top
+            priority) > busy (spinning arc ring) > viewing (solid blue dot) > hidden/inactive
+            (solid grey dot). busy comes from the /api/live-processes per-row probe (server
+            reads interceptor turn/streaming buckets + the SDK turn gate — an abstract
+            boolean, no content). Constant 8px slot, so a state flip never jitters the name. */}
         {isSwitching
           ? <span className={`${styles.projectTabRingSpin} ${ringClass}`} aria-hidden="true" />
-          : <span className={styles.projectTabDot} aria-hidden="true" />}
+          : tab.busy
+            ? <span className={`${styles.projectTabRingSpin} ${ringClass}`} title={t('ui.projectTabs.running')} role="img" aria-label={t('ui.projectTabs.running')} />
+            : isViewing
+              ? <span className={styles.projectTabDot} aria-hidden="true" />
+              : <span className={`${styles.projectTabDot} ${styles.projectTabDotIdle}`} aria-hidden="true" />}
         {/* Basename (tab.project) ellipsizes; the same-name ` [n]` discriminator lives in a
             non-shrinking sibling so a long name can't clip it off (P0 review). */}
         <span className={styles.projectTabName} title={tab.cwd || tab.project}>{tab.project}</span>
@@ -1951,9 +1963,10 @@ class AppHeader extends React.Component {
         }
       }
     }
-    // Calibration + percent math lives in utils/helpers.computeContextPercent,
-    // shared verbatim with Mobile so the two shells can never drift again.
-    let contextPercent = isLocalLog ? 0 : computeContextPercent({
+    // Calibration + percent math lives in utils/helpers.computeContextUsage,
+    // shared verbatim with Mobile so the two shells can never drift again. It also returns the
+    // calibrated window (maxTokens) so the compaction watermark divides by the SAME denominator.
+    const contextUsage = isLocalLog ? { percent: 0, maxTokens: null } : computeContextUsage({
       calibrationModel: this.state.calibrationModel,
       lastMainAgent,
       projectModelHint: claudeProjectModel,
@@ -1961,6 +1974,7 @@ class AppHeader extends React.Component {
       lastTotalTokens,
       lastInputTokens,
     });
+    let contextPercent = contextUsage.percent;
     // contextBarLocked：/clear 触发后强制血条 0K (0%)，忽略 SSE 与 requests[] 残留的 pre-clear 数据，
     // 直到用户发出一条非 /clear 消息（AppBase.handleUserMessageSent 解锁）。
     // 锁定期间同步把 _lastContextPercent 记忆清零，避免解锁瞬间通过 memo 弹回旧值。
@@ -2003,7 +2017,7 @@ class AppHeader extends React.Component {
         onRefreshMemory={this.handleRefreshMemory}
         onToolsCatalogOpenChange={this._setToolsCatalogOpen}
         projectName={projectName}
-        contextWindow={contextWindow}
+        contextMaxTokens={contextUsage.maxTokens}
         contextCompaction={(this.context && this.context.preferences && this.context.preferences.contextCompaction) || null}
       />,
       slot

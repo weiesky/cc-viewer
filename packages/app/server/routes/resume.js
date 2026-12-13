@@ -7,7 +7,9 @@
 //
 //   GET  /api/live-processes
 //       Live main claude PTYs this server owns (one per activated project), for
-//       the Header's parallel-project chips. Read-only.
+//       the Header's parallel-project chips. Read-only. Each row carries a
+//       `busy` boolean — an abstract per-workspace "unfinished request in
+//       flight" flag that drives the tab bar's status dot (running ring).
 //
 //   POST /api/live-processes/attach  { project }
 //       Attach the main view's PTY stream to that project's record (multi-PTY
@@ -41,15 +43,16 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOG_DIR } from '../../findcc.js';
-import { _projectName, _v2Writer } from '../interceptor.js';
+import { _projectName, _v2Writer, activeStreamingScopes, activeTurnScopes } from '../interceptor.js';
 // Static import (not the route-local dynamic import) so the twin-ownership guard
 // can call listLivePtys synchronously — a static import keeps the single shared
 // module instance, and module state is shared either way.
 import { listLivePtys } from '../pty-manager.js';
 import { listResumeSessions } from '../lib/v2/resume-list.js';
-import { sanitizePathComponent } from '../lib/v2/layout.js';
+import { sanitizePathComponent, normalizeSessionCwd } from '../lib/v2/layout.js';
 import { resolveSessionDirName } from '../lib/v2/session-select.js';
 import { projectKeyForCwd } from '../lib/system-prompt-snapshots.js';
+import { normalizeProducerScope, scopeKeyOf } from '../lib/scope-router.js';
 import { isAdminReq } from '../lib/is-admin.js';
 import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
 import { reportSwallowed } from '../lib/error-report.js';
@@ -218,14 +221,201 @@ async function getSessionsHandler(req, res, parsedUrl) {
   }
 }
 
+/**
+ * Read-only busy probe for one live-process row: does this workspace have an
+ * unfinished request in flight? Derived from server.js's isStreamingFor/isTurnActiveFor
+ * scope logic with one deliberate EXTENSION: server.js's probes check only the
+ * exact scope key for an instance anchor, while this probe additionally reads the
+ * PROJECT-LEVEL bucket for an instance-keyed anchor (see below) — the same-cwd-twin
+ * hook scope collapses there. READ-ONLY — it only consults the already-active scope
+ * lists (activeTurnScopes/activeStreamingScopes), never turnStateFor/streamingStateFor,
+ * which would lazily CREATE a bucket on read (a GET handler must not mutate state).
+ * The bound project normalizes to the '' bucket.
+ *
+ * Bucket producers key under BOTH shapes — `_resolveScopeForHookPayload`
+ * (server.js) writes a PROJECT-ONLY key (`project`, instance=null) when the
+ * hook carries no usable instanceKey (e.g. two same-cwd twins with no validated
+ * hook key, or a resolver that found no unique live instance), and an
+ * instance-keyed `project\0instance` bucket otherwise — so the probe must cover
+ * both: an anchor WITH an instanceKey checks its exact bucket AND the
+ * project-level bucket; an anchor WITHOUT one checks the project-level bucket
+ * and the `project\0*` prefix scan (any instance under it); and a BOUND anchor
+ * additionally checks the `boundProject\0*` keys in the `boundResidueKeys` set —
+ * ONLY the bound workspace's own live instances (cwd == boundCwd), so a foreign
+ * same-basename bucket cannot cross-light it. A pre-rebind PROJECT-LEVEL bucket
+ * keyed under the bare bound name is NOT in that set and is intentionally
+ * skipped — including it would make a live FOREIGN project-level bucket
+ * indistinguishable and re-create the cross-light (under-report trade-off:
+ * a rebound workspace's own bare-name residue reads idle until its turn ends).
+ *
+ * KNOWN LIMITATION — case② + live broadcast (deferred): the bound project still
+ * folds to the shared '' bucket BY NAME for the bound SAME-CWD twin (cwd equal,
+ * only the instanceKey differs) — distinguishing it would move the bound MAIN
+ * out of the '' singleton (breaking the legacy readers that depend on it), and
+ * there is no PTY primary resolver to keep the MAIN at ''. Live broadcast also
+ * still cross-lights between same-basename viewers: bound viewers carry no
+ * instance stamp (unstamped viewers receive every foreign frame) and bound
+ * frames carry no instance (foreign viewers receive bound frames). Additional
+ * cross-light sources: producer-side — SDK broadcast helpers (broadcastTurnEnd /
+ * broadcastAgentLoopStart/End) still fold foreign same-basename producers to ''
+ * (2-arg normalize, no cwd), so a foreign SDK workspace's turn_end/agent_loop
+ * frames still reach the bound viewer (and a pending '' turn_end debounce is not
+ * cancelled by that workspace's next rising edge — a bounded 10s window, then
+ * self-heals). cwd spelling: every case① compare is lexical (path.resolve +
+ * trailing-slash strip) — a symlinked/aliased bound cwd (e.g. macOS /tmp vs
+ * /private/tmp) can misclassify the bound MAIN as foreign for its first turn
+ * (self-heals at Stop once the sid pins). The queue-suppress web Stop and the
+ * chat-queue inject probes resolve the anchor cwd — via the bound record's
+ * instanceKey when hydrated, else a project-name fallback that picks the FIRST
+ * live same-basename record and may hit a foreign workspace. For the MUTATING
+ * consumer (queue-suppress clear) that ambiguity is unacceptable, so the clear
+ * uses the exact-only cwd hint (_anchorCwdExact: anchor.cwd or a live record via
+ * instanceKey) and otherwise keeps the legacy name-fold; the read-only probes
+ * keep the lenient fallback (deferred with the bound-primary question). The SSE
+ * connect replay resolves the foreign view's cwd from its live record (fixed),
+ * so that read path is correct. Still deferred: the SDK broadcast helpers, the
+ * live instance-stamp gaps, and the probes' lenient anchor fallback above.
+ * Fixing the remaining pieces needs a broadcast-core bound-primary stamp +
+ * narrowing, deferred for later.
+ *
+ * case① FIXED (2026-12): two same-basename workspaces in DIFFERENT directories
+ * (/a/work bound + /b/work foreign) no longer share the '' bucket — producers
+ * are distinguished by cwd (normalizeProducerScope / scopeKeyForEntry /
+ * _resolveScopeForHookPayload compare the producer cwd to the bound cwd; a
+ * foreign producer keeps project+instance instead of folding to ''), so the
+ * busy probe separates them and the foreign workspace's tab dot no longer
+ * cross-lights with the bound workspace's. The busy probe's rebind-residue scan
+ * only matches the bound workspace's OWN live instances (cwd == boundCwd), so a
+ * busy foreign workspace cannot cross-light the idle bound tab either. The
+ * close-reaper also passes cwd so a foreign close reaps `work\0inst` instead of
+ * wiping the bound '' bucket, and captures the pre-rebind bound cwd so a bound
+ * close with a same-basename survivor still reaps its '' bucket.
+ *
+ * bug② FIXED (2026-12): the START/STOP key mismatch (a same-cwd twin's first
+ * turn wrote a project-level bucket that the instance-scoped Stop never
+ * cleared, leaving it stuck `active` forever) is now handled server-side —
+ * the Stop route tag-scans `_turnSessionIdByScope` for the sessionId and
+ * clears every bucket that turn lit (Plan A), hooks forward their PTY
+ * instanceKey so first turns resolve instance-level (Plan C), and the
+ * workspace close-reaper reaps the killed instance's bucket. This probe is
+ * unchanged; it just no longer sees those stuck buckets.
+ *
+ * RESIDUAL stuck-bucket source (still true): a SILENTLY-KILLED process — a PTY
+ * that dies without firing a Stop hook (crash / OOM / kill) and is NOT closed
+ * through /api/live-processes/close or /api/workspaces/stop — still leaves its
+ * bucket `active` (only those explicit close/stop paths reap scope runtime; a
+ * natural exit fires no Stop and has no reaper). Its tab busy indicator stays
+ * lit until that workspace's next completed turn or an explicit close.
+ */
+function _scopeBusy(project, instanceKey, turnScopes, streamScopes, boundProject, cwd = '', boundCwd = '', boundResidueKeys = null) {
+  // case①: a row whose cwd differs from the bound cwd is a FOREIGN same-basename
+  // workspace — normalizeProducerScope keeps its instance (no '' fold), so this
+  // row's busy probe reads its OWN bucket, never the bound '' bucket (which would
+  // cross-light). cwd/boundCwd omitted → legacy behavior (unchanged callers).
+  const sc = normalizeProducerScope({ project, instance: instanceKey || null, cwd }, boundProject || '', boundCwd);
+  const direct = scopeKeyOf(sc.project, sc.instance);
+  if (turnScopes.includes(direct) || streamScopes.includes(direct)) return true;
+  if (sc.instance) {
+    // Instance-keyed anchor: the producer may have written the PROJECT-LEVEL
+    // bucket (instance=null) — e.g. a same-cwd twin launch where the hook's
+    // cwd scope upgrade found no unique owner.
+    const projOnly = scopeKeyOf(sc.project, null);
+    if (turnScopes.includes(projOnly) || streamScopes.includes(projOnly)) return true;
+    return false;
+  }
+  if (sc.project) {
+    const prefix = `${sc.project}\0`;
+    for (const k of turnScopes) if (k.startsWith(prefix)) return true;
+    for (const k of streamScopes) if (k.startsWith(prefix)) return true;
+  }
+  // Rebind window (correctness review): the bound anchor normalizes to '' above,
+  // but a workspace REBOUND to this project may still have in-flight buckets keyed
+  // under its NAME from before the rebind (producers keyed by name while it was
+  // foreign). Check bare `boundProject` and prefix `boundProject\0*` too, so a
+  // running rebound workspace doesn't read idle until its buckets migrate.
+  // case① guard: bare `bound` and the `bound\0*` prefix scan must only match
+  // buckets that belong to THIS bound workspace's own live instances (their cwd
+  // == boundCwd — the `boundResidueKeys` set the handler built). A FOREIGN
+  // same-basename workspace's `bound\0<foreignInst>` bucket (different cwd) is
+  // NOT in the set, so a busy foreign workspace can no longer cross-light the
+  // bound tab (review P1). Without the set, keep the legacy prefix scan.
+  const bound = boundProject || '';
+  if (bound && sc.project === '') {
+    if (boundResidueKeys) {
+      const own = (k) => boundResidueKeys.has(k);
+      for (const k of turnScopes) if (own(k)) return true;
+      for (const k of streamScopes) if (own(k)) return true;
+    } else {
+      if (turnScopes.includes(bound) || streamScopes.includes(bound)) return true;
+      const prefix = `${bound}\0`;
+      for (const k of turnScopes) if (k.startsWith(prefix)) return true;
+      for (const k of streamScopes) if (k.startsWith(prefix)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Busy probe for an SDK workspace row. The sdk-manager's turn gate is PER-INSTANCE
+ * and exact (its anchor resolver refuses ambiguous/unknown instances), so a
+ * non-null gate answer is authoritative — return it as-is. We key off
+ * `gate.state === 'running'` (a turn in flight: _queryBusy/_pendingTurns), NOT
+ * `!gate.idle` — idle is the stricter "can inject immediately" judgment that is
+ * also false for parked queues/pending approvals, which must NOT light the ring.
+ * Only when the gate is null (dropped/closed session, or the gate fn is
+ * unbound) or THROWS do we fall back to the shared bucket probe (the catch
+ * reports via reportSwallowed and degrades to the probe) — which is broader
+ * (SDK streaming stamps `_ccvInstance`, and the bound project collapses into
+ * the instance-less '' bucket), but never less accurate than reporting idle on
+ * a dropped session. The gate fn is passed in per request (no module-level
+ * mutation).
+ */
+function _sdkBusy(entry, turnScopes, streamScopes, getTurnGate, boundProject = '', boundCwd = '', boundResidueKeys = null) {
+  try {
+    const gate = entry && typeof getTurnGate === 'function'
+      ? getTurnGate({ instanceKey: entry.instanceKey })
+      : null;
+    if (gate) return gate.state === 'running';
+  } catch (err) {
+    reportSwallowed('resume-route.live-sdk-busy', err);
+  }
+  return _scopeBusy(projectKeyForCwd(entry && entry.cwd || ''), entry && entry.instanceKey || null, turnScopes, streamScopes, boundProject, entry && entry.cwd || '', boundCwd, boundResidueKeys);
+}
+
+// Test seams: drive either probe directly (the handler itself binds the gate fn
+// and reads the interceptor's live `_projectName` binding — a test cannot inject
+// those without going through initForWorkspace's full workspace reset).
+export function __scopeBusyForTests(project, instanceKey, boundProject = '', cwd = '', boundCwd = '', boundResidueKeys = null) {
+  return _scopeBusy(project, instanceKey, activeTurnScopes(), activeStreamingScopes(), boundProject, cwd, boundCwd, boundResidueKeys);
+}
+export function __sdkBusyForTests(entry, turnScopes, streamScopes, getTurnGate = null, boundProject = '', boundCwd = '', boundResidueKeys = null) {
+  return _sdkBusy(entry, turnScopes, streamScopes, getTurnGate, boundProject, boundCwd, boundResidueKeys);
+}
+
 // GET /api/live-processes — enumerate the LIVE main claude PTYs this server owns
 // (one per activated project, kept alive across project switches), for the Header's
-// parallel-project chips. Each entry: { kind:'main', project, cwd, pid, active }.
-// `project` is derived from cwd via projectKeyForCwd (same mapping the interceptor
-// uses for write routing). Read-only; a probe failure degrades to an empty list.
+// parallel-project chips. Each entry: { kind:'main', project, cwd, pid, active,
+// busy, instanceKey }. `project` is derived from cwd via projectKeyForCwd (same
+// mapping the interceptor uses for write routing). `busy` abstracts "an unfinished
+// request is in flight for this workspace" (turn active or streaming), letting the
+// tab bar show a per-workspace spinner WITHOUT a per-workspace subscription —
+// the client already polls this route every 5s. Read-only: the probe below only
+// enumerates the already-active scope buckets, never instantiating one (a GET
+// must stay side-effect free — reads must not mutate in-memory or on-disk state).
 async function getLiveProcessesHandler(req, res, parsedUrl) {
   const processes = [];
   let currentInstanceKey = null;
+  // Snapshot the active scopes ONCE per request. The maps are small (the eviction
+  // target is 16 buckets, and bound/active buckets are never evicted, so the list
+  // stays within a handful of live scopes) — a few dozen comparisons per poll.
+  const turnScopes = activeTurnScopes();
+  const streamScopes = activeStreamingScopes();
+  // case① rebind-residue keys: buckets of the bound workspace's OWN live
+  // instances (cwd == boundCwd), built from the live PTY records below. The
+  // probe's rebind scan only matches these — a foreign same-basename workspace's
+  // bucket is never in this set, so it cannot cross-light the bound tab. Built at
+  // handler scope so BOTH the PTY rows and the SDK branch share it.
+  const boundResidueKeys = new Set();
   try {
     const { listLivePtys } = await import('../pty-manager.js');
     const live = listLivePtys();
@@ -235,6 +425,30 @@ async function getLiveProcessesHandler(req, res, parsedUrl) {
     // is the terminal attachment, which lags and differs per client). The header uses it
     // to single out THE bound tab among same-basename tabs without reading `active`.
     const boundCwd = process.env.CCV_PROJECT_DIR || process.cwd();
+    // Normalized bound cwd, hoisted once — the residue-set build and the
+    // currentInstanceKey pick below both compare per live record (review P3).
+    const boundCwdNorm = normalizeSessionCwd(boundCwd);
+    for (const p of live) {
+      if (p && p.instanceKey && p.ptyKind === 'claude' && normalizeSessionCwd(p.cwd || '') === boundCwdNorm) {
+        const bp = projectKeyForCwd(p.cwd);
+        if (bp) boundResidueKeys.add(`${bp}\0${p.instanceKey}`);
+      }
+    }
+    // session-index helper the rest of the server uses (a dynamic sdk-manager
+    // import here would eagerly load the Agent SDK in PTY mode — see
+    // lib/sdk-session-index.js's note). This mirrors the SDK rows the handler
+    // lists below, so it is NOT gated on CCV_SDK_MODE (SDK sessions can exist
+    // with the env off — e.g. a test shell pins it off).
+    try {
+      for (const inst of listSdkSessionInstances()) {
+        const cwd = inst && typeof inst.cwd === 'string' ? inst.cwd : '';
+        const key = inst && typeof inst.instanceKey === 'string' ? inst.instanceKey : '';
+        if (cwd && key && normalizeSessionCwd(cwd) === boundCwdNorm) {
+          const bp = projectKeyForCwd(cwd);
+          if (bp) boundResidueKeys.add(`${bp}\0${key}`);
+        }
+      }
+    } catch (err) { reportSwallowed('resume-route.residue-sdk', err); }
     for (const p of live) {
       // Multi-project (2026-10, review P1): only CLAUDE main PTYs become project
       // tabs. A scratch/$EDITOR shell (ptyKind 'shell') in a differently-named
@@ -242,15 +456,17 @@ async function getLiveProcessesHandler(req, res, parsedUrl) {
       // Header into the multi-project tab-bar form on its own — violating the
       // single-project parity contract.
       if (p.ptyKind && p.ptyKind !== 'claude') continue;
-      if (!currentInstanceKey && p.instanceKey && (p.cwd || '') === boundCwd) {
+      if (!currentInstanceKey && p.instanceKey && normalizeSessionCwd(p.cwd || '') === boundCwdNorm) {
         currentInstanceKey = p.instanceKey;
       }
+      const proj = projectKeyForCwd(p.cwd);
       processes.push({
         kind: 'main',
-        project: projectKeyForCwd(p.cwd),
+        project: proj,
         cwd: p.cwd,
         pid: p.pid,
         active: p.isActive === true,
+        busy: _scopeBusy(proj, p.instanceKey || null, turnScopes, streamScopes, _projectName || '', p.cwd || '', boundCwd, boundResidueKeys),
         // Multi-instance (2026-10-06): surface the per-process instanceKey so the web tab bar
         // can tell two concurrent same-cwd instances apart and target attach/close precisely.
         instanceKey: p.instanceKey || null,
@@ -280,6 +496,7 @@ async function getLiveProcessesHandler(req, res, parsedUrl) {
           cwd: e.cwd,
           pid: null,
           active: e.active === true,
+          busy: _sdkBusy(e, turnScopes, streamScopes, sdk.getTurnGate, _projectName || '', boundCwd, boundResidueKeys),
           instanceKey: e.instanceKey || null,
         });
       }

@@ -79,6 +79,7 @@ export default function UltraplanPanel({
   onClose, onOpenManager, onOpenCustomEditor,
   onPreviewImage, onConfirmingChange, onSizeChange,
   templates, embedded, hideHeader, hideSend, placeholder, maxFiles,
+  removeConfirmZIndex,
 }) {
   const panelRef = useRef(null);
   const dragRef = useRef(null);
@@ -304,6 +305,7 @@ export default function UltraplanPanel({
                     onPopupOpenChange={onConfirmingChange}
                     className={styles.ultraplanImageRemove}
                     ariaLabel={t('ui.chatInput.removeImage')}
+                    zIndex={removeConfirmZIndex}
                   >&times;</ConfirmRemoveButton>
                 </div>
               ) : (
@@ -317,6 +319,7 @@ export default function UltraplanPanel({
                     onPopupOpenChange={onConfirmingChange}
                     className={styles.ultraplanFileRemove}
                     ariaLabel={t('ui.chatInput.removeImage')}
+                    zIndex={removeConfirmZIndex}
                   >&times;</ConfirmRemoveButton>
                 </span>
               );
