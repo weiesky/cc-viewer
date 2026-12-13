@@ -1,0 +1,86 @@
+apps/web/src/components/chat/ChatView.module.css
+  s_4d1926b8bcd92f::t_7d8a0ab34512a2 1177-1231
+apps/web/src/utils/queueEditDraft.js
+  s_4d1926b8bcd92f::t_4b15b496b003b4 120-122,124,128
+  s_4d1926b8bcd92f::t_e5009b0e3892ad 125-127,130-133
+  s_4d1926b8bcd92f::t_ec2710c902ac94 1-12,14-20,24-116,119,123,129,134-160,162-188,193-196,198-225,227-228,235-236,262-266
+  s_4d1926b8bcd92f::t_191541a2d4a6d5 161
+  s_4d1926b8bcd92f::t_ddc3950e23990d 226,229-234
+  s_4d1926b8bcd92f::t_efb25c9d3068d6 13,21-23
+  s_4d1926b8bcd92f::t_54ff183cb3a0d0 190-192,197
+  s_4d1926b8bcd92f::t_bc7787fbc28756 189
+  s_4d1926b8bcd92f::t_8ada8696ff3b1b 237-261
+  s_4d1926b8bcd92f::t_297070a2f26ff8 117-118
+apps/web/src/components/chat/QueueEditModal.jsx
+  s_4d1926b8bcd92f::t_05e1cbd8890fdc 17
+  s_4d1926b8bcd92f::t_7fcadc0ab38706 250
+  s_4d1926b8bcd92f::t_a835f88915580b 206-211,218-227
+  s_4d1926b8bcd92f::t_93ed6521fcc30e 41-47
+  s_4d1926b8bcd92f::t_0a3a200c050657 165,170-173
+  s_4d1926b8bcd92f::t_4b0c5d2bbfe321 276
+  s_4d1926b8bcd92f::t_6e93c66d2ae9ec 166
+  s_4d1926b8bcd92f::t_b5025dcc49cd2c 1-9,11-16,18-40,48-153,164,167-169,174-194,196-205,212-217,228-249,251-258,260-275,277-290,292-332
+  s_4d1926b8bcd92f::t_50ccd3d2e59280 195
+  s_4d1926b8bcd92f::t_84e2bc15cb0bf5 291
+  s_4d1926b8bcd92f::t_2f941b3c78dca9 259
+  s_4d1926b8bcd92f::t_e598d9e69d417b 154-163
+  s_4d1926b8bcd92f::t_c10cab35dc5a9b 10
+apps/web/src/components/terminal/UltraplanPanel.jsx
+  s_4d1926b8bcd92f::t_368ffefed709bc 308
+  s_4d1926b8bcd92f::t_2ce1141e6c0bca 322
+  s_4d1926b8bcd92f::t_0aa1669f14b993 82
+apps/web/test/queue-edit-draft.test.js
+  s_4d1926b8bcd92f::t_e55c6f685a87bb 12
+  s_4d1926b8bcd92f::t_199aaf2931313a 104-105,109-133
+  s_4d1926b8bcd92f::t_68cead4d6f1f10 89-90
+  s_4d1926b8bcd92f::t_02122ca6e0d2a2 96-103,106-108,134-139
+  s_4d1926b8bcd92f::t_813f90f2651935 1-9,11,13,15-88,91-95,140-230
+  s_4d1926b8bcd92f::t_5c4b8e90695b7c 14
+  s_4d1926b8bcd92f::t_6e806808d144fb 10
+  s_4d1926b8bcd92f::t_73a5b9d7785c4a 231-279
+apps/web/src/i18n.js
+  s_4d1926b8bcd92f::t_e22bbd1c95dcc3 11700-11819
+apps/web/src/components/common/ConfirmRemoveButton.jsx
+  s_4d1926b8bcd92f::t_555777c413e1a1 63
+  s_4d1926b8bcd92f::t_ab02a0fda475d8 19
+apps/web/src/components/chat/ChatView.jsx
+  s_4d1926b8bcd92f::t_57c31eea156835 3860-3865
+  s_4d1926b8bcd92f::t_fb50d3d5f54734 6864-6874
+  s_4d1926b8bcd92f::t_586150d0d04e6d 365-367
+  s_4d1926b8bcd92f::t_edc3accac5e39d 7082-7093
+  s_4d1926b8bcd92f::t_bbf07d6423f0ff 3891-3895
+  s_4d1926b8bcd92f::t_91027539ca6555 96-97
+  s_4d1926b8bcd92f::t_97564eaf084f5d 3920-3943,3945-3955
+  s_4d1926b8bcd92f::t_050e5ec9b36344 3944
+  s_4d1926b8bcd92f::t_5eb55dfe43127e 6862-6863
+  s_4d1926b8bcd92f::t_2ee8997f82f87d 7094
+apps/web/test/new-ui-i18n.test.js
+  s_4d1926b8bcd92f::t_aaa91be8883ea2 248-249
+  s_4d1926b8bcd92f::t_88e0cf844a1e2f 109-115
+apps/web/test/modal-mask.test.js
+  s_4d1926b8bcd92f::t_9fc17bb6a9d475 31
+apps/web/src/components/chat/QueueEditModal.module.css
+  s_4d1926b8bcd92f::t_2c8354b54b0657 1-45
+apps/web/test/queue-edit.test.js
+  s_4d1926b8bcd92f::t_105a93ba111af8 136-150
+  s_4d1926b8bcd92f::t_06394a7a6bb295 74-78
+  s_4d1926b8bcd92f::t_aa7b8c96c634fc 1-73,79-135,151-173
+.changeset/queue-edit.md
+  s_4d1926b8bcd92f::t_e74efe72769739 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9073cfcbbba40273e6371b11806d1c86997f5667",
+  "prompts": {},
+  "sessions": {
+    "s_4d1926b8bcd92f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a3145ae-61c4-4a7e-a815-04a08a3aa718",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
