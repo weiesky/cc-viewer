@@ -1,0 +1,72 @@
+apps/web/src/components/settings/ProxyModal.module.css
+  s_5aa21081d90222::t_3233ea07d28037 98-105,110-116
+packages/app/server/lib/proxy-session-registry.js
+  s_5aa21081d90222::t_e74c5bd9e6e18e 124-126,130
+  s_5aa21081d90222::t_d2db36553dc138 28-30
+  s_5aa21081d90222::t_d904ee71e31eef 7-10
+  s_5aa21081d90222::t_95288e1e1e18f4 143-144,146-147
+history.md
+  s_5aa21081d90222::t_a8d478c43f2eee 7-8
+  s_5aa21081d90222::t_ae3dd447139843 5-6
+packages/app/test/sdk-session-proxy-binding.test.js
+  s_5aa21081d90222::t_dbcb8e87a90264 120-131
+packages/app/server/routes/preferences.js
+  s_5aa21081d90222::t_97b1683a58fe2a 424-455
+  s_5aa21081d90222::t_6cd9c1901cbda5 527-530
+  s_5aa21081d90222::t_646de3b4280f90 593,603-608
+  s_5aa21081d90222::t_2d5051f7424793 6
+apps/web/src/components/settings/ProxyModal.jsx
+  s_5aa21081d90222::t_969e8f87aa0278 251-256
+packages/app/test/proxy-session-registry.test.js
+  s_5aa21081d90222::t_5f2f89b749ab1a 67-69,75-92
+packages/app/server/lib/sdk-manager.js
+  s_5aa21081d90222::t_014eeee7f26b2a 221-231
+packages/app/test/interceptor-profile.test.js
+  s_5aa21081d90222::t_78a06f02ffd8af 487-540
+.changeset/proxy-global-default-button-move.md
+  s_5aa21081d90222::t_9197de03a99f2a 1-5
+packages/app/server/interceptor.js
+  s_5aa21081d90222::t_58816ea5aac16c 267-269
+  s_5aa21081d90222::t_2529fa696fc672 341-344,364-391,394
+apps/web/test/proxy-session-scope.test.js
+  s_5aa21081d90222::t_55a7dc57c4c082 76
+packages/app/test/api-proxy-profiles-scope.test.js
+  s_5aa21081d90222::t_a16e96f73a7b79 182-184,191-193
+  s_5aa21081d90222::t_cc225b0eaca060 168
+  s_5aa21081d90222::t_d60eed3e13e9c8 13
+  s_5aa21081d90222::t_de02d5568b4bac 3-7
+  s_5aa21081d90222::t_0ccccd425c959f 126,137-167,169-181,185-190,194-209
+  s_5aa21081d90222::t_225a04c716f9ec 210
+.changeset/session-proxy-workspace-persist.md
+  s_5aa21081d90222::t_1c36ac203d8266 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "830b1ea82a5cf8c865e6ad8e0514ad1e06b08d6d",
+  "prompts": {},
+  "sessions": {
+    "s_5aa21081d90222": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8690f591-7d50-4efe-a3c5-16c5d025dbea",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07fb7509eb7fc8": 5,
+    "t_1c36ac203d8266": 5,
+    "t_24986191da365b": 7,
+    "t_2e98679d9736bf": 7,
+    "t_3233ea07d28037": 7,
+    "t_55a7dc57c4c082": 7,
+    "t_9197de03a99f2a": 7,
+    "t_969e8f87aa0278": 7,
+    "t_a8d478c43f2eee": 5,
+    "t_ae3dd447139843": 7,
+    "t_e0604e14ee734d": 7,
+    "t_fafb314442afbe": 7
+  }
+}
