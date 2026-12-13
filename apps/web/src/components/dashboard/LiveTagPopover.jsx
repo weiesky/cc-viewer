@@ -5,7 +5,7 @@ import CachePopoverContent from './CachePopoverContent';
 import { useSdkContextUsage } from './SdkContextUsageProvider';
 import { mergeSdkContextBar } from '../../utils/contextUsageView';
 import { contextSeverityColor } from '../../utils/formatters';
-import { normalizeCompactionConfig, compactionWatermarkPercent, compactionWatermarkTokens, shouldShowWatermark } from '../../utils/contextCompaction';
+import { normalizeCompactionConfig, resolveWatermarkLine } from '../../utils/contextCompaction';
 import styles from './LiveTagPopover.module.css';
 
 // 静态 overlayInnerStyle 提到模块顶层 const,避免每次 render 创建新字面量。
@@ -40,24 +40,25 @@ function LiveTagPopover({
   onRefreshMemory,
   onToolsCatalogOpenChange,
   projectName,
-  contextWindow,
+  contextMaxTokens,
   contextCompaction,
 }) {
   const sdk = useSdkContextUsage();
   const merged = mergeSdkContextBar({ sdk, fallbackPercent: contextPercent, fallbackTokens: contextTokens });
   const effectiveColor = merged.sdkActive ? contextSeverityColor(merged.percent) : ctxColor;
-  // Compaction watermark: the window cap comes from bar.maxTokens in SDK mode, degrading to contextWindow's size in PTY.
-  // The dashed line is only shown once usage is within the last 10% of the window before the compaction
-  // threshold (shouldShowWatermark), so the bar stays clean while still far below the line.
+  // Compaction watermark: resolved against the SAME window as the bar percent — the SDK bar's
+  // maxTokens in SDK mode, the calibrated window (contextMaxTokens) on the PTY/fallback path —
+  // with gate and position from one rule, so the line cannot show early against a smaller
+  // server-reported window than the one feeding the displayed percent.
   const watermarkPct = useMemo(() => {
-    const items = normalizeCompactionConfig(contextCompaction);
-    const maxTokens = (merged.bar && merged.bar.maxTokens > 0)
-      ? merged.bar.maxTokens
-      : (contextWindow && typeof contextWindow.context_window_size === 'number' ? contextWindow.context_window_size : null);
-    const watermarkTokens = compactionWatermarkTokens(items, maxTokens);
-    if (!shouldShowWatermark(watermarkTokens, merged.tokens, maxTokens)) return null;
-    return compactionWatermarkPercent(items, maxTokens);
-  }, [contextCompaction, merged.bar, merged.tokens, contextWindow]);
+    const line = resolveWatermarkLine({
+      items: normalizeCompactionConfig(contextCompaction),
+      currentTokens: merged.tokens,
+      barMaxTokens: merged.bar ? merged.bar.maxTokens : null,
+      calibratedMaxTokens: contextMaxTokens,
+    });
+    return line ? line.percent : null;
+  }, [contextCompaction, merged.bar, merged.tokens, contextMaxTokens]);
   const triggerStyle = useMemo(() => ({
     '--ctx-color': effectiveColor,
     '--ctx-percent': `${merged.percent}%`,

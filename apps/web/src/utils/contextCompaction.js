@@ -365,6 +365,27 @@ export function shouldShowWatermark(watermarkTokens, currentTokens, maxTokens = 
   return currentTokens >= watermarkTokens - max * share;
 }
 
+/**
+ * Single resolution for the health-bar watermark line: pick ONE window denominator — the SDK
+ * bar's maxTokens when present, else the calibrated window behind the displayed percent — and
+ * ONE enabled rule (the earliest in token terms), then derive BOTH the visibility gate and the
+ * drawn percent from that rule + denominator. This keeps the line on the same scale as the
+ * blood-bar fill and stops the "shows at 23% usage" bug, where the gate used a smaller
+ * server-reported context_window_size than the calibrated window feeding the percent.
+ * No usable denominator (or an off-scale line) → null. With a positive denominator this matches
+ * compactionWatermarkPercent for the same rule (min tokens ⇔ min percent under one window).
+ */
+export function resolveWatermarkLine({ items, currentTokens, barMaxTokens = null, calibratedMaxTokens = null } = {}) {
+  const pos = (n) => (typeof n === 'number' && Number.isFinite(n) && n > 0) ? n : null;
+  const max = pos(barMaxTokens) ?? pos(calibratedMaxTokens);
+  if (!max) return null;
+  const tokens = compactionWatermarkTokens(items, max);
+  if (!shouldShowWatermark(tokens, currentTokens, max)) return null;
+  const percent = (tokens / max) * 100;
+  if (!(percent > 0 && percent < 100)) return null;
+  return { tokens, percent };
+}
+
 /** Whether the reading hits this command's threshold. */
 export function isAboveThreshold(item, reading) {
   if (!item || !reading || !reading.ok) return false;

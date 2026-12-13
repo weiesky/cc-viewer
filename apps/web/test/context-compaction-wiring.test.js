@@ -17,6 +17,8 @@ const chatInputBar = readFileSync(join(SRC, 'components', 'chat', 'ChatInputBar.
 const terminalPanel = readFileSync(join(SRC, 'components', 'terminal', 'TerminalPanel.jsx'), 'utf8');
 const app = readFileSync(join(SRC, 'App.jsx'), 'utf8');
 const mobile = readFileSync(join(SRC, 'Mobile.jsx'), 'utf8');
+const appHeader = readFileSync(join(SRC, 'components', 'dashboard', 'AppHeader.jsx'), 'utf8');
+const liveTagPopover = readFileSync(join(SRC, 'components', 'dashboard', 'LiveTagPopover.jsx'), 'utf8');
 
 describe('menu entries open the compaction settings modal', () => {
   it('ChatInputBar (desktop cascade + mobile flat) both wire onOpenCompactionSettings', () => {
@@ -143,5 +145,21 @@ describe('App / Mobile feed ChatView the context usage props', () => {
   it('Mobile.jsx passes contextWindow + contextBarLocked', () => {
     assert.match(mobile, /contextWindow=\{this\.state\.contextWindow\}/, 'Mobile passes contextWindow');
     assert.match(mobile, /contextBarLocked=\{this\.state\.contextBarLocked\}/, 'Mobile passes contextBarLocked');
+  });
+});
+
+describe('compaction watermark shares the blood bar calibrated window (early-show fix)', () => {
+  it('AppHeader derives the calibrated window via computeContextUsage and passes it down as contextMaxTokens', () => {
+    assert.match(appHeader, /computeContextUsage\(/, 'AppHeader uses the detail variant that returns the denominator');
+    assert.ok(!/computeContextPercent\(\{[\s\S]{0,200}lastInputTokens/.test(appHeader), 'no leftover percent-only call in AppHeader');
+    assert.match(appHeader, /contextMaxTokens=\{contextUsage\.maxTokens\}/, 'the calibrated window is passed to LiveTagPopover');
+  });
+  it('LiveTagPopover resolves the line via resolveWatermarkLine against bar.maxTokens / contextMaxTokens', () => {
+    assert.match(liveTagPopover, /resolveWatermarkLine\(/, 'single-resolution helper used');
+    assert.match(liveTagPopover, /calibratedMaxTokens: contextMaxTokens/, 'fallback denominator is the calibrated window');
+    assert.match(liveTagPopover, /barMaxTokens: merged\.bar \? merged\.bar\.maxTokens : null/, 'SDK bar maxTokens takes precedence');
+    // Regression pin: the server-reported window must never re-enter the watermark path — that
+    // smaller denominator is exactly what showed the line early at ~23% real usage.
+    assert.doesNotMatch(liveTagPopover, /context_window_size/, 'server context_window_size no longer feeds the watermark');
   });
 });

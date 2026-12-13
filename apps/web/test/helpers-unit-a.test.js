@@ -742,3 +742,66 @@ describe('computeContextPercent', () => {
     }), 0);
   });
 });
+
+describe('computeContextUsage', () => {
+  // The watermark fix: this variant also returns the calibrated window (maxTokens) that the
+  // percent was divided by, so a downstream consumer can never evaluate against a different
+  // (e.g. smaller server-reported) denominator than the displayed percent.
+  it('returns the same percent as computeContextPercent plus its denominator (rebase case)', () => {
+    const args = {
+      calibrationModel: '1m',
+      lastMainAgent: mainReq({ body: { model: 'claude-fable-5' } }),
+      contextWindow: { used_percentage: 50, context_window_size: 200000 },
+      lastTotalTokens: 0, lastInputTokens: 0,
+    };
+    const out = H.computeContextUsage(args);
+    assert.deepEqual(out, { percent: 10, maxTokens: 1000000 });
+    assert.equal(H.computeContextPercent(args), 10, 'wrapper delegates to the same percent');
+  });
+
+  it('pinned 200k yields a 200K denominator; pinned 1m yields 1M', () => {
+    assert.equal(H.computeContextUsage({
+      calibrationModel: '200k', lastMainAgent: mainReq({ body: { model: 'claude-sonnet-4-5' } }),
+      contextWindow: null, lastTotalTokens: 250000, lastInputTokens: 250000,
+    }).maxTokens, 200000);
+    assert.equal(H.computeContextUsage({
+      calibrationModel: '1m', lastMainAgent: mainReq({ body: { model: 'claude-sonnet-4-5' } }),
+      contextWindow: null, lastTotalTokens: 250000, lastInputTokens: 250000,
+    }).maxTokens, 1000000);
+  });
+
+  it('auto classification: fable-5 → 1M, sonnet → 200K, cold-start → 1M', () => {
+    assert.equal(H.computeContextUsage({
+      calibrationModel: 'auto', lastMainAgent: mainReq({ body: { model: 'claude-fable-5' } }),
+      contextWindow: null, lastTotalTokens: 100000, lastInputTokens: 100000,
+    }).maxTokens, 1000000);
+    assert.equal(H.computeContextUsage({
+      calibrationModel: 'auto', lastMainAgent: mainReq({ body: { model: 'claude-sonnet-4-5' } }),
+      contextWindow: null, lastTotalTokens: 100000, lastInputTokens: 100000,
+    }).maxTokens, 200000);
+    assert.deepEqual(H.computeContextUsage({
+      calibrationModel: 'auto', lastMainAgent: null, contextWindow: null,
+      lastTotalTokens: 0, lastInputTokens: 0,
+    }), { percent: 0, maxTokens: 1000000 });
+  });
+
+  it('adaptive correction upgrades a 200K-classified window to 1M when input exceeds 200K', () => {
+    const out = H.computeContextUsage({
+      calibrationModel: 'auto',
+      lastMainAgent: mainReq({ body: { model: 'claude-sonnet-4-5' } }), // 200K bucket
+      contextWindow: null,
+      lastTotalTokens: 300000, lastInputTokens: 250000, // demonstrably >200K of input
+    });
+    assert.deepEqual(out, { percent: 30, maxTokens: 1000000 });
+  });
+
+  it('adaptive correction falls back to contextWindow.total_input_tokens (SSE-only)', () => {
+    const out = H.computeContextUsage({
+      calibrationModel: 'auto',
+      lastMainAgent: mainReq({ body: { model: 'claude-sonnet-4-5' } }),
+      contextWindow: { used_percentage: 50, context_window_size: 200000, total_input_tokens: 250000 },
+      lastTotalTokens: 0, lastInputTokens: 0,
+    });
+    assert.deepEqual(out, { percent: 10, maxTokens: 1000000 });
+  });
+});
