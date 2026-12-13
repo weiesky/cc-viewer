@@ -4,6 +4,10 @@
 
 - feat(web): **排队气泡展示优化** — UltraPlan 消息打 `[UltraPlan]` 实心徽章、普通消息打 `[对话]` 描边徽章；图片附件显示 22px 懒加载缩略图，hover（触屏点击）弹出原图小浮窗（加载失败降级为图片占位图标）；其他文件显示回形针图标 + 文件名 chip（tooltip 为完整路径，超 6 个附件由行内 `+k` 徽章收尾，tooltip 列出被收起的文件名）；可见文本剥离附件路径 token 与 UltraPlan 模板 wrapper（新增纯函数 `summarizeQueuedPromptForDisplay`，编辑链路保持字节无损）。新增词条 `ui.chatInput.queueTypeChat`。Coverage: `queue-bubble-display.test.js`, `queue-edit-draft.test.js`, `new-ui-i18n.test.js`, `queue-bubbles.test.js`, `queue-edit.test.js`。
 
+- fix(server): **修复 SDK 代理热切换重启后偶现被改回旧代理（session-pick 被 reconcile 覆盖）** — 上一个修复把 session 选择持久化到 `session-pick.json`，但它 seed 进内存的绑定仍是 `seed` 血统，启动约 1.5s 后 profile.json 凭证迁移重写触发 `_loadProxyProfile` → reconcile，把它重对齐回工作区默认文件（active-profile.json）里的旧选择。现把 pick 在每次 reconcile 后钉（pin）为 `user` 血统，reconcile 永远不再触碰；无 pick 的工作区保留原有 seed 自愈语义。Coverage: `proxy-session-seed-reseed.test.js`, `proxy-session-registry.test.js`。
+
+- feat(web): **「项目统计」改为全屏弹窗，入口迁移到圆环 token 统计 hover 弹窗右下角[历史累计]** — 汉堡菜单移除该项；原 400px 抽屉换成近全屏 Modal（宽 calc(100vw - 80px)、模糊蒙层、内容列 ≤1100px 居中、概览卡自适应换行）；入口挂在 `renderTokenStats` 弹窗底部（点击先关弹窗再开 Modal),state 与请求仍在 AppHeader;raw 视图暂不可达（已确认）。新增词条 `ui.projectStats.cumulative`。Coverage: `project-stats-fullscreen.test.js`, `modal-mask.test.js`, `new-ui-i18n.test.js`。
+
 - style(web): **「设为全局默认」按钮挪到「角色分工」标题行右侧** — 由底部整行文字按钮 + 说明备注，改为标题行右端一个灰色小按钮，去掉备注文案（同时删除仅它使用的 `ui.proxy.globalDefaultHint` 词条）。Coverage: `proxy-session-scope.test.js`, `new-ui-i18n.test.js`。
 
 - fix(server): **修复 SDK 代理热切换重启后被改回旧代理** — session 作用域的热切换此前只写内存、不落盘,重启后被工作区文件里的旧选择覆盖。现把 session 选择写到所属工作区的独立槽位 `session-pick.json`(不写全局默认、不碰工作区默认文件、不触发运行中会话的 reconcile,彻底隔离),重启后新会话从最后一次选择 seed;接口回执新增 `persisted` 字段,前端在未落盘时给提示。main-only 切换省略 roles 以保留已存分配。Coverage: `api-proxy-profiles-scope.test.js`, `proxy-session-registry.test.js`, `sdk-session-proxy-binding.test.js`, `interceptor-profile.test.js`。

@@ -11160,6 +11160,26 @@ const i18nData = {
     "tr": "{time} tarihinde güncellendi",
     "uk": "Оновлено о {time}"
   },
+  "ui.projectStats.cumulative": {
+    "zh": "历史累计",
+    "en": "All-time",
+    "zh-TW": "歷史累計",
+    "ko": "전체 누적",
+    "ja": "全期間累計",
+    "de": "Gesamtsumme",
+    "es": "Acumulado histórico",
+    "fr": "Cumul historique",
+    "it": "Totale storico",
+    "da": "Samlet historik",
+    "pl": "Cały okres",
+    "ru": "За всё время",
+    "ar": "الإجمالي التراكمي",
+    "no": "Samlet historikk",
+    "pt-BR": "Acumulado total",
+    "th": "สะสมทั้งหมด",
+    "tr": "Tüm zamanlar",
+    "uk": "За весь час"
+  },
   "ui.update.title": {
     "zh": "版本信息", "en": "Version Info", "zh-TW": "版本資訊",
     "ko": "버전 정보", "ja": "バージョン情報", "de": "Versionsinformationen",

@@ -22,6 +22,7 @@ import { classifyRequest } from '@ccv/core/requestType';
 import { resolveTeammateNames } from '@ccv/core/contentFilter';
 import { t, getLang, setLang, LANG_OPTIONS } from '../../i18n';
 import { apiUrl, withViewParams } from '../../utils/apiUrl';
+import { BLUR_MASK_STYLE } from '../../utils/modalMask';
 import * as SeqLoaders from '../../utils/seqResourceLoaders';
 import { SettingsContext } from '../../contexts/SettingsContext';
 import ConceptHelp from '../common/ConceptHelp';
@@ -617,7 +618,6 @@ class AppHeader extends React.Component {
       // Hidden on official subscription: retry orchestration targets proxy gateways only
       ...(this._isProxyMode() ? [{ key: 'retry-config', icon: <ThunderboltOutlined />, label: t('ui.proxyStats.title'), onClick: () => this.props.onToggleProxyStats?.() }] : []),
       { key: 'edit-system-prompt', icon: <ChipIcon />, label: t('ui.expert.systemText'), onClick: () => this.setState({ systemTextModalVisible: true }), dividerAfter: true },
-      { key: 'project-stats', icon: <BarChartOutlined />, label: t('ui.projectStats'), onClick: this.handleShowProjectStats },
       ...(viewMode === 'raw' ? [{ key: 'global-settings', icon: <SettingOutlined />, label: t('ui.globalSettings'), onClick: this._openGlobalSettings }] : []),
       ...(viewMode === 'chat' ? [{ key: 'display-settings', icon: <SettingOutlined />, label: t('ui.settings'), onClick: () => this.setState({ settingsDrawerVisible: true }) }] : []),
     ];
@@ -1389,7 +1389,10 @@ class AppHeader extends React.Component {
       this._tokenStatsCacheHl === cacheHighlightIdx &&
       this._tokenStatsCacheFade === cacheHighlightFading
     ) {
-      return this._tokenStatsCache;
+      // The cache stores ONLY the stat columns; the footer (project-stats entry) is
+      // appended fresh on every call — cache hit included — or it would vanish whenever
+      // the memoized columns are reused.
+      return this._withTokenStatsFooter(this._tokenStatsCache, closeParent);
     }
     const byModel = computeTokenStats(requests);
     const models = Object.keys(byModel);
@@ -1523,7 +1526,26 @@ class AppHeader extends React.Component {
     this._tokenStatsCacheReq = requests;
     this._tokenStatsCacheHl = cacheHighlightIdx;
     this._tokenStatsCacheFade = cacheHighlightFading;
-    return result;
+    return this._withTokenStatsFooter(result, closeParent);
+  }
+
+  // Bottom-right entry to the full-screen project-stats modal. Kept out of the memoized
+  // columns (this._tokenStatsCache) so it renders on every call — cache hit included.
+  _withTokenStatsFooter(columns, closeParent) {
+    return (
+      <>
+        {columns}
+        <div className={styles.tokenStatsFooter}>
+          <button
+            type="button"
+            className={styles.tokenStatsCumulative}
+            onClick={() => { closeParent?.(); this.openProjectStats(); }}
+          >
+            {t('ui.projectStats.cumulative')}
+          </button>
+        </div>
+      </>
+    );
   }
 
   _cacheUnbindScrollFade() {
@@ -1743,7 +1765,11 @@ class AppHeader extends React.Component {
     );
   }
 
-  handleShowProjectStats = () => {
+  // Public opener for the full-screen project-stats modal. State + fetch stay here;
+  // App wires appHeaderRef.current.openProjectStats() into ChatView's onOpenProjectStats
+  // (the bottom-right footer of the user-prompt nav popover), same ref pattern as
+  // renderTokenStats, so the modal survives ChatView remounts.
+  openProjectStats = () => {
     this.setState({ projectStatsVisible: true, projectStatsLoading: true });
     // project-stats is name-keyed (shared between same-name projects), but its presence oracle
     // (_resolveStatsName → resolveViewRoot) still 400s on two same-name live PTYs without an
@@ -1845,6 +1871,8 @@ class AppHeader extends React.Component {
         {modelTokenEntries.length > 0 && (
           <div className={styles.projectStatsSection}>
             <div className={styles.projectStatsSectionTitle}>{t('ui.projectStats.modelUsage')}</div>
+            {/* 3 cards per row on wide screens, wrapping to 2/1 as the modal narrows. */}
+            <div className={styles.projectStatsModelGrid}>
             {modelTokenEntries.map(([model, data]) => {
               const totalInput = data.input + data.cacheRead + data.cacheCreation;
               const cacheHitRate = totalInput > 0 ? ((data.cacheRead / totalInput) * 100).toFixed(1) : '0.0';
@@ -1885,6 +1913,7 @@ class AppHeader extends React.Component {
                 </div>
               );
             })}
+            </div>
           </div>
         )}
       </div>
@@ -2678,16 +2707,30 @@ class AppHeader extends React.Component {
             </>
           )}
         </Drawer>
-        <Drawer
+        {/* Full-screen project-stats modal (was a 400px left Drawer). zIndex must clear
+            the user-prompt nav popover (1030) it is opened from; maskClosable=false
+            because only a ~40px margin remains around a near-fullscreen dialog. */}
+        <Modal
           title={<span><BarChartOutlined className={sharedChrome.titleIcon} />{t('ui.projectStats')}</span>}
-          placement="left"
-          rootClassName="ccvSideDrawer"
-          width={400}
           open={this.state.projectStatsVisible}
-          onClose={() => this.setState({ projectStatsVisible: false })}
+          onCancel={() => this.setState({ projectStatsVisible: false })}
+          footer={null}
+          zIndex={1100}
+          width="calc(100vw - 80px)"
+          centered
+          destroyOnHidden
+          maskClosable={false}
+          styles={{
+            header: { background: 'var(--bg-container)', borderBottom: '1px solid var(--border-primary)', padding: '12px 20px' },
+            body: { background: 'var(--bg-base)', height: 'calc(100vh - 160px)', overflow: 'hidden', padding: 0, display: 'flex', flexDirection: 'column' },
+            mask: BLUR_MASK_STYLE,
+            content: { background: 'var(--bg-container)', border: '1px solid var(--border-primary)', borderRadius: 8, padding: 0 },
+          }}
         >
-          {this.renderProjectStatsContent()}
-        </Drawer>
+          <div className={styles.projectStatsScroll}>
+            {this.renderProjectStatsContent()}
+          </div>
+        </Modal>
         {/* 插件 / 进程 / 代理三个 modal 已抽到独立组件，详见 PluginModal/ProcessModal/ProxyModal */}
         <PluginModal
           open={this.state.pluginModalVisible}

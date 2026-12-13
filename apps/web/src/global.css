@@ -681,7 +681,7 @@ html, body, #root {
 [data-theme="light"] .hljs-selector-class { color: #267F99; }
 [data-theme="light"] .hljs-selector-id { color: #267F99; }
 
-/* 左侧滑抽屉(IM 对话记录 / 设置 / 全局设置 / 项目统计)的标题栏高度统一对齐主窗口顶栏
+/* 左侧滑抽屉(IM 对话记录 / 设置 / 全局设置;项目统计已于 2026-12 改为全屏 Modal)的标题栏高度统一对齐主窗口顶栏
    (App .header = 40px)。antd 默认 .ant-drawer-header 约 56px;这里压到 40 并清零默认 16px
    上下内边距(.ant-drawer-header-title 内部已 flex 居中,内容在 40px 内垂直居中)。
    统一走 rootClassName="ccvSideDrawer",新增左侧抽屉只需挂这个类即可继承样式。 */

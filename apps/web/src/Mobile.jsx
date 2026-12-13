@@ -956,9 +956,10 @@ class Mobile extends AppBase {
                   </svg>
                   {t('ui.proxySwitch')}
                 </button>
-                {/* 7-8 块前的 divider — 与 PC 「代理热切换」与「项目统计」之间分隔线一致 */}
+                {/* Divider before the stats block */}
                 <div className={styles.mobileMenuDivider} />
-                {/* 7. 数据统计 — 对应 PC 「项目统计」 */}
+                {/* 7. Mobile token-stats screen (the mobile counterpart of the desktop
+                       project stats, which lives in the prompt-nav footer since 2026-12) */}
                 <button
                   className={styles.mobileMenuItem}
                   onClick={() => { this.setState({ ...this._closeAllMobileOverlays(), mobileStatsVisible: true }); }}

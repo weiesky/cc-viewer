@@ -200,6 +200,8 @@ const KEYS = [
   'ui.diffViewMode',
   // Git diff unchanged-run expand bar (FullFileDiffView.jsx):
   'ui.diffExpandLines',
+  // Prompt-nav footer entry opening the AppHeader-hosted full-screen stats modal:
+  'ui.projectStats.cumulative',
 ];
 
 describe('new UI key i18n coverage', () => {
