@@ -94,7 +94,7 @@ import { visibleExpertKeys } from '../../utils/ultraplanExperts';
 import { TerminalWsContext } from '../terminal/TerminalWsContext';
 import CustomUltraplanEditModal from '../terminal/CustomUltraplanEditModal';
 import QueueEditModal from './QueueEditModal';
-import { parseQueuedPromptForEdit, buildEditedQueueText, QUEUE_EDIT_MAX_LEN } from '../../utils/queueEditDraft';
+import { parseQueuedPromptForEdit, buildEditedQueueText, QUEUE_EDIT_MAX_LEN, summarizeQueuedPromptForDisplay } from '../../utils/queueEditDraft';
 import { buildLocalUltraplan } from '../../utils/ultraplanTemplates';
 import { Virtuoso } from 'react-virtuoso';
 import { StickyBottomController } from '../../utils/stickyBottomController';
@@ -221,6 +221,61 @@ function _writeUltraplanModalSize(size) {
     if (size?.h) localStorage.setItem(_ULTRAPLAN_H_KEY, String(size.h));
   } catch {}
 }
+
+// Hover-popover chrome for queue-bubble image previews (same palette as the other
+// floating popovers in this file; the module CSS owns the preview sizing).
+const QUEUE_THUMB_POPOVER_INNER = {
+  background: 'var(--bg-elevated)',
+  border: '1px solid var(--border-hover)',
+  borderRadius: 8,
+  padding: 4,
+};
+
+// Fallback for the enlarged preview only: thumbnails degrade to the shared,
+// theme-aware ImagePlaceholderIcon, which <img> cannot inherit currentColor from.
+const QUEUE_THUMB_FALLBACK_SRC = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>'
+);
+
+// Queue-bubble image attachment: small thumbnail; hovering (click on touch) shows the
+// original in a floating popover (not a click-lightbox). A load error (e.g. the /tmp
+// upload copy is gone after a restart) swaps to the shared placeholder glyph and drops
+// the popover. No title on the <img> — a native tooltip would race the hover popover.
+// Lazy/async attrs mirror ChatImage; memoized so streaming re-renders skip it.
+const QueueBubbleThumb = React.memo(function QueueBubbleThumb({ src, name, path }) {
+  const [failed, setFailed] = React.useState(false);
+  // An in-place queue edit can swap the image under the same React key — retry it.
+  React.useEffect(() => { setFailed(false); }, [src]);
+  if (failed) {
+    return (
+      <span className={styles.queueBubbleThumbFallback} title={path}>
+        <ImagePlaceholderIcon className={styles.queueBubbleThumbFallbackIcon} />
+      </span>
+    );
+  }
+  return (
+    <Popover
+      trigger={isMobile && !isPad ? 'click' : 'hover'}
+      placement="top"
+      overlayInnerStyle={QUEUE_THUMB_POPOVER_INNER}
+      content={() => (
+        <img
+          className={styles.queueBubbleThumbPreview}
+          src={src}
+          alt={name}
+          onError={(e) => { e.target.onerror = null; e.target.src = QUEUE_THUMB_FALLBACK_SRC; }}
+        />
+      )}
+    >
+      <img className={styles.queueBubbleThumb} src={src} alt={name} loading="lazy" decoding="async" onMouseDown={(e) => e.preventDefault()} onError={() => setFailed(true)} />
+    </Popover>
+  );
+});
+
+// Attachment strip render cap: enqueue allows up to 20 images per message, so a
+// pathological queue item would otherwise mount (and fetch) every thumbnail even
+// though the strip clips after a few visible ones.
+const QUEUE_BUBBLE_MAX_VISIBLE_ATTACHMENTS = 6;
 
 class ChatView extends React.Component {
   // 通过 Context 共享 App 层的单条 /ws/terminal,this.context = { send, isOpen, addMessageHandler, addStateListener }
@@ -6850,15 +6905,50 @@ class ChatView extends React.Component {
                 rows appear/disappear only via queue-state broadcasts. */}
             {this.state.queuedMessages.length > 0 && (
               <div className={styles.queueBubbleStack} role="status" aria-label={t('ui.chatInput.queueHint')}>
-                {this.state.queuedMessages.map((item) => (
-                  <div className={`${styles.queueBubble} ${item.status === 'dispatching' ? styles.queueBubbleDispatching : ''} ${item.restored ? styles.queueBubbleRestored : ''}`} key={item.id} title={item.text} aria-busy={item.status === 'dispatching'}>
+                {this.state.queuedMessages.map((item) => {
+                  // Display-only projection: strip attachment path tokens / the UltraPlan
+                  // template wrapper for the bubble; item.text itself stays byte-lossless
+                  // for the edit path (summarizeQueuedPromptForDisplay).
+                  const summary = summarizeQueuedPromptForDisplay(item.text, { customExperts: this.state.customUltraplanExperts });
+                  const fileSrc = (path) => apiUrl(withViewParams(
+                    `/api/file-raw?path=${encodeURIComponent(path)}`,
+                    { project: this.props.viewProject || this.props.projectName, instance: this.props.viewInstance },
+                  ));
+                  return (
+                  <div className={`${styles.queueBubble} ${item.status === 'dispatching' ? styles.queueBubbleDispatching : ''} ${item.restored ? styles.queueBubbleRestored : ''}`} key={item.id} aria-busy={item.status === 'dispatching'}>
                     {item.restored && (
                       <span
                         className={`${styles.queueBubbleRestoredChip} ${item.restoredUncertain ? styles.queueBubbleRestoredUncertain : ''}`}
                         title={t(item.restoredUncertain ? 'ui.chatInput.queueRestoredUncertain' : 'ui.chatInput.queueRestored')}
                       >{t(item.restoredUncertain ? 'ui.chatInput.queueRestoredUncertain' : 'ui.chatInput.queueRestored')}</span>
                     )}
-                    <span className={styles.queueBubbleText}>{item.text}</span>
+                    <span className={summary.isUltraplan ? styles.queueBubbleTypeTagUltraplan : styles.queueBubbleTypeTagChat}
+                    >[{summary.isUltraplan ? t('ui.ultraplan') : t('ui.chatInput.queueTypeChat')}]</span>
+                    {summary.attachments.length > 0 && (
+                      <>
+                        <span className={styles.queueBubbleAttachments}>
+                          {summary.attachments.slice(0, QUEUE_BUBBLE_MAX_VISIBLE_ATTACHMENTS).map((att, idx) => att.isImage ? (
+                            <QueueBubbleThumb key={`${item.id}-att-${idx}`} src={fileSrc(att.path)} name={att.name} path={att.path} />
+                          ) : (
+                            <span key={`${item.id}-att-${idx}`} className={styles.queueBubbleFileChip} title={att.path}>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                              </svg>
+                              <span className={styles.queueBubbleFileName}>{att.name}</span>
+                            </span>
+                          ))}
+                        </span>
+                        {/* The +k chip is a row-level sibling (not inside the clipped strip),
+                            so it stays visible exactly when the strip overflows. */}
+                        {summary.attachments.length > QUEUE_BUBBLE_MAX_VISIBLE_ATTACHMENTS && (
+                          <span
+                            className={styles.queueBubbleMoreChip}
+                            title={summary.attachments.slice(QUEUE_BUBBLE_MAX_VISIBLE_ATTACHMENTS).map((a) => a.name).join('\n')}
+                          >+{summary.attachments.length - QUEUE_BUBBLE_MAX_VISIBLE_ATTACHMENTS}</span>
+                        )}
+                      </>
+                    )}
+                    <span className={styles.queueBubbleText} title={summary.body || undefined}>{summary.body}</span>
                     <button
                       type="button"
                       className={styles.queueBubbleEdit}
@@ -6893,7 +6983,8 @@ class ChatView extends React.Component {
                       onClick={() => this._handleQueueSendNow(item)}
                     >{item.status === 'dispatching' ? t('ui.chatInput.queueDispatching') : t('ui.chatInput.queueSendNow')}</button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
             {/* Task checklist HUD (Claude Code TaskCreate/TaskUpdate via hooks).

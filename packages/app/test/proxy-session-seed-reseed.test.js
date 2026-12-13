@@ -226,4 +226,48 @@ describe('seed binding / workspace realignment', () => {
     assert.equal(registry.getSessionProxy(KEY)?.roles.subagent, 's2', 'seed roles follow');
     assert.equal(registry.getSessionProxy(KEY2)?.roles.subagent, 'follow', 'user roles untouched');
   });
+
+  it('pinSessionProxyPick: a pick-seeded binding survives the reconcile that would clobber it', () => {
+    // Reproduces the live bug: workspace default = kimi2, session-pick = kimi. A pick-seeded
+    // binding is 'seed'-origin, so the boot-time profile.json rewrite fires _loadProxyProfile →
+    // reconcile re-aligns it back to the workspace default. Pinning it (origin 'user') must
+    // exempt it from every later reconcile.
+    writeProfile({
+      active: 'max',
+      profiles: [
+        { id: 'kimi', name: 'Kimi', baseURL: 'https://k', apiKey: 'kk' },
+        { id: 'kimi2', name: 'Kimi2', baseURL: 'https://k2', apiKey: 'k2' },
+      ],
+    });
+    mod.initForWorkspace(PROJ_A, { forceNew: true });
+    clearWorkspaceActive();
+    mod.setActiveProfileForWorkspace('kimi2', { subagent: 'follow', teammate: 'follow' }); // workspace default kimi2
+    registry.seedSessionProxyProfile(KEY, mod._projectName);
+    assert.equal(registry.getSessionProxy(KEY)?.main, 'kimi2', 'baseline: seed = workspace default');
+
+    // Pin the pick the way _pinSessionPickBinding does, then run the reconcile that used to clobber it.
+    assert.equal(registry.pinSessionProxyPick(KEY, { main: 'kimi', roles: undefined }), true);
+    const pinned = registry.getSessionProxy(KEY);
+    assert.equal(pinned?.main, 'kimi');
+    assert.equal(pinned?.origin, 'user', 'pinned pick is exempt from reconcile');
+
+    mod._loadProxyProfile(); // the boot-time reload that resurrected kimi2 before the fix
+    assert.equal(registry.getSessionProxy(KEY)?.main, 'kimi', 'pick survives reconcile');
+  });
+
+  it('pinSessionProxyPick never clobbers a DIFFERENT live user choice', () => {
+    writeProfile({ active: 'max', profiles: [
+      { id: 'kimi', name: 'Kimi', baseURL: 'https://k', apiKey: 'kk' },
+      { id: 'other', name: 'Other', baseURL: 'https://o', apiKey: 'ko' },
+    ] });
+    mod.initForWorkspace(PROJ_A, { forceNew: true });
+    clearWorkspaceActive();
+    registry.setSessionProxyProfile(KEY, { main: 'other' }); // a live explicit choice
+    assert.equal(registry.pinSessionProxyPick(KEY, { main: 'kimi', roles: undefined }), false);
+    assert.equal(registry.getSessionProxy(KEY)?.main, 'other', 'the explicit user choice wins');
+    // ...but re-pinning the SAME value is idempotent (no-op, still true).
+    registry.setSessionProxyProfile(KEY, { main: 'kimi' });
+    assert.equal(registry.pinSessionProxyPick(KEY, { main: 'kimi', roles: undefined }), true);
+    assert.equal(registry.getSessionProxy(KEY)?.main, 'kimi');
+  });
 });

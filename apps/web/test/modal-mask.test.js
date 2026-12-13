@@ -29,6 +29,7 @@ const EXPECTED_CONSUMERS = [
   'apps/web/src/App.jsx',                                    // Log Management
   'apps/web/src/components/chat/UserPromptsModal.jsx',       // User prompts summary (nav "more")
   'apps/web/src/components/chat/QueueEditModal.jsx',         // Queued-prompt re-edit popup
+  'apps/web/src/components/dashboard/AppHeader.jsx',         // Project Stats full-screen modal (prompt-nav footer)
   'apps/web/src/components/plugins/PluginPanelModal.jsx',    // Remote plugin panels
   'apps/web/src/components/settings/PluginModal.jsx',        // Plugin Management
   'apps/web/src/components/settings/ProcessModal.jsx',       // CCV Process Manager
@@ -38,7 +39,7 @@ const EXPECTED_CONSUMERS = [
 ].sort();
 
 describe('BLUR_MASK_STYLE — sync with the approval-overlay reference', () => {
-  it('is frozen (accidental mutation would leak between seven modals)', () => {
+  it('is frozen (accidental mutation would leak between the feature modals)', () => {
     assert.ok(Object.isFrozen(BLUR_MASK_STYLE));
   });
 
@@ -75,11 +76,11 @@ describe('BLUR_MASK_STYLE — exact consumer set (no other pop-up may adopt it)'
       }
     }
     assert.deepEqual(consumers.sort(), EXPECTED_CONSUMERS,
-      'BLUR_MASK_STYLE consumer set changed — blurring a new modal (or dropping one of the seven) ' +
+      'BLUR_MASK_STYLE consumer set changed — blurring a new modal (or dropping an existing one) ' +
       'must be a deliberate decision: update EXPECTED_CONSUMERS with it');
   });
 
-  it('each of the seven modal files wires it into a styles mask entry', () => {
+  it('each feature-modal file wires it into a styles mask entry', () => {
     for (const file of EXPECTED_CONSUMERS) {
       if (file === 'apps/web/src/utils/modalMask.js') continue;
       const text = readFileSync(join(ROOT, file), 'utf8');

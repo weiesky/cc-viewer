@@ -8,6 +8,7 @@ import {
   parseQueuedPromptForEdit,
   buildEditedQueueText,
   resolveCustomTemplateContent,
+  summarizeQueuedPromptForDisplay,
 } from '../src/utils/queueEditDraft.js';
 import { ULTRAPLAN_VARIANTS, buildLocalUltraplan } from '../src/utils/ultraplanTemplates.js';
 import { composeOutgoingText } from '../src/utils/slashCommandMenu.js';
@@ -274,6 +275,145 @@ describe('resolveCustomTemplateContent', () => {
   it('non-custom variants → undefined', () => {
     for (const v of ['codeExpert', 'researchExpert', 'none', undefined]) {
       assert.equal(resolveCustomTemplateContent(v, { customExperts: experts }), undefined);
+    }
+  });
+});
+
+describe('summarizeQueuedPromptForDisplay — plain prompts', () => {
+  it('strips a leading attachment run and classifies image vs file', () => {
+    const raw = composeOutgoingText('hello', enqueuePaths([IMG, DOC]));
+    const s = summarizeQueuedPromptForDisplay(raw);
+    assert.equal(s.isUltraplan, false);
+    assert.equal(s.body, 'hello');
+    assert.deepEqual(s.attachments, [
+      { path: IMG, name: 'pic-123.png', isImage: true },
+      { path: DOC, name: 'notes.pdf', isImage: false },
+    ]);
+  });
+
+  it('strips a trailing run after a slash command', () => {
+    const raw = composeOutgoingText('/review code', enqueuePaths([IMG]));
+    const s = summarizeQueuedPromptForDisplay(raw);
+    assert.equal(s.isUltraplan, false);
+    assert.equal(s.body, '/review code');
+    assert.deepEqual(s.attachments.map((a) => a.path), [IMG]);
+    assert.equal(s.attachments[0].isImage, true);
+  });
+
+  it('keeps a leading quote block verbatim while stripping tokens', () => {
+    const quoteBlock = buildQuotePrefix([{ text: 'quoted line one' }]);
+    const raw = quoteBlock + composeOutgoingText('hello', enqueuePaths([IMG]));
+    const s = summarizeQueuedPromptForDisplay(raw);
+    assert.equal(s.isUltraplan, false);
+    assert.equal(s.body, `${quoteBlock}hello`);
+    assert.deepEqual(s.attachments.map((a) => a.path), [IMG]);
+  });
+
+  it('returns an empty body when the prompt is attachments only', () => {
+    const s = summarizeQueuedPromptForDisplay(enqueuePaths([IMG]));
+    assert.equal(s.isUltraplan, false);
+    assert.equal(s.body, '');
+    assert.deepEqual(s.attachments.map((a) => a.path), [IMG]);
+  });
+
+  it('handles Windows drive-letter attachment paths (basename + image split)', () => {
+    const winImg = 'C:\\Users\\x\\AppData\\Local\\Temp\\cc-viewer-uploads\\a.png';
+    const winDoc = 'C:\\Users\\x\\notes.md';
+    const s = summarizeQueuedPromptForDisplay(composeOutgoingText('do it', enqueuePaths([winImg, winDoc])));
+    assert.equal(s.isUltraplan, false);
+    assert.equal(s.body, 'do it');
+    assert.deepEqual(s.attachments, [
+      { path: winImg, name: 'a.png', isImage: true },
+      { path: winDoc, name: 'notes.md', isImage: false },
+    ]);
+  });
+
+  it('strips a mixed image + file run through a slash command', () => {
+    const s = summarizeQueuedPromptForDisplay(composeOutgoingText('/review', enqueuePaths([IMG, DOC])));
+    assert.equal(s.body, '/review');
+    assert.deepEqual(s.attachments.map((a) => a.name), ['pic-123.png', 'notes.pdf']);
+    assert.deepEqual(s.attachments.map((a) => a.isImage), [true, false]);
+  });
+});
+
+describe('summarizeQueuedPromptForDisplay — ultraplan prompts', () => {
+  it('tags a built-in variant and strips wrapper + file tokens', () => {
+    const raw = buildLocalUltraplan(`${enqueuePaths([IMG])} do the thing`, 'codeExpert');
+    const s = summarizeQueuedPromptForDisplay(raw);
+    assert.equal(s.isUltraplan, true);
+    assert.equal(s.body, 'do the thing');
+    assert.deepEqual(s.attachments, [{ path: IMG, name: 'pic-123.png', isImage: true }]);
+  });
+
+  it('tags a built-in variant without attachments (template never leaks into the body)', () => {
+    const raw = buildLocalUltraplan('just the task', 'codeExpert');
+    const s = summarizeQueuedPromptForDisplay(raw);
+    assert.equal(s.isUltraplan, true);
+    assert.equal(s.body, 'just the task');
+    assert.deepEqual(s.attachments, []);
+  });
+
+  it('tags a custom expert matched through live customExperts', () => {
+    const expert = { id: 'cue-1', title: 'My Expert', content: 'You are a meticulous reviewer.' };
+    const raw = buildLocalUltraplan('check this', 'custom', undefined, expert.content);
+    const s = summarizeQueuedPromptForDisplay(raw, { customExperts: [expert] });
+    assert.equal(s.isUltraplan, true);
+    assert.equal(s.body, 'check this');
+    assert.deepEqual(s.attachments, []);
+  });
+
+  it('still tags and cuts the wrapper after the custom expert was deleted', () => {
+    const expert = { id: 'cue-1', title: 'My Expert', content: 'You are a meticulous reviewer.' };
+    const raw = buildLocalUltraplan('check this', 'custom', undefined, expert.content);
+    const s = summarizeQueuedPromptForDisplay(raw, { customExperts: [] });
+    assert.equal(s.isUltraplan, true);
+    assert.equal(s.body, 'check this');
+    assert.deepEqual(s.attachments, []);
+  });
+
+  it('tags a hand-written wrapper and cuts at the closing tag', () => {
+    const hand = `<system-reminder>\n[SCOPED INSTRUCTION] custom hand-written\n</system-reminder>\n\nbody here`;
+    const s = summarizeQueuedPromptForDisplay(hand, { customExperts: [] });
+    assert.equal(s.isUltraplan, true);
+    assert.equal(s.body, 'body here');
+    assert.deepEqual(s.attachments, []);
+  });
+
+  it('accepts CRLF line endings around the hand-written closing tag', () => {
+    const hand = `<system-reminder>\r\n[SCOPED INSTRUCTION] custom hand-written\r\n</system-reminder>\r\n\r\nbody here`;
+    const s = summarizeQueuedPromptForDisplay(hand, { customExperts: [] });
+    assert.equal(s.isUltraplan, true);
+    assert.equal(s.body, 'body here');
+  });
+
+  it('keeps the raw text when the wrapper has no blank line after the closing tag', () => {
+    const hand = `<system-reminder>\n[SCOPED INSTRUCTION] custom hand-written\n</system-reminder>\nbody here`;
+    const s = summarizeQueuedPromptForDisplay(hand, { customExperts: [] });
+    assert.equal(s.isUltraplan, true);
+    assert.equal(s.body, hand);
+  });
+
+  it('does not tag the none variant (no wrapper → plain)', () => {
+    const s = summarizeQueuedPromptForDisplay(buildLocalUltraplan('just do it', 'none'));
+    assert.equal(s.isUltraplan, false);
+    assert.equal(s.body, 'just do it');
+  });
+
+  it('does not tag a marker quoted mid-text', () => {
+    const raw = 'please read <system-reminder>\n[SCOPED INSTRUCTION] x\n</system-reminder> carefully';
+    const s = summarizeQueuedPromptForDisplay(raw);
+    assert.equal(s.isUltraplan, false);
+    assert.equal(s.body, raw);
+  });
+});
+
+describe('summarizeQueuedPromptForDisplay — robustness', () => {
+  it('never throws on garbage input and always returns a string body', () => {
+    for (const bad of [null, undefined, 42, {}, '', '"unclosed', '\x1b[201~']) {
+      const s = summarizeQueuedPromptForDisplay(bad);
+      assert.equal(s.isUltraplan, false);
+      assert.equal(typeof s.body, 'string');
+      assert.ok(Array.isArray(s.attachments));
     }
   });
 });

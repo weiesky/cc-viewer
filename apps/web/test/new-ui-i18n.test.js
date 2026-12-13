@@ -106,6 +106,7 @@ const KEYS = [
   'ui.chatInput.queueFull',    // toast when the server rejects an enqueue (queue full)
   'ui.chatInput.queueRestored', // restart-survivor bubble chip ("recovered after restart")
   'ui.chatInput.queueRestoredUncertain', // restart-survivor chip variant ("may already have been sent")
+  'ui.chatInput.queueTypeChat', // per-bubble type tag for a plain (non-UltraPlan) prompt ("[对话]")
   // Busy-queue bubble "re-edit" (QueueEditModal.jsx): hover pencil button + popup labels/toasts:
   'ui.chatInput.queueEdit', // per-bubble re-edit (pencil) button aria/title
   'ui.chatInput.queueEditTitle', // re-edit popup title
@@ -199,6 +200,8 @@ const KEYS = [
   'ui.diffViewMode',
   // Git diff unchanged-run expand bar (FullFileDiffView.jsx):
   'ui.diffExpandLines',
+  // Prompt-nav footer entry opening the AppHeader-hosted full-screen stats modal:
+  'ui.projectStats.cumulative',
 ];
 
 describe('new UI key i18n coverage', () => {

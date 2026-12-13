@@ -11160,6 +11160,26 @@ const i18nData = {
     "tr": "{time} tarihinde güncellendi",
     "uk": "Оновлено о {time}"
   },
+  "ui.projectStats.cumulative": {
+    "zh": "历史累计",
+    "en": "All-time",
+    "zh-TW": "歷史累計",
+    "ko": "전체 누적",
+    "ja": "全期間累計",
+    "de": "Gesamtsumme",
+    "es": "Acumulado histórico",
+    "fr": "Cumul historique",
+    "it": "Totale storico",
+    "da": "Samlet historik",
+    "pl": "Cały okres",
+    "ru": "За всё время",
+    "ar": "الإجمالي التراكمي",
+    "no": "Samlet historikk",
+    "pt-BR": "Acumulado total",
+    "th": "สะสมทั้งหมด",
+    "tr": "Tüm zamanlar",
+    "uk": "За весь час"
+  },
   "ui.update.title": {
     "zh": "版本信息", "en": "Version Info", "zh-TW": "版本資訊",
     "ko": "버전 정보", "ja": "バージョン情報", "de": "Versionsinformationen",
@@ -11876,6 +11896,26 @@ const i18nData = {
     "th": "คิวเต็มแล้ว — ไม่ได้เพิ่มข้อความเข้าคิว ลองอีกครั้งภายหลัง",
     "tr": "Sıra dolu — mesaj sıraya eklenmedi. Daha sonra tekrar deneyin.",
     "uk": "Черга заповнена — повідомлення не додано. Спробуйте пізніше."
+  },
+  "ui.chatInput.queueTypeChat": {
+    "zh": "对话",
+    "en": "Chat",
+    "zh-TW": "對話",
+    "ko": "대화",
+    "ja": "チャット",
+    "de": "Chat",
+    "es": "Chat",
+    "fr": "Chat",
+    "it": "Chat",
+    "da": "Chat",
+    "pl": "Czat",
+    "ru": "Чат",
+    "ar": "محادثة",
+    "no": "Chat",
+    "pt-BR": "Chat",
+    "th": "แชท",
+    "tr": "Sohbet",
+    "uk": "Чат"
   },
   "ui.chatInput.hintTab": {
     "zh": "Tab 接受建议",
