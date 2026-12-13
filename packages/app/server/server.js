@@ -3484,6 +3484,26 @@ async function setupTerminalWebSocket(httpServer) {
                 try { chatQueue.remove(qid, qAnchor); } catch (err) { reportSwallowed('server.queue-remove', err); }
               }
             }
+          } else if (msg.type === 'queue-edit') {
+            // Bubble "re-edit": update the queued text in place (FIFO position + id preserved).
+            // The queue-state broadcast converges every client; a directed reject ack lets the
+            // initiating client surface why its edit did not apply (dispatching / over-cap /
+            // cross-scope) instead of silently reverting.
+            const qid = (typeof msg.id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(msg.id)) ? msg.id : null;
+            const qtext = typeof msg.text === 'string' ? msg.text : null;
+            if (qid && qtext != null) {
+              let ok = false;
+              if (isSdkMode) {
+                if (_sdkUpdateQueued) { const qAnchor = ((typeof msg.project === 'string' && msg.project) || (typeof msg.instanceKey === 'string' && msg.instanceKey)) ? { project: msg.project, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined } : undefined; try { ok = _sdkUpdateQueued(qid, qtext, qAnchor); } catch (err) { reportSwallowed('server.queue-edit', err); } }
+              } else {
+                const qAnchor = { project: typeof msg.project === 'string' ? msg.project : undefined, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined };
+                try { ok = chatQueue.update(qid, qtext, qAnchor); } catch (err) { reportSwallowed('server.queue-edit', err); }
+              }
+              if (!ok) {
+                try { ws.send(JSON.stringify({ type: 'queue-edit-rejected', id: qid, ts: Date.now() })); }
+                catch (err) { reportSwallowed('server.queue-edit-reject-send', err); }
+              }
+            }
           } else if (msg.type === 'queue-clear') {
             // Session/workspace switch: drop the parked queue WITHOUT interrupting a running
             // turn. (Stop semantics live elsewhere: PTY queue-suppress, SDK sdk-interrupt.)
@@ -4663,6 +4683,10 @@ export function setSdkSendQueuedNow(fn) { _sdkSendQueuedNow = fn; }
 /** Reference to sdk-manager's removeQueued (set by cli.js after import). */
 let _sdkRemoveQueued = null;
 export function setSdkRemoveQueued(fn) { _sdkRemoveQueued = fn; }
+
+/** Reference to sdk-manager's updateQueued (set by cli.js after import). */
+let _sdkUpdateQueued = null;
+export function setSdkUpdateQueued(fn) { _sdkUpdateQueued = fn; }
 
 /** Reference to sdk-manager's clearQueued (set by cli.js after import). */
 let _sdkClearQueued = null;

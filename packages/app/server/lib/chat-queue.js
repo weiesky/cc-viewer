@@ -582,6 +582,54 @@ export function remove(id, anchor) {
 }
 
 /**
+ * Edit one queued item's text in place, preserving its FIFO position, id, ts and anchor.
+ * Mirrors remove()'s guards: a dispatching item is owned by the dispatch slot (rejected + the
+ * current snapshot rebroadcast), and scope/cwd checks stop a same-basename twin from editing
+ * another workspace's prompt. The text is re-sanitized/capped exactly like enqueue() so the
+ * bracketed-paste dispatch can never be broken by a crafted control byte and a restart never
+ * silently truncates an over-long edit. Returns true when the edit was applied.
+ */
+export function update(id, text, anchor) {
+  if (!_deps) return false;
+  if (_dispatch && _dispatch.item.id === id) {
+    _broadcast(_dispatch.item, 'dispatching');
+    return false;
+  }
+  const clean = sanitizeInbound(text == null ? '' : String(text)).trim();
+  if (!clean) return false;
+
+  // Restored (restart-parked) items live outside the FIFO; editing one never touches _items.
+  const rIdx = _restored.findIndex((it) => it.id === id);
+  if (rIdx >= 0) {
+    const candidate = _restored[rIdx];
+    if (!_matchesScope(candidate.anchor, _normalizeScope(anchor)) || !_cwdMatches(candidate.anchor, _viewCwd(anchor))) {
+      _broadcast(_publicRestoredItem(candidate), 'queued');
+      return false;
+    }
+    if (clean.length > MAX_PERSIST_TEXT_LEN) return false;
+    candidate.text = clean;
+    _persistNow();
+    _broadcast(_publicRestoredItem(candidate), 'queued');
+    return true;
+  }
+
+  const idx = _items.findIndex((it) => it.id === id);
+  if (idx < 0) return false;
+  const item = _items[idx];
+  if (!_matchesScope(item.anchor, _normalizeScope(anchor))) {
+    _broadcast(item, 'queued');
+    return false;
+  }
+  // strictAnchor items are never persisted, so the cap would be a pure new failure — exempt them.
+  const isStrictAnchor = !!(item.anchor && item.anchor.strictAnchor);
+  if (!isStrictAnchor && clean.length > MAX_PERSIST_TEXT_LEN) return false;
+  item.text = clean;
+  _persistNow();
+  _broadcast(item, 'queued');
+  return true;
+}
+
+/**
  * Drop queued items (session/workspace switch). With no anchor this keeps the historical
  * full-clear behavior; with an anchor only items whose sanitized scope matches every supplied
  * field are dropped. Also cancels pending timers and invalidates any in-flight inject whose

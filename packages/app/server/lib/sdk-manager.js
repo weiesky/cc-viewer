@@ -2946,6 +2946,37 @@ function _createSession(cwd, { freshKey = false } = {}) {
     return true;
   }
 
+  /** Edit one queued message's text in place (re-edit bubble). Returns true when applied.
+   * Mirrors _removeQueued's dispatch-slot lock and restored/live split; the text is re-capped
+   * at the persistence limit like the busy enqueue path so a restart never silently truncates
+   * an over-long edit. FIFO position, id and ts are preserved; restored provenance survives. */
+  function _updateQueued(id, text) {
+    if (_dispatching && _dispatching.id === id) {
+      _broadcastQueueState();
+      return false;
+    }
+    const clean = String(text == null ? '' : text).trim();
+    if (!clean) return false;
+    if (clean.length > queueStore.MAX_PERSIST_TEXT_LEN) {
+      _broadcastQueueState(); // converge any client that optimistically applied the edit
+      return false;
+    }
+    // Restored (restart-parked) items live outside `_messageQueue`.
+    const rIdx = _restored.findIndex((it) => it.id === id);
+    if (rIdx >= 0) {
+      _restored[rIdx].text = clean;
+      _persistQueue();
+      _broadcastQueueState();
+      return true;
+    }
+    const idx = _messageQueue.findIndex((it) => it.id === id);
+    if (idx < 0) return false;
+    _messageQueue[idx].text = clean;
+    _persistQueue();
+    _broadcastQueueState();
+    return true;
+  }
+
   /** Drop all queued messages WITHOUT touching the running turn (session switch).
    * A dispatching item is still part of the backlog until its push starts; once
    * _startTurn is running it is already being accepted and cannot be recalled.
@@ -3129,6 +3160,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     sendQueuedNow: _sendQueuedNow,
     forceSendUserMessage: _forceSendUserMessage,
     removeQueued: _removeQueued,
+    updateQueued: _updateQueued,
     clearQueued: _clearQueued,
     getQueueSnapshot: _getQueueSnapshot,
     // Restart-queue persistence hooks: hydrate AFTER `init` (which resets the in-memory queue),
@@ -3591,6 +3623,13 @@ export function forceSendUserMessage(text, anchor) {
 export function removeQueued(id, anchor) {
   const sess = anchor ? _sessionForAnchor(anchor) : _active();
   return sess ? sess.removeQueued(id) : false;
+}
+
+/** Edit one queued message's text of the ACTIVE session (or an anchor's session —
+ * a targeted action; does not switch active). */
+export function updateQueued(id, text, anchor) {
+  const sess = anchor ? _sessionForAnchor(anchor) : _active();
+  return sess ? sess.updateQueued(id, text) : false;
 }
 
 /** Drop all queued messages of the ACTIVE session (or an anchor's session).
