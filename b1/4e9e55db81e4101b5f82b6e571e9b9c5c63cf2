@@ -1,0 +1,104 @@
+packages/app/server/interceptor.js
+  s_5aa21081d90222::t_1501444117b9d1 412
+  s_5aa21081d90222::t_d1988eb8465579 425-433,436-441,443-449
+  s_5aa21081d90222::t_dbba12b65adf3b 434-435,442
+  s_5aa21081d90222::t_8969ab67a2d246 1061-1074
+  s_5aa21081d90222::t_4b41cd876404df 15
+  s_5aa21081d90222::t_fca9d3431fc5ac 380-385,403-411,413-424,450-475
+  s_5aa21081d90222::t_7d63751c2af9a1 267-271
+  s_5aa21081d90222::t_2b85575db73abc 349-351,353-356,358-359
+  s_5aa21081d90222::t_c2b9406825aaff 386-397,399
+  s_5aa21081d90222::t_52ec6403c17b47 476
+apps/web/test/proxy-session-scope.test.js
+  s_5aa21081d90222::t_32726461703855 32-40
+packages/app/test/interceptor-profile.test.js
+  s_5aa21081d90222::t_e406752d7f3d77 504
+  s_5aa21081d90222::t_ef7965232dc99d 22
+  s_5aa21081d90222::t_63a334f54f1c16 487-490,492-494,496,499,502-503,505-507,509-522,528,532,534,536,539-542,544-545
+  s_5aa21081d90222::t_e7e5a9b69f0923 543
+packages/app/server/lib/proxy-session-registry.js
+  s_5aa21081d90222::t_dca871a19752a6 9-11
+packages/app/server/routes/preferences.js
+  s_5aa21081d90222::t_2e9de236da1424 6
+  s_5aa21081d90222::t_e945b836180fd4 531-536
+  s_5aa21081d90222::t_3b861536d49b6e 602-604,616-621
+  s_5aa21081d90222::t_34d801933f9ec4 649-657
+  s_5aa21081d90222::t_aec1141c3ae653 424-435,438,442,453,455
+  s_5aa21081d90222::t_aaf92e31d36aa4 576-580
+apps/web/src/AppBase.jsx
+  s_5aa21081d90222::t_35759c787f1a40 4967-4971
+history.md
+  s_5aa21081d90222::t_922e10bba7ff44 7
+apps/web/src/i18n.js
+  s_5aa21081d90222::t_3a735ccb2217d1 16078
+apps/web/src/components/settings/ProxyModal.module.css
+  s_5aa21081d90222::t_5165644265e804 102,111-118,121-124,126,129
+.changeset/session-proxy-workspace-persist.md
+  s_5aa21081d90222::t_78055f7d3839f2 5-7
+apps/web/src/components/settings/ProxyModal.jsx
+  s_5aa21081d90222::t_e20be020ea38f4 249-257
+packages/app/test/api-proxy-profiles-scope.test.js
+  s_5aa21081d90222::t_c56533a14ba69c 218
+  s_5aa21081d90222::t_ba7978a7d6d2a2 43
+  s_5aa21081d90222::t_59497ccbe11f30 229
+  s_5aa21081d90222::t_b302aff1213acb 282-303
+  s_5aa21081d90222::t_1ea8744be17f95 304-329
+  s_5aa21081d90222::t_8838f0b2b7c7ac 71
+  s_5aa21081d90222::t_a1b6d745aa18d6 139-141,147-150,154,164-167,170-171,177-179,182-196,202,205-206
+apps/web/test/new-ui-i18n.test.js
+  s_5aa21081d90222::t_b8f761b4dc1970 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b14e9e55db81e4101b5f82b6e571e9b9c5c63cf2",
+  "prompts": {},
+  "sessions": {
+    "s_5aa21081d90222": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8690f591-7d50-4efe-a3c5-16c5d025dbea",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1501444117b9d1": 15,
+    "t_1ea8744be17f95": 14,
+    "t_2b85575db73abc": 15,
+    "t_2e9de236da1424": 13,
+    "t_32726461703855": 13,
+    "t_34d801933f9ec4": 13,
+    "t_35759c787f1a40": 14,
+    "t_3a735ccb2217d1": 14,
+    "t_3b861536d49b6e": 13,
+    "t_4b41cd876404df": 15,
+    "t_5165644265e804": 13,
+    "t_59497ccbe11f30": 14,
+    "t_63a334f54f1c16": 14,
+    "t_78055f7d3839f2": 14,
+    "t_7d2603924154a9": 14,
+    "t_7d63751c2af9a1": 13,
+    "t_8838f0b2b7c7ac": 14,
+    "t_8969ab67a2d246": 13,
+    "t_922e10bba7ff44": 14,
+    "t_a1b6d745aa18d6": 14,
+    "t_aaf92e31d36aa4": 14,
+    "t_aec1141c3ae653": 13,
+    "t_b302aff1213acb": 14,
+    "t_b8f761b4dc1970": 14,
+    "t_ba7978a7d6d2a2": 14,
+    "t_c2b9406825aaff": 15,
+    "t_c56533a14ba69c": 14,
+    "t_d1988eb8465579": 14,
+    "t_dbba12b65adf3b": 15,
+    "t_dca871a19752a6": 14,
+    "t_e20be020ea38f4": 13,
+    "t_e406752d7f3d77": 14,
+    "t_e7e5a9b69f0923": 14,
+    "t_e945b836180fd4": 13,
+    "t_ef7965232dc99d": 14,
+    "t_fca9d3431fc5ac": 13
+  }
+}
