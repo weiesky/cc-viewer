@@ -1,6 +1,6 @@
 /**
  * queue-bubble-display.test.js — source-contract test for the display-only adornments on
- * the busy-queue bubbles: the [UltraPlan]/[对话] type tag pill, image-attachment
+ * the busy-queue bubbles: the [UltraPlan] type tag pill, image-attachment
  * thumbnails with a hover popover preview, and paperclip file chips. The projection
  * itself (summarizeQueuedPromptForDisplay) is unit-tested in queue-edit-draft.test.js.
  *
@@ -51,16 +51,17 @@ describe('queue bubble display — summary projection wiring', () => {
 });
 
 describe('queue bubble display — type tag pill', () => {
-  it('every bubble renders a bracketed tag, UltraPlan vs chat variant', () => {
+  it('only UltraPlan bubbles render a bracketed tag; plain prompts have none', () => {
     assert.ok(block.includes('styles.queueBubbleTypeTagUltraplan'), 'ultraplan tag class used');
-    assert.ok(block.includes('styles.queueBubbleTypeTagChat'), 'chat tag class used');
+    assert.ok(!block.includes('styles.queueBubbleTypeTagChat'), 'chat tag class is gone');
+    assert.ok(!jsx.includes('ui.chatInput.queueTypeChat'), 'the plain-chat label key is gone');
     assert.ok(
-      block.includes("[{summary.isUltraplan ? t('ui.ultraplan') : t('ui.chatInput.queueTypeChat')}]"),
-      'bracketed label reuses ui.ultraplan and the new ui.chatInput.queueTypeChat',
+      block.includes("{summary.isUltraplan && (") && block.includes("[{t('ui.ultraplan')}]"),
+      'bracketed label renders only for UltraPlan and reuses ui.ultraplan',
     );
   });
 
-  it('tag styles: shared pill base + solid primary ultraplan + outlined chat, no !important', () => {
+  it('tag styles: shared pill base + solid primary ultraplan, no chat variant, no !important', () => {
     const base = css.match(/\.queueBubbleTypeTag\s*\{[\s\S]*?\}/);
     assert.ok(base, '.queueBubbleTypeTag rule exists');
     assert.ok(base[0].includes('border-radius: 8px'), 'pill radius matches the restored chip');
@@ -74,11 +75,7 @@ describe('queue bubble display — type tag pill', () => {
     // hard-codes white for the same fixed blue background.
     assert.ok(ultra[0].includes('color: #fff'), 'ultraplan text is hard-coded white (light-theme contrast)');
     assert.ok(!ultra[0].includes('var(--text-white)'), 'never the theme-dependent --text-white');
-    const chat = css.match(/\.queueBubbleTypeTagChat\s*\{[\s\S]*?\}/);
-    // --border-secondary is nearly invisible on the light-theme composer; the readable
-    // outline uses --border-light with --text-tertiary text.
-    assert.ok(chat && chat[0].includes('border-color: var(--border-light)'), 'chat pill outline stays visible in light theme');
-    assert.ok(chat[0].includes('color: var(--text-tertiary)'), 'chat pill text meets contrast on both themes');
+    assert.ok(!css.includes('.queueBubbleTypeTagChat'), 'chat pill variant is gone');
     const section = css.slice(css.indexOf('.queueBubbleTypeTag'));
     assert.ok(!section.includes('!important'), 'no !important in the new CSS');
   });

@@ -6922,8 +6922,9 @@ class ChatView extends React.Component {
                         title={t(item.restoredUncertain ? 'ui.chatInput.queueRestoredUncertain' : 'ui.chatInput.queueRestored')}
                       >{t(item.restoredUncertain ? 'ui.chatInput.queueRestoredUncertain' : 'ui.chatInput.queueRestored')}</span>
                     )}
-                    <span className={summary.isUltraplan ? styles.queueBubbleTypeTagUltraplan : styles.queueBubbleTypeTagChat}
-                    >[{summary.isUltraplan ? t('ui.ultraplan') : t('ui.chatInput.queueTypeChat')}]</span>
+                    {summary.isUltraplan && (
+                      <span className={styles.queueBubbleTypeTagUltraplan}>[{t('ui.ultraplan')}]</span>
+                    )}
                     {summary.attachments.length > 0 && (
                       <>
                         <span className={styles.queueBubbleAttachments}>
