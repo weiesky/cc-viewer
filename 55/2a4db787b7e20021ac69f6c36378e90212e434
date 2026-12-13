@@ -1,0 +1,140 @@
+packages/app/cli.js
+  s_4d1926b8bcd92f::t_085ac3da381a33 1150,1153
+packages/app/test/branch-server.test.js
+  s_4d1926b8bcd92f::t_2ccec0ab275890 334,338,352-353,361
+packages/app/server/lib/chat-queue.js
+  s_4d1926b8bcd92f::t_35e4f03461f41f 585-627
+  s_ce9e87f1df739f::t_64cfc0e73d2534 580-584
+packages/app/test/chat-queue-edit.test.js
+  s_4d1926b8bcd92f::t_6740164e8327cd 1-221
+packages/app/test/sdk-manager-queue-edit.test.js
+  s_4d1926b8bcd92f::t_25df70470425b3 201-202,205,214
+  s_4d1926b8bcd92f::t_9926828c860731 203-204,213
+  s_4d1926b8bcd92f::t_b77fb46a66a2ca 1-200,206-212,215-217
+packages/app/server/server.js
+  s_4d1926b8bcd92f::t_82f86dfa1b9945 3487-3506
+  s_4d1926b8bcd92f::t_f5248a97245551 4687-4690
+packages/app/server/lib/sdk-manager.js
+  s_4d1926b8bcd92f::t_2837a58a44546f 3628-3634
+  s_4d1926b8bcd92f::t_743fa7e16e63d9 2949-2979
+  s_4d1926b8bcd92f::t_1eb510c5062d49 3163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "552a4db787b7e20021ac69f6c36378e90212e434",
+  "prompts": {},
+  "sessions": {
+    "s_4d1926b8bcd92f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a3145ae-61c4-4a7e-a815-04a08a3aa718",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    },
+    "s_ce9e87f1df739f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26bcf-a38e-7072-80a3-b85e54949344",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_02122ca6e0d2a2": 3,
+    "t_050e5ec9b36344": 6,
+    "t_05e1cbd8890fdc": 6,
+    "t_06394a7a6bb295": 2,
+    "t_071ab9c8ccd178": 5,
+    "t_085ac3da381a33": 2,
+    "t_0a3a200c050657": 3,
+    "t_0aa1669f14b993": 4,
+    "t_105a93ba111af8": 4,
+    "t_191541a2d4a6d5": 3,
+    "t_199aaf2931313a": 6,
+    "t_1eb510c5062d49": 2,
+    "t_25df70470425b3": 6,
+    "t_2837a58a44546f": 2,
+    "t_28b4e467b0f4a9": 3,
+    "t_297070a2f26ff8": 2,
+    "t_2c8354b54b0657": 2,
+    "t_2ccec0ab275890": 2,
+    "t_2ce1141e6c0bca": 4,
+    "t_2f941b3c78dca9": 2,
+    "t_35e4f03461f41f": 2,
+    "t_368ffefed709bc": 4,
+    "t_3717f31651a652": 2,
+    "t_4a80557401f3b3": 5,
+    "t_4b0c5d2bbfe321": 4,
+    "t_4b15b496b003b4": 2,
+    "t_500a62905f8fbc": 5,
+    "t_50ccd3d2e59280": 2,
+    "t_54ff183cb3a0d0": 6,
+    "t_555777c413e1a1": 4,
+    "t_57c31eea156835": 2,
+    "t_586150d0d04e6d": 2,
+    "t_5c0426f2a810bd": 5,
+    "t_5c4b8e90695b7c": 2,
+    "t_5fd8fda06a1358": 5,
+    "t_6740164e8327cd": 2,
+    "t_68cead4d6f1f10": 2,
+    "t_6d8bff72eba26c": 3,
+    "t_6e806808d144fb": 6,
+    "t_6e93c66d2ae9ec": 6,
+    "t_73a5b9d7785c4a": 6,
+    "t_743fa7e16e63d9": 2,
+    "t_7475fea3538150": 5,
+    "t_75e51a83017eb1": 5,
+    "t_7d8a0ab34512a2": 2,
+    "t_7fcadc0ab38706": 4,
+    "t_813f90f2651935": 2,
+    "t_82f86dfa1b9945": 2,
+    "t_84e2bc15cb0bf5": 4,
+    "t_88e0cf844a1e2f": 2,
+    "t_8ada8696ff3b1b": 6,
+    "t_8fe70b21bae610": 2,
+    "t_91027539ca6555": 2,
+    "t_93ed6521fcc30e": 6,
+    "t_97564eaf084f5d": 2,
+    "t_986e362090123a": 5,
+    "t_9926828c860731": 6,
+    "t_9947e66054481d": 2,
+    "t_99701a6faec979": 6,
+    "t_9fc17bb6a9d475": 2,
+    "t_a28edcf6e839a1": 6,
+    "t_a835f88915580b": 6,
+    "t_aa7b8c96c634fc": 2,
+    "t_aaa91be8883ea2": 2,
+    "t_ab02a0fda475d8": 4,
+    "t_ac053587a352a3": 5,
+    "t_b2124e64b416e2": 4,
+    "t_b292db4e072c20": 5,
+    "t_b5025dcc49cd2c": 2,
+    "t_b77fb46a66a2ca": 2,
+    "t_bbf07d6423f0ff": 2,
+    "t_bc7787fbc28756": 3,
+    "t_c10cab35dc5a9b": 2,
+    "t_c94495ab9aaa27": 5,
+    "t_ccf11d29c86f00": 5,
+    "t_cf6bb0d3574b51": 2,
+    "t_d3ee59487e8063": 5,
+    "t_d6adbb6e6d678e": 5,
+    "t_dbc24e0af8fffd": 5,
+    "t_dc422506c1c88c": 5,
+    "t_ddc3950e23990d": 6,
+    "t_e22bbd1c95dcc3": 2,
+    "t_e22fb7f9a8ed80": 5,
+    "t_e5009b0e3892ad": 3,
+    "t_e55c6f685a87bb": 2,
+    "t_e598d9e69d417b": 6,
+    "t_e74efe72769739": 2,
+    "t_ec2710c902ac94": 2,
+    "t_edc3accac5e39d": 2,
+    "t_efb25c9d3068d6": 3,
+    "t_f5248a97245551": 2,
+    "t_f624c3bb2748c7": 5,
+    "t_fb50d3d5f54734": 2
+  }
+}
