@@ -1,0 +1,31 @@
+history.md
+  s_07af3d75abb901::t_6a053be1604e3b 9-10,19-20,37
+  s_07af3d75abb901::t_d2ad4762e1b186 53-54
+  s_07af3d75abb901::t_89aadbb13beaac 209,340,406
+  s_07af3d75abb901::t_13971fa014f6fb 513
+  s_07af3d75abb901::t_d567d6ab401008 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "32eed9f15725f7c3e4471525c745aac899542ff1",
+  "prompts": {},
+  "sessions": {
+    "s_07af3d75abb901": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf9105bd-1932-41e1-826c-9ba6f9bc9423",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_13971fa014f6fb": 7,
+    "t_44a1ddf0084185": 7,
+    "t_6a053be1604e3b": 7,
+    "t_89aadbb13beaac": 7,
+    "t_d2ad4762e1b186": 7,
+    "t_dbd961496adc06": 7
+  }
+}
