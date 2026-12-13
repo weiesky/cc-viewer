@@ -1,0 +1,24 @@
+packages/app/CHANGELOG.md
+  s_07af3d75abb901::t_07662e49fd79aa 3-13
+packages/app/package.json
+  s_07af3d75abb901::t_07662e49fd79aa 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "93c1d55de52822620919a3e3b7d09a803f6a3ff5",
+  "prompts": {},
+  "sessions": {
+    "s_07af3d75abb901": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf9105bd-1932-41e1-826c-9ba6f9bc9423",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07662e49fd79aa": 8
+  }
+}
