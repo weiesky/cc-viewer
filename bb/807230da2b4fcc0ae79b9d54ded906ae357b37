@@ -1,0 +1,24 @@
+packages/app/package.json
+  s_5aa21081d90222::t_fdf278d53f4be5 3
+packages/app/CHANGELOG.md
+  s_5aa21081d90222::t_fdf278d53f4be5 3-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bb807230da2b4fcc0ae79b9d54ded906ae357b37",
+  "prompts": {},
+  "sessions": {
+    "s_5aa21081d90222": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8690f591-7d50-4efe-a3c5-16c5d025dbea",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_fdf278d53f4be5": 19
+  }
+}
