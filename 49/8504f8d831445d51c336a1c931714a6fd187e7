@@ -1,0 +1,70 @@
+.changeset/project-stats-fullscreen-modal.md
+  s_15a704031a967b::t_51f27e4a6e36c8 5
+  s_15a704031a967b::t_6b8efe7cf9320a 1-4
+apps/web/src/Mobile.jsx
+  s_15a704031a967b::t_91c9e18ba75eac 959,961-962
+apps/web/src/i18n.js
+  s_15a704031a967b::t_90d9e1004c3397 11163-11173,11175-11182
+  s_15a704031a967b::t_8d05d209950958 11174
+apps/web/src/global.css
+  s_15a704031a967b::t_40e3d34cba0533 684
+apps/web/src/components/dashboard/AppHeader.module.css
+  s_15a704031a967b::t_eefc8975ce5d2f 352-354,359,368
+  s_15a704031a967b::t_f4bb8d4aceee4c 291-314
+  s_15a704031a967b::t_11abc0d3111f75 390,392-398
+  s_15a704031a967b::t_21ac22fec3b49e 342,345-351,358,360,365-367,369,379,391
+  s_15a704031a967b::t_1fceb6d63a8b12 343-344
+apps/web/test/modal-mask.test.js
+  s_15a704031a967b::t_d998dd546c4729 32
+  s_15a704031a967b::t_8469bd34f4df47 42,79,83
+apps/web/test/project-stats-fullscreen.test.js
+  s_15a704031a967b::t_e4d6fdb5046826 156-158
+  s_15a704031a967b::t_fc96cca65e2c84 6-7,79-89,113-117,124,126-127,129
+  s_15a704031a967b::t_53856613d1b5fc 47,49-52,63-64
+  s_15a704031a967b::t_7c03b4a7683860 1-5,8-46,48,53-62,65-78,119-123,125,128,130-132,134-136,139-140,143,149-155,159-161
+  s_15a704031a967b::t_3fe9910134e147 90-112
+  s_15a704031a967b::t_e368f8b67419f8 118
+  s_15a704031a967b::t_3611bcddcb8dbd 133,137-138,141-142,144-148
+apps/web/src/utils/modalMask.js
+  s_15a704031a967b::t_4ee131577f4871 1,3-4
+apps/web/src/components/chat/ChatView.module.css
+  s_15a704031a967b::t_5d83773540aac7 330
+apps/web/test/new-ui-i18n.test.js
+  s_15a704031a967b::t_f1f1b9995e843b 203-204
+apps/web/src/components/dashboard/AppHeader.jsx
+  s_15a704031a967b::t_a8475da9117909 1529-1534,1537
+  s_15a704031a967b::t_32cc953d7015cd 25
+  s_15a704031a967b::t_b0d6facea701f0 2710-2713,2716-2728,2730-2733
+  s_15a704031a967b::t_9365780768731e 1874-1875,1916
+  s_15a704031a967b::t_eda80c19c41752 1535-1536,1538-1548
+  s_15a704031a967b::t_0959f8501e5939 1768-1772
+  s_15a704031a967b::t_b974405c709462 1392-1395
+history.md
+  s_212f8332e1010e::t_9d33e4433e3e1d 7-8
+  s_15a704031a967b::t_f362cbc6f63080 9
+  s_15a704031a967b::t_4932d2764cc204 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "498504f8d831445d51c336a1c931714a6fd187e7",
+  "prompts": {},
+  "sessions": {
+    "s_15a704031a967b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e95ac579-b665-4aee-a13b-0dcb21725e78",
+        "model": "k3"
+      },
+      "human_author": null
+    },
+    "s_212f8332e1010e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "474260f8-5683-454e-9278-b1959a6bf18d",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
