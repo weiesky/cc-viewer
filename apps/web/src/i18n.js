@@ -11877,6 +11877,26 @@ const i18nData = {
     "tr": "Sıra dolu — mesaj sıraya eklenmedi. Daha sonra tekrar deneyin.",
     "uk": "Черга заповнена — повідомлення не додано. Спробуйте пізніше."
   },
+  "ui.chatInput.queueTypeChat": {
+    "zh": "对话",
+    "en": "Chat",
+    "zh-TW": "對話",
+    "ko": "대화",
+    "ja": "チャット",
+    "de": "Chat",
+    "es": "Chat",
+    "fr": "Chat",
+    "it": "Chat",
+    "da": "Chat",
+    "pl": "Czat",
+    "ru": "Чат",
+    "ar": "محادثة",
+    "no": "Chat",
+    "pt-BR": "Chat",
+    "th": "แชท",
+    "tr": "Sohbet",
+    "uk": "Чат"
+  },
   "ui.chatInput.hintTab": {
     "zh": "Tab 接受建议",
     "en": "Tab to accept suggestion",

@@ -1137,6 +1137,140 @@
   color: var(--text-secondary);
 }
 
+/* Queue-bubble display adornments (display-only): type tag, attachment thumbnails and
+   file chips parsed from the flattened queue text (summarizeQueuedPromptForDisplay). */
+
+/* Type tag pill — same sizing as the restored chip; UltraPlan is the solid primary
+   variant (userPromptNavBadgeUltraplan palette: a fixed blue in both themes, so the
+   text is hard-coded white for contrast), plain prompts get a muted outline. The
+   transparent border keeps both variants the same height; the tag may shrink (and
+   ellipsize) on crowded narrow rows instead of pushing the action buttons out. */
+.queueBubbleTypeTag {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.queueBubbleTypeTagUltraplan {
+  composes: queueBubbleTypeTag;
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.queueBubbleTypeTagChat {
+  composes: queueBubbleTypeTag;
+  color: var(--text-tertiary);
+  border-color: var(--border-light);
+}
+
+/* Attachment strip: shrinks (and clips trailing items) before the action buttons ever
+   move; the edit modal always shows the full list. */
+.queueBubbleAttachments {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.queueBubbleThumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid var(--border-light);
+  cursor: pointer;
+}
+
+/* "+k" overflow marker when the attachment strip is render-capped; a row-level sibling
+   of the (clipped) strip, so it survives overflow. Same chip chrome as the file chip. */
+.queueBubbleMoreChip {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  white-space: nowrap;
+}
+
+.queueBubbleThumbFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  flex: none;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+}
+
+/* ImagePlaceholderIcon swaps its default class wholesale — redeclare size/color. */
+.queueBubbleThumbFallbackIcon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.queueBubbleFileChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 110px;
+  flex: 0 1 auto;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+}
+
+.queueBubbleFileChip svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.queueBubbleFileName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Enlarged preview inside the hover popover (original image, capped to the viewport;
+   dvh so an open mobile keyboard shrinks the cap instead of clipping the preview). */
+.queueBubbleThumbPreview {
+  display: block;
+  max-width: min(400px, 80vw);
+  max-height: min(400px, 50dvh);
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+/* Narrow rows: cap the strip to ~3 thumbs so the tag + restored chip + buttons never
+   push the message text out of the row. */
+@media (max-width: 768px) {
+  .queueBubbleAttachments {
+    max-width: 76px;
+  }
+}
+
 /* "Send now" pill — same palette as the composer send button (.sendBtn:
    --text-white on --bg-base-pure), fully rounded ends to sit snugly inside the bubble. */
 .queueBubbleSendNow {

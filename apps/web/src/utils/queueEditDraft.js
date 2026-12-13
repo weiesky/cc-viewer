@@ -1,4 +1,5 @@
-// queueEditDraft.js — parse/serialize helpers for re-editing a queued prompt.
+// queueEditDraft.js — parse/serialize helpers for re-editing a queued prompt, plus a
+// display-only projection (summarizeQueuedPromptForDisplay) for the floating queue bubbles.
 //
 // A queued item stores ONLY the flattened text the composer produced at enqueue time
 // (ChatView.handleInputSend): any staged attachments were injected as quoted absolute-path
@@ -38,6 +39,7 @@ import { ULTRAPLAN_VARIANTS, buildCustomTemplate, buildLocalUltraplan } from './
 import { isUltraplanText } from '@ccv/core/contentFilter';
 import { composeOutgoingText } from './slashCommandMenu.js';
 import { IMAGE_EXTS } from './userImageRefs.js';
+import { reportSwallowed } from './errorReport.js';
 
 export const QUEUE_EDIT_MAX_LEN = 20000; // mirrors queue-store MAX_PERSIST_TEXT_LEN
 
@@ -147,6 +149,22 @@ function _sortedTemplates(customExperts) {
 }
 
 /**
+ * Match the leading UltraPlan template wrapper (buildLocalUltraplan output layout:
+ * `template + "\n\n" + userInput`). Returns the matched template entry plus the text
+ * after the wrapper (join separator already stripped), or null when no known template
+ * (built-in or live custom expert) prefixes the text.
+ */
+function _matchUltraplanTemplate(text, customExperts) {
+  for (const t of _sortedTemplates(customExperts)) {
+    if (!text.startsWith(t.template)) continue;
+    let rest = text.slice(t.template.length);
+    if (rest.startsWith('\n\n')) rest = rest.slice(2); // buildLocalUltraplan join separator
+    return { template: t, rest };
+  }
+  return null;
+}
+
+/**
  * Parse a queued prompt back into an editable draft.
  * @param {string} rawText the queued item's flattened text
  * @param {{ customExperts?: Array<{id:string,title:string,content:string}> }} [opts]
@@ -169,17 +187,15 @@ export function parseQueuedPromptForEdit(rawText, opts = {}) {
 
   // UltraPlan: a recognizable template wrapper at index 0.
   if (isUltraplanText(text)) {
-    for (const t of _sortedTemplates(customExperts)) {
-      if (!text.startsWith(t.template)) continue;
-      let rest = text.slice(t.template.length);
-      if (rest.startsWith('\n\n')) rest = rest.slice(2); // buildLocalUltraplan join separator
-      const { attachments, text: prompt } = extractEdgePathTokens(rest, 'leading');
+    const match = _matchUltraplanTemplate(text, customExperts);
+    if (match) {
+      const { attachments, text: prompt } = extractEdgePathTokens(match.rest, 'leading');
       return {
         mode: 'ultraplan',
-        variant: t.variant,
+        variant: match.template.variant,
         prompt,
         files: attachments.map((a) => ({ name: _basename(a.path), path: a.path })),
-        templateContent: t.customContent != null ? t.customContent : undefined,
+        templateContent: match.template.customContent != null ? match.template.customContent : undefined,
       };
     }
     // Unrecognizable wrapper → plain mode with the raw text intact (lossless).
@@ -195,6 +211,62 @@ export function parseQueuedPromptForEdit(rawText, opts = {}) {
   const { attachments, text: bodyRest } = extractEdgePathTokens(rest, isSlash ? 'trailing' : 'leading');
   const combined = quote + bodyRest;
   return { mode: 'plain', text: combined, attachments };
+}
+
+/**
+ * Display-only projection of a queued prompt for the floating bubble: strips the
+ * attachment path tokens and the UltraPlan template wrapper so the bubble can render
+ * `[UltraPlan]? [thumb|chip]… cleaned text` instead of the flattened raw string.
+ * Pure and byte-safe: never throws, and falls back to the raw text whenever the layout
+ * is not recognized (worst case the bubble shows exactly what it shows without this).
+ * The edit path (parseQueuedPromptForEdit / buildEditedQueueText) is untouched and
+ * stays byte-lossless — this projection only affects what the bubble paints.
+ *
+ * @param {string} rawText the queued item's flattened text
+ * @param {{ customExperts?: Array<{id:string,content:string}> }} [opts]
+ * @returns {{ isUltraplan: boolean, body: string,
+ *             attachments: Array<{path:string, name:string, isImage:boolean}> }}
+ */
+export function summarizeQueuedPromptForDisplay(rawText, opts = {}) {
+  const asPlain = (body) => ({ isUltraplan: false, body, attachments: [] });
+  if (typeof rawText !== 'string' || !rawText) return asPlain('');
+  try {
+    const customExperts = Array.isArray(opts.customExperts) ? opts.customExperts : [];
+    const toDisplay = (atts) => atts.map((a) => {
+      const name = _basename(a.path);
+      return { path: a.path, name, isImage: IMAGE_EXTS.test(name) };
+    });
+
+    // An UltraPlan prompt is produced by buildLocalUltraplan, so its wrapper starts at
+    // index 0. isUltraplanText alone also matches the marker mid-text (e.g. quoted
+    // prose) — those stay plain and untagged.
+    if (/^<system-reminder>/i.test(rawText) && isUltraplanText(rawText)) {
+      const match = _matchUltraplanTemplate(rawText, customExperts);
+      if (match) {
+        const { attachments, text } = extractEdgePathTokens(match.rest, 'leading');
+        return { isUltraplan: true, body: text, attachments: toDisplay(attachments) };
+      }
+      // Unrecognized wrapper (the custom expert was deleted after enqueueing, or a
+      // hand-written one): keep the tag and cut at the wrapper's closing tag when the
+      // enqueue layout (wrapper + "\n\n" + input) holds; otherwise keep the raw text.
+      const close = /<\/system-reminder>(?:\r?\n){2}/i.exec(rawText);
+      if (close) {
+        const { attachments, text } = extractEdgePathTokens(rawText.slice(close.index + close[0].length), 'leading');
+        return { isUltraplan: true, body: text, attachments: toDisplay(attachments) };
+      }
+      return { isUltraplan: true, body: rawText, attachments: [] };
+    }
+
+    // Plain: a leading quote block is preserved verbatim; attachment tokens are a
+    // leading run for ordinary prompts and a trailing run for slash commands.
+    const { quote, rest } = extractLeadingQuoteBlock(rawText);
+    const isSlash = /^\s*\//.test(rest);
+    const { attachments, text } = extractEdgePathTokens(rest, isSlash ? 'trailing' : 'leading');
+    return { isUltraplan: false, body: quote + text, attachments: toDisplay(attachments) };
+  } catch (err) {
+    reportSwallowed('queue-summary.display', err);
+    return asPlain(rawText);
+  }
 }
 
 /**
