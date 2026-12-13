@@ -74,6 +74,35 @@ describe('AppBase — per-session proxy wiring', () => {
     const attachStart = appBase.indexOf('_applyViewAttach = ');
     assert.ok(attachStart >= 0 && appBase.slice(attachStart, attachStart + 3600).includes('this._loadProxyProfiles('), '_applyViewAttach reloads the attached view');
   });
+  it('reloads the proxy view after a close rebound / launch rebind (no stale workspace residue)', () => {
+    // Regression: closing the bound workspace rebinds to a survivor and broadcasts
+    // workspace_started — the handler must reload the NEW workspace's proxy view, otherwise
+    // the chip keeps showing the just-closed workspace's value until a manual refresh.
+    const rebound = appBase.indexOf("{ reason: 'rebound', forceCold: true }");
+    assert.ok(rebound >= 0 && appBase.slice(rebound, rebound + 400).includes("this._loadProxyProfiles(null, { force: true })"), 'rebound branch force-reloads the survivor workspace view');
+    const launchRebind = appBase.indexOf("{ reason: 'launch-rebind', overlay: false, forceCold: true }");
+    assert.ok(launchRebind >= 0 && appBase.slice(launchRebind, launchRebind + 400).includes("this._loadProxyProfiles(null, { force: true })"), 'launch-rebind branch force-reloads the newly-bound workspace view');
+  });
+  it('refines the boot-time global value once the bound instance is addressable', () => {
+    // The componentDidMount fetch is parameterless (global); handleLiveProjectsChange must
+    // re-resolve against the bound instance once the Header reports it (PTY degrades to the
+    // workspace effective value), so a first entry never sticks on the global default.
+    const hook = appBase.indexOf('handleLiveProjectsChange = ');
+    assert.ok(hook >= 0 && appBase.slice(hook, hook + 2000).includes('this._loadProxyProfiles(this._proxyInstanceKey())'), 'handleLiveProjectsChange refines the bound view');
+  });
+  it('handleProxyProfileChange re-fetches the server-resolved value instead of adopting last-write', () => {
+    // Regression: the POST handler must NOT conditionally adopt resp.active by scope (last-write-wins);
+    // it force re-loads the current view's effective value so the chip always follows the server.
+    const handler = appBase.indexOf('handleProxyProfileChange = ');
+    assert.ok(handler >= 0 && appBase.slice(handler, handler + 2500).includes('this._loadProxyProfiles(undefined, { force: true })'), 'POST handler force re-loads the current view');
+    assert.ok(!appBase.includes('adoptActive'), 'no last-write-wins adopt logic remains');
+  });
+  it('dedupes recurring loads for the same resolved key (5s poll stays cheap)', () => {
+    // The live-projects poll fires handleLiveProjectsChange every 5s; the loader must skip a
+    // re-fetch when the resolved key is unchanged, while explicit reloads pass force to bypass.
+    assert.ok(appBase.includes('this._lastProxyViewKey'), 'tracks the last loaded view key');
+    assert.ok(appBase.includes('if (!force && instanceKey === this._lastProxyViewKey) return;'), 'skips same-key loads unless forced');
+  });
   it('the SSE handler ignores a frame addressed to a different session and re-fetches as truth', () => {
     assert.ok(appBase.includes('data.instanceKey && data.instanceKey !== myKey'), 'drops other-session frames');
     assert.ok(appBase.includes('this._loadProxyProfiles(myKey)'), 're-fetches the current session view');

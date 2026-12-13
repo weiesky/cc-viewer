@@ -163,10 +163,12 @@ class AppBase extends React.Component {
 
   constructor(props) {
     super(props);
-    // Per-session proxy caches: instanceKey → that session's resolved active id (display),
-    // and a monotonic sequence guarding _loadProxyProfiles against out-of-order responses.
-    this._proxyActiveByInstance = new Map();
+    // Monotonic sequence guarding _loadProxyProfiles against out-of-order responses, plus the
+    // last instanceKey a load was issued for — lets the 5s live-projects poll skip re-fetching
+    // when the resolved view key hasn't changed (the boot fetch is parameterless/global, so the
+    // first bound-view refine on null→key must still fire).
     this._proxyLoadSeq = 0;
+    this._lastProxyViewKey = undefined;
     // 从 localStorage 恢复缓存倒计时
     const savedExpireAt = parseInt(localStorage.getItem('ccv_cacheExpireAt'), 10) || null;
     const savedCacheType = localStorage.getItem('ccv_cacheType') || null;
@@ -302,10 +304,6 @@ class AppBase extends React.Component {
       // （main=Default 且官方端点时分配区隐藏、存储分配休眠）。两者均由 GET /api/proxy-profiles 下发。
       proxyRoles: { subagent: 'follow', teammate: 'follow' },
       proxyOfficialDefault: true,
-      // Per-session proxy: the global default (profile.json.active) and whether the
-      // currently-viewed session has its own binding. Drive the ProxyModal scope UI.
-      globalProxyActiveId: 'max',
-      proxySessionScoped: false,
       // 代理重试配置（GET /api/retry-config 注入；SSE 'retry_config' 刷新）
       retryConfig: null,
       retryDefaults: null,
@@ -906,6 +904,11 @@ class AppBase extends React.Component {
     // (single-session bound views included), so _proxyInstanceKey can address it.
     this._boundInstanceKey = (typeof currentInstanceKey === 'string' && currentInstanceKey) ? currentInstanceKey : null;
     if (this.state.boundInstance !== this._boundInstance) this.setState({ boundInstance: this._boundInstance });
+    // Refine the proxy view once the bound session is addressable: the boot-time fetch is
+    // parameterless (global), so on the bound view re-resolve against this instance — PTY has
+    // no key and degrades to the workspace effective value. Guarded by _proxyLoadSeq and only
+    // when the bound view is shown (no parallel/attach view overriding it).
+    if (!this.state.viewedProject && !this.state.attachedSid) this._loadProxyProfiles(this._proxyInstanceKey());
     const vp = this.state.viewedProject;
     if (!vp || this.state.resumeSwitch) return;
     // viewOnly (deep-link): a read-only historical view needs no live PTY — do
@@ -1152,6 +1155,18 @@ class AppBase extends React.Component {
     }
     this._maintainPinState(prevState);
     this._maintainDeepLinkHash(prevState);
+    this._maintainProxyView();
+  }
+
+  // Reactive proxy-view reload: whenever the EFFECTIVE view key changes — the resolved instance
+  // key (SDK per-session vs PTY null) or the bound project — re-fetch the proxy view once. This
+  // is the single converged side effect for view migrations (workspace switch, instance refine,
+  // attach/detach); explicit reloads after a write / rebound / SSE stay force-issued at their
+  // call sites. Dedup inside _loadProxyProfiles (same resolved key skipped) makes this cheap.
+  _maintainProxyView() {
+    const key = this._proxyInstanceKey();
+    if (key === this._lastProxyViewKey) return;
+    this._loadProxyProfiles(key);
   }
 
   // 维护 pin：过滤开启时始终把 pin 跟随到「当前会话」（= 最新会话的稳定 id）；切项目重 hydrate；
@@ -1942,45 +1957,30 @@ class AppBase extends React.Component {
       .then(data => this.setState({ userProfile: data }))
       .catch(() => { });
 
-    // 获取 proxy profile 配置
-    fetch(apiUrl('/api/proxy-profiles'))
-      .then(res => res.json())
-      .then(data => {
-        if (!data.profiles) return;
-        let activeId = data.active || 'max';
+    // Fetch the proxy profile config (bound view's global effective value; refined per-instance by
+    // handleLiveProjectsChange). Routed through _loadProxyProfiles so it joins the out-of-order
+    // guard — never races the refine GET as a second unordered writer. onData only does the boot
+    // auto-match: when the active is Default and the launch config matches a proxy profile
+    // (origin + apiKey + model), pin to that profile.
+    this._loadProxyProfiles(null, {
+      onData: (data) => {
         const dc = data.defaultConfig;
-        // 如果当前是 Default 且启动配置匹配了某个 proxy profile（origin + apiKey + model），自动指定到那一项
-        if (activeId === 'max' && dc?.origin) {
-          const match = data.profiles.find(p => {
-            if (p.id === 'max' || !p.baseURL) return false;
-            try {
-              if (new URL(p.baseURL).origin !== dc.origin) return false;
-            } catch { return false; }
-            // apiKey 匹配（mask 格式比较：都取后 4 位）
-            if (dc.apiKey && p.apiKey) {
-              const dcTail = dc.apiKey.slice(-4);
-              const pTail = p.apiKey.slice(-4);
-              if (dcTail !== pTail) return false;
-            }
-            // model 匹配（主模型优先，回退老 activeModel）
-            const pModel = p.ANTHROPIC_MODEL || p.activeModel;
-            if (dc.model && pModel && dc.model !== pModel) return false;
-            return true;
-          });
-          if (match) {
-            activeId = match.id;
-            this.handleProxyProfileChange({ active: match.id, profiles: data.profiles, scope: 'global' });
+        if ((data.active || 'max') !== 'max' || !dc?.origin || !Array.isArray(data.profiles)) return;
+        const match = data.profiles.find(p => {
+          if (p.id === 'max' || !p.baseURL) return false;
+          try {
+            if (new URL(p.baseURL).origin !== dc.origin) return false;
+          } catch { return false; }
+          if (dc.apiKey && p.apiKey) {
+            if (dc.apiKey.slice(-4) !== p.apiKey.slice(-4)) return false;
           }
-        }
-        this.setState({
-          proxyProfiles: data.profiles, activeProxyId: activeId, defaultConfig: dc || null,
-          // 条件合并：GET 失败回退路径不带 roles/officialDefault，不能覆盖本地默认
-          ...(data.roles ? { proxyRoles: data.roles } : {}),
-          ...(typeof data.officialDefault === 'boolean' ? { proxyOfficialDefault: data.officialDefault } : {}),
-          ...(typeof data.globalActive === 'string' ? { globalProxyActiveId: data.globalActive } : {}),
+          const pModel = p.ANTHROPIC_MODEL || p.activeModel;
+          if (dc.model && pModel && dc.model !== pModel) return false;
+          return true;
         });
-      })
-      .catch(() => { });
+        if (match) this.handleProxyProfileChange({ active: match.id, profiles: data.profiles, scope: 'global' });
+      },
+    });
 
     // 获取代理重试配置（mode/interval/maxRetries 等，运行时热切换）
     fetch(apiUrl('/api/retry-config'))
@@ -3726,6 +3726,9 @@ class AppBase extends React.Component {
           // and the heartbeat is alive), so the rebind must bypass the warm gate to open a fresh,
           // correctly-stamped connection — otherwise the bound tab stays blank on a dead feed.
           this._activateScope({ sid: null, project: null, instance: null }, { reason: 'rebound', forceCold: true });
+          // Reload the survivor workspace's proxy view — the previous value still reflects the
+          // just-closed workspace. null = bound view (server resolves the effective value).
+          this._loadProxyProfiles(null, { force: true });
         } else if (boundView) {
           // Bound view: re-scope COLD when this connection's server-side stamp
           // is now stale — the scope-filtered reload no longer targets stale
@@ -3749,6 +3752,9 @@ class AppBase extends React.Component {
             // and the heartbeat is alive), so the rebind must bypass the warm
             // gate to open a fresh, correctly-stamped connection.
             this._activateScope({ sid: null, project: null, instance: null }, { reason: 'launch-rebind', overlay: false, forceCold: true });
+            // Reload the newly-bound workspace's proxy view (server already re-bound before the
+            // broadcast), so the chip doesn't linger on the previous workspace's value.
+            this._loadProxyProfiles(null, { force: true });
           }
         } else {
           // Project-level view of the LAUNCHED project: its own ?project stamp
@@ -3898,8 +3904,6 @@ class AppBase extends React.Component {
     if (!this._isRenderedChannel(channel)) return; // global frame — rendered view only
     try {
       const data = JSON.parse(event.data);
-      // 全局默认变更：更新 globalProxyActiveId（不影响已激活会话的 sessionScoped 选择）。
-      if (typeof data.globalActive === 'string') this.setState({ globalProxyActiveId: data.globalActive });
       // 会话作用域帧只影响被寻址的实例；若它不是当前正在看的会话，忽略其 active。
       const myKey = this._proxyInstanceKey();
       if (data.instanceKey && data.instanceKey !== myKey) return;
@@ -4908,24 +4912,29 @@ class AppBase extends React.Component {
     return null;
   };
 
-  // Fetch proxy profiles, optionally resolved for a specific session instance. A sequence
-  // guard prevents a slower earlier response from clobbering a newer view's result.
-  _loadProxyProfiles = (instanceKey = this._proxyInstanceKey()) => {
+  // Fetch proxy profiles, optionally resolved for a specific session instance. Pass an
+  // instanceKey to resolve that session's view, `null` to force the bound-view (workspace
+  // effective) value, or omit to follow the current view via _proxyInstanceKey(). A sequence
+  // guard prevents a slower earlier response from clobbering a newer view's result. Loads for
+  // the SAME resolved key as the previous call are skipped — callers on a recurring poll (the
+  // 5s live-projects report) stay cheap; use force to bypass (explicit reloads after a write or
+  // a workspace migration, where the same key must be re-read).
+  _loadProxyProfiles = (instanceKey = this._proxyInstanceKey(), { force = false, onData = null } = {}) => {
+    if (!force && instanceKey === this._lastProxyViewKey) return;
+    this._lastProxyViewKey = instanceKey;
     const seq = ++this._proxyLoadSeq;
     const q = instanceKey ? `?instanceKey=${encodeURIComponent(instanceKey)}` : '';
     fetch(apiUrl('/api/proxy-profiles' + q))
       .then(res => res.json())
       .then(data => {
         if (!data.profiles || seq !== this._proxyLoadSeq) return;
-        if (instanceKey) this._proxyActiveByInstance.set(instanceKey, data.active);
+        if (onData) onData(data);
         this.setState({
           proxyProfiles: data.profiles,
           activeProxyId: data.active || 'max',
           defaultConfig: data.defaultConfig || null,
           ...(data.roles ? { proxyRoles: data.roles } : {}),
           ...(typeof data.officialDefault === 'boolean' ? { proxyOfficialDefault: data.officialDefault } : {}),
-          ...(typeof data.globalActive === 'string' ? { globalProxyActiveId: data.globalActive } : {}),
-          ...(typeof data.sessionScoped === 'boolean' ? { proxySessionScoped: data.sessionScoped } : {}),
         });
       })
       .catch(() => { });
@@ -4948,25 +4957,17 @@ class AppBase extends React.Component {
     })
       .then(r => r.json())
       .then((resp) => {
-        // roles 条件合并 + 深合并：调用点可能只提交单个角色 key（防陈旧全量覆盖），
-        // 本地 state 按 key 并入而不是整体替换；不带 roles 的调用点（自动匹配/激活/保存）
-        // 保留现值（与服务端合并语义一致）。
-        const respScope = typeof resp?.scope === 'string' ? resp.scope : null;
-        // Adopt the returned active only when it matches this POST's own scope — a session
-        // write updates the session view; a roles-only (undefined active) response adopts the
-        // caller-intended active. A global-scoped write must NOT overwrite a session view.
-        const adoptActive = typeof resp?.active === 'string'
-          && (respScope === 'session' || (!respScope && typeof data.active === 'string'));
+        // Merge roles per key (a single-key submit must not clear the other role). active/scope
+        // always follow the server's resolution of the CURRENT view — re-fetch the effective
+        // value rather than guessing from this POST's scope whether to adopt it.
         this.setState({
           proxyProfiles: data.profiles,
-          ...(adoptActive ? { activeProxyId: resp.active } : {}),
           ...(data.roles ? { proxyRoles: { ...this.state.proxyRoles, ...data.roles } } : {}),
-          ...(typeof resp?.globalActive === 'string' ? { globalProxyActiveId: resp.globalActive } : {}),
-          ...(typeof resp?.scope === 'string' ? { proxySessionScoped: resp.scope === 'session' } : {}),
         });
-        // 持久化回执:session 切换在内存生效但没落盘(磁盘满/无权限/IM 模式/无实例)时,
-        // 重启后不会恢复——给一行轻提示,避免"以为留了其实没留"。
-        if (respScope === 'session' && resp?.persisted === false) {
+        this._loadProxyProfiles(undefined, { force: true });
+        // A session switch applied in memory but not persisted (disk full / no perm / IM mode /
+        // no instance) won't survive a restart — surface a one-line hint.
+        if (resp?.scope === 'session' && resp?.persisted === false) {
           try { message.info(t('ui.proxy.sessionPickNotPersisted')); } catch { }
         }
       })

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(web): **修复代理热切换在多工作区下的残留/错乱** — 关闭工作区回退（rebound）与启动重绑（launch-rebind）后，代理 chip 残留刚关闭工作区的值；首次进入/刷新时 chip 停留在全局默认而非当前工作区。现：rebound / launch-rebind 分支强制重载新工作区视图；`handleLiveProjectsChange` 在 bound 实例可寻址后精修为该会话值（PTY 退化为工作区 effective);`handleProxyProfileChange` 去掉 last-write-wins adopt，改为写后以服务端对当前视图的解析重取。代理加载收敛为统一入口 `_loadProxyProfiles`：同键去重（5s 轮询不重复发请求）、序号防乱序覆盖 boot 与全部切换路径，并新增 `componentDidUpdate` 的 `_maintainProxyView` 作为视图迁移的统一响应式兜底；删除死缓存 `_proxyActiveByInstance` 与无消费方的死 state `globalProxyActiveId`/`proxySessionScoped`。Coverage: `proxy-session-scope.test.js`。
+
 - feat(web): **排队气泡展示优化** — UltraPlan 消息打 `[UltraPlan]` 实心徽章、普通消息打 `[对话]` 描边徽章；图片附件显示 22px 懒加载缩略图，hover（触屏点击）弹出原图小浮窗（加载失败降级为图片占位图标）；其他文件显示回形针图标 + 文件名 chip（tooltip 为完整路径，超 6 个附件由行内 `+k` 徽章收尾，tooltip 列出被收起的文件名）；可见文本剥离附件路径 token 与 UltraPlan 模板 wrapper（新增纯函数 `summarizeQueuedPromptForDisplay`，编辑链路保持字节无损）。新增词条 `ui.chatInput.queueTypeChat`。Coverage: `queue-bubble-display.test.js`, `queue-edit-draft.test.js`, `new-ui-i18n.test.js`, `queue-bubbles.test.js`, `queue-edit.test.js`。
 
 - fix(server): **修复 SDK 代理热切换重启后偶现被改回旧代理（session-pick 被 reconcile 覆盖）** — 上一个修复把 session 选择持久化到 `session-pick.json`，但它 seed 进内存的绑定仍是 `seed` 血统，启动约 1.5s 后 profile.json 凭证迁移重写触发 `_loadProxyProfile` → reconcile，把它重对齐回工作区默认文件（active-profile.json）里的旧选择。现把 pick 在每次 reconcile 后钉（pin）为 `user` 血统，reconcile 永远不再触碰；无 pick 的工作区保留原有 seed 自愈语义。Coverage: `proxy-session-seed-reseed.test.js`, `proxy-session-registry.test.js`。
