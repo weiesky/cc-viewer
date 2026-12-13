@@ -163,6 +163,27 @@ export function isSeedOriginBinding(entry) {
   return !!entry && entry.origin === 'seed';
 }
 
+// Pin the workspace's session-pick onto the session so it survives reconcile. A binding
+// seeded from session-pick.json is stored with origin 'seed', which makes it
+// indistinguishable from a workspace-default seed — so the next `_loadProxyProfile` →
+// `reseedSeedOriginBindings` (fired e.g. by the boot-time profile.json vault-migration
+// rewrite ~1.5s after start) would silently re-align it back to the workspace default
+// (active-profile.json), resurrecting the very value the pick was meant to override.
+// Re-writing the SAME pick value with origin 'user' exempts it from reconcile (reseed
+// only touches 'seed' entries), pinning the user's choice for the life of the session.
+// Idempotent: a binding already holding this exact pick as 'user' is left untouched; a
+// DIFFERENT explicit 'user' choice (made after the pick was persisted) is never
+// clobbered. Returns true when the binding now holds the pick with origin 'user'.
+export function pinSessionProxyPick(instanceKey, { main, roles } = {}) {
+  if (!isValidInstanceKey(instanceKey)) return false;
+  if (typeof main !== 'string' || !main) return false;
+  const existing = _byInstance.get(instanceKey);
+  if (existing && existing.origin === 'user' && existing.main === main) return true; // already pinned
+  if (existing && existing.origin === 'user') return false; // a live explicit choice wins
+  // Carry the existing workspace tag forward exactly like a user write does.
+  return _writeBinding(instanceKey, { main, roles }, 'user', existing?.workspace);
+}
+
 // Re-align seed-origin bindings to the workspace's current { main, roles }. Only entries
 // seeded from a workspace are updated; explicit 'user' choices and provenance-less entries
 // are left untouched. When `workspace` is given, only bindings belonging to it change.

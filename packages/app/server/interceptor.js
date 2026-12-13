@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, basename, resolve, sep } from 'node:path';
 import { LOG_DIR } from '../findcc.js';
 import { assembleStreamMessage, createStreamAssembler, isAnthropicApiPath, isMainAgentRequest, replaceTopLevelModel, replaceTopLevelSystem, injectOutputConfigEffort, resolveProfileModel, extractAgentSpawnPairs, classifyProxyRole, resolveRoleProfile, resolveSessionMainProfile, resolveSessionRoleProfile, normalizeRoles, mergeActivePayload } from './lib/interceptor-core.js';
-import { registerGlobalDefaultProvider, registerSeedProvider, getSessionProxy, reseedSeedOriginBindings } from './lib/proxy-session-registry.js';
+import { registerGlobalDefaultProvider, registerSeedProvider, getSessionProxy, reseedSeedOriginBindings, seedSessionProxyProfile, pinSessionProxyPick } from './lib/proxy-session-registry.js';
 import { V2Writer } from './lib/v2/v2-writer.js';
 import { reportSwallowed } from './lib/error-report.js';
 import { latestMainSessionDir, sessionHasMainTurn, sessionHasCompletedMainTurn } from './lib/v2/session-select.js';
@@ -549,6 +549,10 @@ function _loadProxyProfile() {
     // workspace file itself is unreadable — re-seeding to the global default in either case
     // would just downgrade the bindings and flap back once the file recovers.
     if (!ws.unreadable) _reconcileSeedBindings(activeId);
+    // Re-assert the workspace's session-pick AFTER reconcile. The pick-seeded binding is
+    // 'seed'-origin, so reconcile just re-aligned it to the workspace default above; pinning
+    // it (origin 'user') restores the pick and exempts it from every future reconcile.
+    _pinSessionPickBinding();
   } catch (err) {
     _activeProfile = null;
     _globalDefaultId = 'max';
@@ -576,6 +580,46 @@ function _reconcileSeedBindings(activeId) {
     );
   } catch (err) {
     reportSwallowed('proxy-profile.reseed-session-bindings', err);
+  }
+}
+
+// Re-assert the workspace's session-pick onto the active session after every profile load.
+// A pick-seeded binding is 'seed'-origin, so `_reconcileSeedBindings` (above) re-aligns it to
+// the workspace default on every load — e.g. the boot-time profile.json vault-migration
+// rewrite fires the watchFile ~1.5s after start and silently resurrects the workspace default
+// (kimi2) over the user's pick (kimi). This pins the pick (origin 'user') so reconcile can
+// never touch it again. No-op unless the workspace actually has a pick (pick.activeId set);
+// when there is no pick the binding stays 'seed' and keeps the self-heal semantics.
+// Best-effort and fully non-throwing: any failure just leaves the pre-fix behavior.
+// sdk-manager is loaded lazily ONLY when a pick actually exists (never in a pick-less PTY
+// process), and async: the re-pin lands after the synchronous reconcile that precedes it, so
+// the pick always wins the race instead of being overwritten by it.
+let _sdkActivePrimaryKeyPromise = null;
+function _resolveActivePrimaryInstanceKey() {
+  if (!_sdkActivePrimaryKeyPromise) {
+    _sdkActivePrimaryKeyPromise = import('./lib/sdk-manager.js')
+      .then((m) => (typeof m.resolveBoundPrimaryInstanceKey === 'function' ? m.resolveBoundPrimaryInstanceKey : null))
+      .catch(() => null);
+  }
+  return _sdkActivePrimaryKeyPromise;
+}
+function _pinSessionPickBinding() {
+  try {
+    if (!_projectName) return;
+    const pick = _readSessionPick(_projectName);
+    if (!pick.activeId) return; // no pick (or roles-only pick) → keep 'seed' self-heal
+    Promise.resolve(_resolveActivePrimaryInstanceKey()).then((resolveKey) => {
+      try {
+        if (typeof resolveKey !== 'function') return;
+        const key = resolveKey(process.env.CCV_PROJECT_DIR || process.cwd());
+        if (!key) return; // no live primary session yet (its seed on init applies the pick)
+        pinSessionProxyPick(key, { main: pick.activeId, roles: pick.roles || undefined });
+      } catch (err) {
+        reportSwallowed('proxy-profile.session-pick-pin', err);
+      }
+    });
+  } catch (err) {
+    reportSwallowed('proxy-profile.session-pick-pin', err);
   }
 }
 
