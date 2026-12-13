@@ -1,5 +1,16 @@
 # cc-viewer
 
+## 1.9.49
+
+### Patch Changes
+
+- 498504f: feat(web): re-home Project Stats from the hamburger menu to a bottom-right [历史累计] entry in the token-stats (ring) hover popover, and replace the 400px side drawer with a near-fullscreen modal (1100px capped content column, responsive summary grid, centered loading/empty states). The hamburger item is removed (persisted pins become inert); the footer is appended by AppHeader's renderTokenStats and closes the popover before opening the modal.
+- c1a55e1: feat(web): queue bubbles show a [UltraPlan]/[对话] type tag pill, lazy image thumbnails with a hover (click on touch) preview popover, and paperclip file chips with a +k overflow chip instead of the raw flattened text (attachment paths and the UltraPlan template wrapper are stripped from the visible body via the new summarizeQueuedPromptForDisplay projection; the edit path stays byte-lossless).
+- ae848c8: refactor(web): queue bubbles no longer tag plain prompts with a [对话] pill — only UltraPlan prompts show the [UltraPlan] badge; the `ui.chatInput.queueTypeChat` i18n key and `.queueBubbleTypeTagChat` style are removed.
+  
+  fix(web): proxy chip no longer shows stale values across workspace switches — rebound/launch-rebind now force-reload the new workspace's view, `handleLiveProjectsChange` refines to the session value once addressable (PTY falls back to workspace effective), `handleProxyProfileChange` drops last-write-wins adopt and re-reads the server-resolved value after writes, and proxy loading converges on a single dedup'd `_loadProxyProfiles` with an ordered guard plus a `_maintainProxyView` componentDidUpdate backstop; the dead `_proxyActiveByInstance` cache and `globalProxyActiveId`/`proxySessionScoped` state are removed.
+- 7f91979: fix(server): keep a workspace's session-pick (session proxy hot-switch) from being silently reverted to the workspace default on restart. The pick is seeded into the live session as a 'seed'-origin binding, so the next `_loadProxyProfile` → reconcile (fired by the boot-time profile.json vault-migration rewrite ~1.5s after start) re-aligned it back to the workspace default file (active-profile.json), resurrecting the stale choice. The pick is now pinned (origin 'user') onto the active session right after each reconcile, so reconcile can never overwrite it again; workspaces without a pick keep the existing seed self-heal semantics.
+
 ## 1.9.48
 
 ### Patch Changes
