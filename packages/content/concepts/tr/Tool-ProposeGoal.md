@@ -41,3 +41,4 @@ Yalnızca kullanıcı bu sonucu konuşmanın başlarında açıkça ifade ettiğ
 
 - `condition`'ı kısa ve nesnel olarak kontrol edilebilir tutun — belirsiz hedefler ("make it better") amacı boşa çıkarır.
 - `ask_user=false` kesinlikle kullanıcının kendisinin ifade ettiği sonuçlarla sınırlıdır; bunun dışındaki her şey onay iletişim kutusundan geçmelidir.
+- Son sürümlerde `set_goal` olarak yeniden adlandırıldı (SDK giriş türü hâlâ `ProposeGoalInput`). Bkz. [set_goal](Tool-set_goal.md).

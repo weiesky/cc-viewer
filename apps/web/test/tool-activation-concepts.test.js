@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { ALL_TOOL_NAMES } from '../src/utils/toolCatalog.js';
 
-// 守卫:31 个有激活门槛的工具概念文档(18 语言)必须含本语言 Activation 章节,
-// 恰好一次、位于 When to Use 与 Parameters 之间;其余常开工具任何语言不得出现该章节。
-// 防止:门槛工具漏写/错位激活说明、常开工具误加章节、语言间章节漂移。
+// Guard: the 48 gated tool concept docs (18 locales) must contain the locale's Activation section
+// exactly once, positioned between When to Use and Parameters; always-on tools must not have one in any locale.
+// Prevents: gated tools missing/misplacing activation notes, always-on tools gaining one, per-locale heading drift.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CONCEPTS_DIR = join(ROOT, 'packages', 'content', 'concepts');
@@ -61,7 +61,7 @@ function firstIndexOf(text, variants) {
   return best;
 }
 
-// 31 个有门槛的工具(设计冻结清单);其余目录工具不得出现 Activation 章节。
+// The 48 gated tools (design-frozen list); no other catalog tool may contain an Activation section.
 const ACTIVATION_TARGETS = [
   'REPL',
   'TaskCreate', 'TaskGet', 'TaskUpdate', 'TaskList', 'TodoWrite',
@@ -72,6 +72,13 @@ const ACTIVATION_TARGETS = [
   'SuggestPluginInstall', 'SuggestSkills', 'ListPlugins', 'ListSkills',
   'ReadMcpResource', 'ReadMcpResourceDir', 'ListMcpResources',
   'ScheduleWakeup',
+  // Claude Code 2.1.346 additions — all conditionally registered (platform, env flag,
+  // session type, slash-command, or plan gated), so each carries an Activation section.
+  'PowerShell', 'SubagentHandback', 'DeferredToolPlaceholder',
+  'ArtifactData', 'ArtifactComments', 'ArtifactCheck',
+  'set_goal', 'SendToProjectContext', 'ShowOnboardingRolePicker', 'ShareOnboardingGuide',
+  'OfferChromeSetup',
+  'WaitForMcpServers', 'RefreshMcpTools', 'McpEvents', 'SearchSkills', 'SearchPlugins', 'propose_skills',
 ];
 
 function langDirs() {

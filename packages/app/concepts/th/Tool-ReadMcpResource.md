@@ -30,3 +30,4 @@ ReadMcpResource(server="github", uri="file:///repo/docs/architecture.md")
 
 - ใช้ `ListMcpResources` ก่อนหากไม่รู้ว่า server expose resource อะไรบ้าง ใช้ `ReadMcpResourceDir` สำหรับการแสดงรายการแบบ directory
 - รูปแบบ URI เป็นของแต่ละ server (`file://`, `https://`, รูปแบบกำหนดเอง) — ตรวจสอบว่า server เป้าหมาย advertise อะไร
+- เวอร์ชันปัจจุบันเรียก tool นี้ว่า `ReadMcpResourceTool` (มี suffix `Tool`)

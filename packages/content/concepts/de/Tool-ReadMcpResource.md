@@ -30,3 +30,4 @@ Gibt den Ressourceninhalt so zurück, wie er vom MCP-Server `github` bereitgeste
 
 - Verwenden Sie zuerst `ListMcpResources`, wenn Sie nicht wissen, welche Ressourcen ein Server bereitstellt; für verzeichnisartige Auflistungen `ReadMcpResourceDir` verwenden.
 - Das URI-Schema ist serverspezifisch (`file://`, `https://`, eigene Schemata) – prüfen Sie, was der Zielserver ankündigt.
+- Aktuelle Versionen benennen dieses Tool `ReadMcpResourceTool` (mit dem Suffix `Tool`).

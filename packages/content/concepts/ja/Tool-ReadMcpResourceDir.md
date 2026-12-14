@@ -30,3 +30,4 @@ ReadMcpResourceDir(server="filesystem", uri="file:///project/src/")
 
 - リソースをディレクトリとしてモデル化するサーバーのみがこれをサポートします。フラットなサーバーはエラーまたは空の一覧を返します — `ListMcpResources` にフォールバックしてください。
 - `ReadMcpResource` と組み合わせて、関連しそうなエントリに掘り下げてください。
+- 現在のバージョンでは、このツールは `ReadMcpResourceDirTool` (`Tool` サフィックス付き) という名前です。

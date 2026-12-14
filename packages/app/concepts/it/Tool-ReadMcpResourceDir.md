@@ -30,3 +30,4 @@ Restituisce le voci figlie che il server espone sotto quella URI di directory.
 
 - Solo i server che modellano le proprie risorse come directory lo supportano; i server piatti restituiranno un errore o un elenco vuoto — ripiega su `ListMcpResources`.
 - Combina con `ReadMcpResource` per approfondire le voci che sembrano rilevanti.
+- Le versioni attuali chiamano questo strumento `ReadMcpResourceDirTool` (con il suffisso `Tool`).

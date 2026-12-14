@@ -11,7 +11,7 @@ Gjengir en HTML- eller Markdown-fil som et Artifact — en privat nettside hoste
 
 ## Aktivering
 
-- Krever en Pro-, Max-, Team- eller Enterprise-plan med claude.ai-innlogging (`/login`).
+- Krever en Pro-, Max-, Ultra-, Team- eller Enterprise-plan med claude.ai-innlogging (`/login`).
 - Kun Anthropic API — ikke tilgjengelig på Amazon Bedrock, Google Cloud eller Microsoft Foundry.
 - Krever Claude Code ≥ 2.1.183 eller Desktop-appen ≥ 1.13576.0.
 - Deaktiver med innstillingen `disableArtifact` eller `CLAUDE_CODE_DISABLE_ARTIFACT=1`.

@@ -30,3 +30,4 @@ Returnerer de underposter, serveren eksponerer under den mappe-URI.
 
 - Kun servere, der modellerer deres ressourcer som mapper, understøtter dette; flade servere returnerer en fejl eller en tom liste — fald tilbage til `ListMcpResources`.
 - Kombinér med `ReadMcpResource` for at bore ned i de poster, der ser relevante ud.
+- Aktuelle versioner kalder dette værktøj `ReadMcpResourceDirTool` (med `Tool`-suffiks).

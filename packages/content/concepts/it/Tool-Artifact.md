@@ -11,7 +11,7 @@ Renderizza un file HTML o Markdown in un Artifact — una pagina web ospitata su
 
 ## Attivazione
 
-- Richiede un piano Pro, Max, Team o Enterprise con login claude.ai (`/login`).
+- Richiede un piano Pro, Max, Ultra, Team o Enterprise con login claude.ai (`/login`).
 - Solo Anthropic API — non disponibile su Amazon Bedrock, Google Cloud o Microsoft Foundry.
 - Richiede Claude Code ≥ 2.1.183 o l'app Desktop ≥ 1.13576.0.
 - Disattivalo con l'impostazione `disableArtifact` o `CLAUDE_CODE_DISABLE_ARTIFACT=1`.

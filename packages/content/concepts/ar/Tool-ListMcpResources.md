@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - هذه خطوة الاكتشاف: مرر URIs المثيرة للاهتمام إلى `ReadMcpResource` (مورد واحد) أو `ReadMcpResourceDir` (قوائم أدلة).
 - تتصل الخوادم وتنفصل على مدى عمر الجلسة؛ أعد السرد إذا أُضيف خادم للتو.
+- تسمي الإصدارات الحالية هذه الأداة `ListMcpResourcesTool` (بلاحقة `Tool`).

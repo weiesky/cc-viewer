@@ -44,3 +44,4 @@
 - 上下文标志（`-A`、`-B`、`-C`）仅在 `output_mode` 为 `content` 时生效，否则会被忽略。
 - 大结果集会消耗上下文 token。使用 `head_limit`、`offset` 或更紧的 `glob`/`type` 过滤保持聚焦。
 - 对于文件名发现，请使用 `Glob`；对于需要多轮的开放式调查，请派发 `Agent` 并使用 Explore 代理。
+- 在近期版本中，macOS、Linux 和 WSL 上的默认工具集不再包含 Grep（Claude 通过 `Bash` 使用内嵌的 `ugrep` 搜索内容）；在 `--tools`/`--allowedTools` 中点名，或从会话中移除 Bash 时，它会回来。

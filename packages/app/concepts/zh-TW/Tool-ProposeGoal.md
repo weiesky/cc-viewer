@@ -41,3 +41,4 @@ ProposeGoal(condition="the login form validates email format and shows an inline
 
 - 保持 `condition` 簡短且可客觀檢查——模糊的目標（「讓它更好」）會失去意義。
 - `ask_user=false` 嚴格限於使用者自己陳述的結果；其他一切都必須經過核准對話框。
+- 在近期版本中已更名為 `set_goal`（SDK 輸入類型仍是 `ProposeGoalInput`）。參見 [set_goal](Tool-set_goal.md)。

@@ -41,3 +41,4 @@ Nur gültig, weil der Benutzer dieses Ergebnis zuvor in der Unterhaltung ausdrü
 
 - Halten Sie `condition` kurz und objektiv überprüfbar – vage Ziele ("make it better") verfehlen den Zweck.
 - `ask_user=false` ist strikt auf Ergebnisse beschränkt, die der Benutzer selbst genannt hat; alles andere muss durch den Freigabedialog laufen.
+- In neueren Versionen in `set_goal` umbenannt (der SDK-Eingabetyp ist weiterhin `ProposeGoalInput`). Siehe [set_goal](Tool-set_goal.md).

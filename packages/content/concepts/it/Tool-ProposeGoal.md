@@ -41,3 +41,4 @@ Valido solo perché l'utente ha dichiarato esplicitamente quell'esito in precede
 
 - Mantieni `condition` breve e oggettivamente verificabile — obiettivi vaghi ("make it better") vanificano lo scopo.
 - `ask_user=false` è strettamente limitato agli esiti che l'utente stesso ha dichiarato; qualsiasi altra cosa deve passare dal dialogo di approvazione.
+- Rinominato in `set_goal` nelle versioni recenti (il tipo di input dell'SDK è ancora `ProposeGoalInput`). Vedi [set_goal](Tool-set_goal.md).

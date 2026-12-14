@@ -41,3 +41,4 @@ Kun gyldigt, fordi brugeren eksplicit angav dette udfald tidligere i samtalen.
 
 - Hold `condition` kort og objektivt kontrollerbar — vage mål ("make it better") modarbejder formålet.
 - `ask_user=false` er strengt begrænset til udfald, brugeren selv angav; alt andet skal gennem godkendelsesdialogen.
+- Omdøbt til `set_goal` i nyere versioner (SDK-inputtypen er stadig `ProposeGoalInput`). Se [set_goal](Tool-set_goal.md).

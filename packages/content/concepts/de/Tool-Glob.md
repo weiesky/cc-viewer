@@ -33,3 +33,4 @@ In einer einzigen Nachricht mehrere `Glob`-Aufrufe absetzen (zum Beispiel einen 
 - Für offene Exploration, die mehrere Runden Suche und Reasoning erfordert, delegieren Sie an eine `Agent` mit dem Explore-Agenten-Typ, statt viele `Glob`-Aufrufe zu verketten.
 - Bevorzugen Sie `Glob` gegenüber `Bash`-Aufrufen von `find` oder `ls` für die Dateinamensfindung; es behandelt Berechtigungen konsistent und gibt strukturierte Ausgabe zurück.
 - Wenn Sie nach Inhalten innerhalb von Dateien statt nach Dateinamen suchen, verwenden Sie stattdessen `Grep`.
+- In neueren Versionen ist Glob auf macOS, Linux und WSL nicht Teil des Standard-Tool-Sets (Claude sucht Dateinamen über `Bash` mit dem eingebetteten `bfs`); es kehrt zurück, wenn es in `--tools`/`--allowedTools` genannt wird oder wenn Bash aus der Sitzung entfernt wird.

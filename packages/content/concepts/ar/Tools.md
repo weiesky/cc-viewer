@@ -16,6 +16,7 @@
 | [TaskUpdate](Tool-TaskUpdate.md) | تحديث حالة المهمة والتبعيات وغيرها |
 | [TaskList](Tool-TaskList.md) | عرض جميع المهام |
 | [ListAgents](Tool-ListAgents.md) | سرد الوكلاء المتاحين في الجلسة |
+| [SubagentHandback](Tool-SubagentHandback.md) | تسليم التقرير النهائي لوكيل فرعي إلى المحادثة المستقبِلة |
 
 ## الفريق والتنسيق
 
@@ -45,6 +46,7 @@
 | [Glob](Tool-Glob.md) | البحث عن الملفات بمطابقة أنماط أسماء الملفات |
 | [Grep](Tool-Grep.md) | البحث في محتوى الملفات باستخدام ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | البحث وتحميل الأدوات المؤجلة/MCP عند الطلب |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | عنصر نائب محجوز يُبقي تحميل الأدوات المؤجلة نشطاً (لا يُستدعى أبداً) |
 
 ## الطرفية
 
@@ -52,6 +54,7 @@
 |--------|--------|
 | [Bash](Tool-Bash.md) | تنفيذ أوامر shell |
 | [REPL](Tool-REPL.md) | تشغيل JavaScript في REPL خاص بـ Node.js دائم |
+| [PowerShell](Tool-PowerShell.md) | تنفيذ أوامر PowerShell أصلياً (الصدفة الأساسية على Windows) |
 
 ## الويب
 
@@ -61,6 +64,9 @@
 | [WebSearch](Tool-WebSearch.md) | استعلامات محرك البحث |
 | [Artifact](Tool-Artifact.md) | نشر ملف HTML/Markdown كصفحة ويب مستضافة على claude.ai |
 | [DesignSync](Tool-DesignSync.md) | مزامنة مكتبة المكونات المحلية مع مشروع claude.ai design-system |
+| [ArtifactData](Tool-ArtifactData.md) | قراءة وكتابة قاعدة البيانات المشتركة خلف عنصر منشور |
+| [ArtifactComments](Tool-ArtifactComments.md) | قراءة/الرد على تعليقات العنصر وإدارة اشتراكات المراقبة |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | فحص الشروط المسبقة لنشر العنصر والإبلاغ عن العوائق |
 
 ## التخطيط والتفاعل
 
@@ -74,6 +80,10 @@
 | [SendFeedback](Tool-SendFeedback.md) | إرسال ملاحظات منظمة حول Claude Code إلى Anthropic |
 | [Projects](Tool-Projects.md) | إدارة مستندات قاعدة معرفة المشروع |
 | [ProposeGoal](Tool-ProposeGoal.md) | اقتراح هدف إنجاز قابل للتحقق للجلسة |
+| [set_goal](Tool-set_goal.md) | تعيين هدف للجلسة يتحقق منه مُقيِّم منفصل (أُعيدت تسميته من ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | قراءة السياق الذي جمعه `/send-to-project` (في ذلك الدور فقط) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | عرض صف رقائق لاختيار الدور أثناء onboarding في Cowork |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | رفع `ONBOARDING.md` وإرجاع رابط مشاركة للزملاء |
 
 ## أشجار العمل
 
@@ -114,9 +124,16 @@
 | [SuggestSkills](Tool-SuggestSkills.md) | عرض بطاقة مهارات قابلة للإضافة |
 | [ListPlugins](Tool-ListPlugins.md) | سرد مكوِّنات claude.ai الإضافية المفعلة |
 | [ListSkills](Tool-ListSkills.md) | سرد مهارات claude.ai المفعلة |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | انتظار خوادم MCP التي ما زالت تتصل (عند تعطيل بحث الأدوات) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | إعادة استعلام قوائم أدوات خوادم MCP المتصلة وتطبيق التغييرات |
+| [McpEvents](Tool-McpEvents.md) | سرد أنواع أحداث خادم MCP والاشتراك في أحدها |
+| [SearchSkills](Tool-SearchSkills.md) | البحث في كتالوج مهارات claude.ai |
+| [SearchPlugins](Tool-SearchPlugins.md) | البحث في كتالوج مكوِّنات claude.ai الإضافية |
+| [propose_skills](Tool-propose_skills.md) | عرض بطاقة مراجعة للمهارات المقترحة لحفظها في الحساب |
 
 ## تكامل IDE
 
 | الأداة | الغرض |
 |--------|--------|
 | [LSP](Tool-LSP.md) | استعلامات خادم اللغة (التعريفات والمراجع والرموز) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | عرض تثبيت إضافة Claude in Chrome عند الحاجة إلى متصفح |

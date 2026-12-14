@@ -16,6 +16,7 @@ Claude Code는 Anthropic API의 tool_use 메커니즘을 통해 모델에 일련
 | [TaskUpdate](Tool-TaskUpdate.md) | 태스크 상태, 의존 관계 등 업데이트 |
 | [TaskList](Tool-TaskList.md) | 모든 태스크 목록 표시 |
 | [ListAgents](Tool-ListAgents.md) | 세션에서 사용 가능한 agent 목록 표시 |
+| [SubagentHandback](Tool-SubagentHandback.md) | 서브 agent의 최종 보고서를 결과를 받는 대화로 전달 |
 
 ## 파일 작업
 
@@ -45,6 +46,7 @@ Claude Code는 Anthropic API의 tool_use 메커니즘을 통해 모델에 일련
 | [Glob](Tool-Glob.md) | 파일명 패턴 매칭으로 파일 검색 |
 | [Grep](Tool-Grep.md) | ripgrep 기반 파일 내용 검색 |
 | [ToolSearch](Tool-ToolSearch.md) | 요청 시 지연/MCP 도구 검색 및 로드 |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | 지연 도구 로딩을 활성 상태로 유지하는 예약된 플레이스홀더 (절대 호출하지 않음) |
 
 ## 터미널
 
@@ -52,6 +54,7 @@ Claude Code는 Anthropic API의 tool_use 메커니즘을 통해 모델에 일련
 |------|------|
 | [Bash](Tool-Bash.md) | 셸 명령 실행 |
 | [REPL](Tool-REPL.md) | 영속적인 Node.js REPL에서 JavaScript 실행 |
+| [PowerShell](Tool-PowerShell.md) | PowerShell 명령을 기본으로 실행 (Windows의 기본 셸) |
 
 ## Web
 
@@ -61,6 +64,9 @@ Claude Code는 Anthropic API의 tool_use 메커니즘을 통해 모델에 일련
 | [WebSearch](Tool-WebSearch.md) | 검색 엔진 쿼리 |
 | [Artifact](Tool-Artifact.md) | HTML/Markdown 파일을 호스팅된 claude.ai 웹페이지로 발행 |
 | [DesignSync](Tool-DesignSync.md) | 로컬 컴포넌트 라이브러리를 claude.ai 설계 시스템 프로젝트와 동기화 |
+| [ArtifactData](Tool-ArtifactData.md) | 발행된 artifact 뒤의 공유 데이터베이스 읽기 및 쓰기 |
+| [ArtifactComments](Tool-ArtifactComments.md) | artifact 댓글 읽기/답글 및 감시 구독 관리 |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | artifact 발행 전제 조건을 확인하고 차단 요인 보고 |
 
 ## 계획 및 상호작용
 
@@ -74,6 +80,10 @@ Claude Code는 Anthropic API의 tool_use 메커니즘을 통해 모델에 일련
 | [SendFeedback](Tool-SendFeedback.md) | Claude Code에 대한 구조화된 피드백을 Anthropic으로 전송 |
 | [Projects](Tool-Projects.md) | 프로젝트 지식 베이스 문서 관리 |
 | [ProposeGoal](Tool-ProposeGoal.md) | 세션의 검증 가능한 완료 목표 제안 |
+| [set_goal](Tool-set_goal.md) | 별도 평가자가 검증하는 세션 목표 설정 (ProposeGoal에서 이름 변경) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | `/send-to-project`가 수집한 컨텍스트 읽기 (해당 턴에만) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Cowork 온보딩에서 역할 선택기 칩 행 렌더링 |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | ONBOARDING.md를 업로드하고 팀원용 공유 링크 반환 |
 
 ## 작업 트리
 
@@ -114,9 +124,16 @@ Claude Code는 Anthropic API의 tool_use 메커니즘을 통해 모델에 일련
 | [SuggestSkills](Tool-SuggestSkills.md) | 추가 가능한 스킬 카드 렌더링 |
 | [ListPlugins](Tool-ListPlugins.md) | 활성화된 claude.ai 플러그인 목록 표시 |
 | [ListSkills](Tool-ListSkills.md) | 활성화된 claude.ai 스킬 목록 표시 |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | 연결 중인 MCP 서버 대기 (도구 검색이 꺼져 있을 때) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | 연결된 MCP 서버의 도구 목록을 다시 쿼리하고 변경 사항 적용 |
+| [McpEvents](Tool-McpEvents.md) | MCP 서버의 이벤트 유형을 나열하고 하나를 구독 |
+| [SearchSkills](Tool-SearchSkills.md) | claude.ai 스킬 카탈로그 검색 |
+| [SearchPlugins](Tool-SearchPlugins.md) | claude.ai 플러그인 카탈로그 검색 |
+| [propose_skills](Tool-propose_skills.md) | 계정에 저장할 스킬의 리뷰 카드 표시 |
 
 ## IDE 통합
 
 | 도구 | 용도 |
 |------|------|
 | [LSP](Tool-LSP.md) | 언어 서버 쿼리 (정의, 참조, 기호) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | 브라우저가 필요할 때 Claude in Chrome 확장 프로그램 설치 제안 |

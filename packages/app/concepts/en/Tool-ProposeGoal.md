@@ -41,3 +41,4 @@ Only valid because the user explicitly stated that outcome earlier in the conver
 
 - Keep `condition` short and objectively checkable — vague goals ("make it better") defeat the purpose.
 - `ask_user=false` is strictly limited to outcomes the user themselves stated; anything else must go through the approval dialog.
+- Renamed to `set_goal` in recent versions (the SDK input type is still `ProposeGoalInput`). See [set_goal](Tool-set_goal.md).

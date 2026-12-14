@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - これは発見のステップです: 興味深い URI を `ReadMcpResource` (単一リソース) または `ReadMcpResourceDir` (ディレクトリ一覧) に渡してください。
 - サーバーはセッションの寿命の間に接続と切断を繰り返します。サーバーが追加されたばかりの場合は再一覧表示してください。
+- 現在のバージョンでは、このツールは `ListMcpResourcesTool` (`Tool` サフィックス付き) という名前です。

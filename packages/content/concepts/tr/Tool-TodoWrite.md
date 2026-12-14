@@ -41,3 +41,4 @@ Tüm liste her çağrıda yeniden yazılır — yalnızca değişenleri değil, 
 - Liste her çağrıda tamamen değiştirilir; tek bir öğeyi güncellemek için her öğeyi yeni durumuyla yeniden gönderin.
 - Aynı anda tam olarak bir öğeyi `in_progress` olarak tutun.
 - Yapılandırılmış görev araçlarının (`TaskCreate`/`TaskUpdate`/`TaskList`) etkin olduğu oturumlarda harness bunları `TodoWrite` yerine sunabilir — hangi araç seti reklam ediliyorsa onu tercih edin.
+- Son sürümlerde `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList` lehine varsayılan olarak devre dışıdır; yeniden etkinleştirmek için `CLAUDE_CODE_ENABLE_TASKS=0` ayarlayın.

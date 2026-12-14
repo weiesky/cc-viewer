@@ -16,6 +16,7 @@ Claude Code มอบชุดเครื่องมือในตัวใ�
 | [TaskUpdate](Tool-TaskUpdate.md) | อัปเดตสถานะงาน ความสัมพันธ์การพึ่งพา ฯลฯ |
 | [TaskList](Tool-TaskList.md) | แสดงรายการงานทั้งหมด |
 | [ListAgents](Tool-ListAgents.md) | แสดงรายการ agents ที่มีในเซสชัน |
+| [SubagentHandback](Tool-SubagentHandback.md) | ส่งรายงานสุดท้ายของ subagent ไปยัง conversation ที่รับผล |
 
 ## ทีมและการประสานงาน
 
@@ -45,6 +46,7 @@ Claude Code มอบชุดเครื่องมือในตัวใ�
 | [Glob](Tool-Glob.md) | ค้นหาไฟล์ตามรูปแบบชื่อไฟล์ |
 | [Grep](Tool-Grep.md) | ค้นหาเนื้อหาไฟล์โดยใช้ ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | ค้นหาและโหลดเครื่องมือ deferred/MCP ตามต้องการ |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | placeholder ที่สงวนไว้เพื่อคงการโหลด deferred tool ไว้ (ไม่ถูกเรียกใช้) |
 
 ## เทอร์มินัล
 
@@ -52,6 +54,7 @@ Claude Code มอบชุดเครื่องมือในตัวใ�
 |------|------|
 | [Bash](Tool-Bash.md) | รันคำสั่ง shell |
 | [REPL](Tool-REPL.md) | รัน JavaScript ใน Node.js REPL แบบ persistent |
+| [PowerShell](Tool-PowerShell.md) | รันคำสั่ง PowerShell แบบ native (shell หลักบน Windows) |
 
 ## เว็บ
 
@@ -61,6 +64,9 @@ Claude Code มอบชุดเครื่องมือในตัวใ�
 | [WebSearch](Tool-WebSearch.md) | ค้นหาผ่านเครื่องมือค้นหา |
 | [Artifact](Tool-Artifact.md) | เผยแพร่ไฟล์ HTML/Markdown เป็นหน้าเว็บที่โฮสต์บน claude.ai |
 | [DesignSync](Tool-DesignSync.md) | ซิงค์ไลบรารีส่วนประกอบในเครื่องกับโปรเจ็กต์ design-system บน claude.ai |
+| [ArtifactData](Tool-ArtifactData.md) | อ่านและเขียนฐานข้อมูลร่วมที่อยู่เบื้องหลัง Artifact ที่เผยแพร่ |
+| [ArtifactComments](Tool-ArtifactComments.md) | อ่าน/ตอบกลับ comment ของ Artifact และจัดการการสมัครรับการติดตาม |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | ตรวจสอบเงื่อนไขเบื้องต้นก่อนเผยแพร่ Artifact และรายงานสิ่งที่ปิดกั้น |
 
 ## การวางแผนและการโต้ตอบ
 
@@ -74,6 +80,10 @@ Claude Code มอบชุดเครื่องมือในตัวใ�
 | [SendFeedback](Tool-SendFeedback.md) | ส่ง feedback แบบมีโครงสร้างเกี่ยวกับ Claude Code ไปยัง Anthropic |
 | [Projects](Tool-Projects.md) | จัดการเอกสารฐานความรู้ของโปรเจกต์ |
 | [ProposeGoal](Tool-ProposeGoal.md) | เสนอเป้าหมายความสำเร็จที่ตรวจสอบได้สำหรับเซสชัน |
+| [set_goal](Tool-set_goal.md) | ตั้งเป้าหมายของเซสชันที่ตรวจสอบโดย evaluator แยกต่างหาก (เปลี่ยนชื่อจาก ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | อ่าน context ที่ `/send-to-project` รวบรวมไว้ (เฉพาะ turn นั้น) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | แสดงแถว chip สำหรับเลือก role ระหว่าง onboarding ของ Cowork |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | อัปโหลด ONBOARDING.md และคืนลิงก์แชร์สำหรับเพื่อนร่วมทีม |
 
 ## Worktrees
 
@@ -114,9 +124,16 @@ Claude Code มอบชุดเครื่องมือในตัวใ�
 | [SuggestSkills](Tool-SuggestSkills.md) | แสดงการ์ดของ skill ที่เพิ่มได้ |
 | [ListPlugins](Tool-ListPlugins.md) | แสดงรายการ plugin ของ claude.ai ที่เปิดใช้งาน |
 | [ListSkills](Tool-ListSkills.md) | แสดงรายการ skill ของ claude.ai ที่เปิดใช้งาน |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | รอ MCP server ที่ยังเชื่อมต่ออยู่ (เมื่อ tool search ปิดอยู่) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | สอบถามรายการเครื่องมือของ MCP server ที่เชื่อมต่ออีกครั้งและนำการเปลี่ยนแปลงไปใช้ |
+| [McpEvents](Tool-McpEvents.md) | แสดงรายการประเภทเหตุการณ์ของ MCP server และสมัครรับหนึ่งรายการ |
+| [SearchSkills](Tool-SearchSkills.md) | ค้นหา catalog ของ skill บน claude.ai |
+| [SearchPlugins](Tool-SearchPlugins.md) | ค้นหา catalog ของ plugin บน claude.ai |
+| [propose_skills](Tool-propose_skills.md) | แสดงการ์ด review ของ skill ที่เสนอให้บันทึกเข้าบัญชี |
 
 ## การรวมกับ IDE
 
 | เครื่องมือ | วัตถุประสงค์ |
 |------|------|
 | [LSP](Tool-LSP.md) | การสืบค้นของ language-server (คำจำกัดความ, การอ้างอิง, สัญลักษณ์) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | เสนอติดตั้งส่วนขยาย Claude in Chrome เมื่อจำเป็นต้องใช้เบราว์เซอร์ |

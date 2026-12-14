@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - To krok odkrywania: przekazuj interesujące URI do `ReadMcpResource` (pojedynczy zasób) lub `ReadMcpResourceDir` (listowania katalogów).
 - Serwery łączą się i rozłączają w trakcie życia sesji; wyświetl ponownie listę, jeśli serwer został właśnie dodany.
+- Obecne wersje nazywają to narzędzie `ListMcpResourcesTool` (z sufiksem `Tool`).

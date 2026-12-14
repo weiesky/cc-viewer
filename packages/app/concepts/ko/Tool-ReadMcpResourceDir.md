@@ -30,3 +30,4 @@ ReadMcpResourceDir(server="filesystem", uri="file:///project/src/")
 
 - 리소스를 디렉터리로 모델링하는 서버만 이를 지원합니다. 평면적인 서버는 오류 또는 빈 목록을 반환합니다 — `ListMcpResources`로 폴백하십시오.
 - `ReadMcpResource`와 결합하여 관련 있어 보이는 항목으로 파고드십시오.
+- 현재 버전에서는 이 도구의 이름이 `ReadMcpResourceDirTool`입니다 (`Tool` 접미사 포함).

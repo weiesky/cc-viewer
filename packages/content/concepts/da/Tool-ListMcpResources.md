@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - Dette er opdagelsestrinnet: før interessante URI'er ind i `ReadMcpResource` (enkelt resource) eller `ReadMcpResourceDir` (mappelister).
 - Servere forbinder og afbryder over sessionens levetid; list igen, hvis en server lige blev tilføjet.
+- Aktuelle versioner kalder dette værktøj `ListMcpResourcesTool` (med `Tool`-suffiks).

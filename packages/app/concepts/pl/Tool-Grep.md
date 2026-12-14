@@ -44,3 +44,4 @@ Użyj `pattern: "struct Config \\{[\\s\\S]*?version"` z `multiline: true`, aby u
 - Flagi kontekstu (`-A`, `-B`, `-C`) są ignorowane, chyba że `output_mode` to `content`.
 - Duże zbiory wyników zużywają tokeny kontekstu. Używaj `head_limit`, `offset` lub bardziej ciasnych filtrów `glob`/`type`, aby zachować koncentrację.
 - Do odkrywania nazw plików używaj `Glob`; do otwartych badań obejmujących wiele rund wysyłaj `Agent` z agentem Explore.
+- W najnowszych wersjach Grep jest wyłączony z domyślnego zestawu narzędzi na macOS, Linux i WSL (Claude wyszukuje zawartość przez `Bash` z wbudowanym `ugrep`); wraca, gdy zostanie nazwany w `--tools`/`--allowedTools` lub gdy Bash zostanie usunięty z sesji.

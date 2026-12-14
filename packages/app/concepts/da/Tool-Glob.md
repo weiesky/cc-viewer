@@ -33,3 +33,4 @@ I en enkelt besked kan du udstede flere `Glob`-kald (for eksempel et for `**/*.t
 - Til åben udforskning, der kræver flere runder af søgning og ræsonnement, delegér til en `Agent` med Explore-agenttypen i stedet for at kæde mange `Glob`-kald.
 - Foretræk `Glob` frem for `Bash`-kald af `find` eller `ls` til filnavnsopdagelse; det håndterer tilladelser konsekvent og returnerer struktureret output.
 - Når du leder efter indhold inde i filer frem for filnavne, brug `Grep` i stedet.
+- I nyere versioner er Glob udeladt af standardværktøjssættet på macOS, Linux og WSL (Claude søger filnavne via `Bash` med den indlejrede `bfs`); det vender tilbage, når det nævnes i `--tools`/`--allowedTools`, eller når Bash fjernes fra sessionen.

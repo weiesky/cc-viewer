@@ -44,3 +44,4 @@ Bruk `pattern: "struct Config \\{[\\s\\S]*?version"` med `multiline: true` for �
 - Kontekstflagg (`-A`, `-B`, `-C`) ignoreres med mindre `output_mode` er `content`.
 - Store resultatsett brenner kontekstokens. Bruk `head_limit`, `offset` eller strammere `glob`/`type`-filtre for å holde fokus.
 - For filnavnsoppdagelse, bruk `Glob` i stedet; for åpne undersøkelser over mange runder, dispatch en `Agent` med Explore-agenten.
+- I nyere versjoner er Grep utelatt fra standardverktøysettet på macOS, Linux og WSL (Claude søker innhold via `Bash` med den innebygde `ugrep`); det kommer tilbake når det navngis i `--tools`/`--allowedTools`, eller når Bash fjernes fra sesjonen.

@@ -44,3 +44,4 @@ Utilisez `pattern: "struct Config \\{[\\s\\S]*?version"` avec `multiline: true` 
 - Les drapeaux de contexte (`-A`, `-B`, `-C`) sont ignorés sauf si `output_mode` est `content`.
 - De gros ensembles de résultats consomment des tokens de contexte. Utilisez `head_limit`, `offset` ou des filtres `glob`/`type` plus serrés pour rester focalisé.
 - Pour la découverte de noms de fichiers, utilisez `Glob` à la place ; pour des investigations ouvertes sur de nombreux tours, lancez une `Agent` avec l'agent Explore.
+- Dans les versions récentes, Grep est exclu du jeu d'outils par défaut sur macOS, Linux et WSL (Claude recherche le contenu via `Bash` avec l'`ugrep` intégré) ; il revient lorsqu'il est nommé dans `--tools`/`--allowedTools`, ou lorsque Bash est retiré de la session.

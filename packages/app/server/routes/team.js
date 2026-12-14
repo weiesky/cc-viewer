@@ -9,8 +9,8 @@ import { buildTeamStatusResponse } from '../lib/team-runtime.js';
 function concept(req, res, parsedUrl, isLocal, deps) {
   const lang = parsedUrl.searchParams.get('lang') || 'zh';
   const doc = parsedUrl.searchParams.get('doc') || '';
-  // 安全校验：只允许字母、数字、连字符
-  if (!/^[a-zA-Z0-9-]+$/.test(doc) || !/^[a-z]{2}(-[a-zA-Z]{2,})?$/.test(lang)) {
+  // Security check: allow only letters, digits, hyphens, and underscores.
+  if (!/^[a-zA-Z0-9_-]+$/.test(doc) || !/^[a-z]{2}(-[a-zA-Z]{2,})?$/.test(lang)) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Invalid parameters' }));
     return;

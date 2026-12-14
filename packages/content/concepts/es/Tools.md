@@ -16,6 +16,7 @@ A continuación se presenta el índice clasificado de todas las herramientas.
 | [TaskUpdate](Tool-TaskUpdate.md) | Actualizar el estado, dependencias, etc. de una tarea |
 | [TaskList](Tool-TaskList.md) | Listar todas las tareas |
 | [ListAgents](Tool-ListAgents.md) | Listar los agents disponibles en la sesión |
+| [SubagentHandback](Tool-SubagentHandback.md) | Entrega el informe final de un sub-agent a la conversación receptora |
 
 ## Team & Orquestación
 
@@ -45,6 +46,7 @@ A continuación se presenta el índice clasificado de todas las herramientas.
 | [Glob](Tool-Glob.md) | Buscar archivos por coincidencia de patrones de nombre |
 | [Grep](Tool-Grep.md) | Búsqueda de contenido de archivos basada en ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | Buscar y cargar herramientas diferidas/MCP bajo demanda |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | Marcador de posición reservado que mantiene activa la carga diferida de herramientas (nunca se llama) |
 
 ## Terminal
 
@@ -52,6 +54,7 @@ A continuación se presenta el índice clasificado de todas las herramientas.
 |-------------|-----------|
 | [Bash](Tool-Bash.md) | Ejecutar comandos shell |
 | [REPL](Tool-REPL.md) | Ejecutar JavaScript en un REPL de Node.js persistente |
+| [PowerShell](Tool-PowerShell.md) | Ejecuta comandos PowerShell de forma nativa (shell principal en Windows) |
 
 ## Web
 
@@ -61,6 +64,9 @@ A continuación se presenta el índice clasificado de todas las herramientas.
 | [WebSearch](Tool-WebSearch.md) | Consultas en motores de búsqueda |
 | [Artifact](Tool-Artifact.md) | Publicar un archivo HTML/Markdown como página web alojada en claude.ai |
 | [DesignSync](Tool-DesignSync.md) | Sincronizar una biblioteca de componentes local con un proyecto de design system de claude.ai |
+| [ArtifactData](Tool-ArtifactData.md) | Lee y escribe la base de datos compartida detrás de un artifact publicado |
+| [ArtifactComments](Tool-ArtifactComments.md) | Lee/responde comentarios de artifacts y gestiona suscripciones de vigilancia |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | Comprueba las precondiciones de publicación de artifacts e informa bloqueos |
 
 ## Planificación e interacción
 
@@ -74,6 +80,10 @@ A continuación se presenta el índice clasificado de todas las herramientas.
 | [SendFeedback](Tool-SendFeedback.md) | Enviar feedback estructurado sobre Claude Code a Anthropic |
 | [Projects](Tool-Projects.md) | Gestionar documentos de la base de conocimiento del proyecto |
 | [ProposeGoal](Tool-ProposeGoal.md) | Proponer una meta de finalización verificable para la sesión |
+| [set_goal](Tool-set_goal.md) | Establece una meta de sesión verificada por un evaluador separado (renombrada desde ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | Lee el contexto recopilado por `/send-to-project` (solo en ese turno) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Renderiza una fila de chips selectores de rol durante el onboarding de Cowork |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | Sube ONBOARDING.md y devuelve un enlace para compartir con compañeros de equipo |
 
 ## Worktrees
 
@@ -114,9 +124,16 @@ A continuación se presenta el índice clasificado de todas las herramientas.
 | [SuggestSkills](Tool-SuggestSkills.md) | Mostrar una tarjeta de skills añadibles |
 | [ListPlugins](Tool-ListPlugins.md) | Listar plugins de claude.ai habilitados |
 | [ListSkills](Tool-ListSkills.md) | Listar skills de claude.ai habilitadas |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | Espera a los servidores MCP que aún se conectan (cuando la búsqueda de herramientas está desactivada) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | Vuelve a consultar las listas de herramientas de los servidores MCP conectados y aplica cambios |
+| [McpEvents](Tool-McpEvents.md) | Lista los tipos de eventos de un servidor MCP y se suscribe a uno |
+| [SearchSkills](Tool-SearchSkills.md) | Busca en el catálogo de skills de claude.ai |
+| [SearchPlugins](Tool-SearchPlugins.md) | Busca en el catálogo de plugins de claude.ai |
+| [propose_skills](Tool-propose_skills.md) | Muestra una tarjeta de revisión de skills propuestas para guardar en la cuenta |
 
 ## Integración con IDE
 
 | Herramienta | Propósito |
 |-------------|-----------|
 | [LSP](Tool-LSP.md) | Consultas de servidor de lenguaje (definiciones, referencias, símbolos) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | Ofrece instalar la extensión Claude in Chrome cuando se necesita un navegador |

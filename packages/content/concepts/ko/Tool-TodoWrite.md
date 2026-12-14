@@ -41,3 +41,4 @@ TodoWrite(
 - 리스트는 각 호출마다 통째로 대체됩니다. 한 항목을 업데이트하려면 새 상태로 모든 항목을 다시 제출하십시오.
 - 한 번에 정확히 하나의 항목만 `in_progress`로 유지하십시오.
 - 구조화된 태스크 도구(`TaskCreate`/`TaskUpdate`/`TaskList`)가 활성화된 세션에서는 하니스가 `TodoWrite` 대신 그것들을 제공할 수 있습니다 — 광고된 도구 세트를 우선 사용하십시오.
+- 최근 버전에서는 `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`를 위해 기본적으로 비활성화됩니다. 다시 활성화하려면 `CLAUDE_CODE_ENABLE_TASKS=0`을 설정하십시오.

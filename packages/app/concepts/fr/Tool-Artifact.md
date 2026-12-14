@@ -11,7 +11,7 @@ Rendre un fichier HTML ou Markdown dans un Artifact — une page web hébergée 
 
 ## Activation
 
-- Nécessite un forfait Pro, Max, Team ou Enterprise avec connexion claude.ai (`/login`).
+- Nécessite un forfait Pro, Max, Ultra, Team ou Enterprise avec connexion claude.ai (`/login`).
 - API Anthropic uniquement — non disponible sur Amazon Bedrock, Google Cloud ou Microsoft Foundry.
 - Nécessite Claude Code ≥ 2.1.183 ou l'application Desktop ≥ 1.13576.0.
 - Désactiver avec le paramètre `disableArtifact` ou `CLAUDE_CODE_DISABLE_ARTIFACT=1`.

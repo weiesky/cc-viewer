@@ -30,3 +30,4 @@ Returnerer resource-indholdet, som leveret af `github`-MCP-serveren.
 
 - Brug `ListMcpResources` først, hvis du ikke ved, hvilke ressourcer en server eksponerer; brug `ReadMcpResourceDir` til mappeagtige lister.
 - URI-skemaet er serverspecifikt (`file://`, `https://`, brugerdefinerede skemaer) — tjek, hvad målserveren annoncerer.
+- Aktuelle versioner kalder dette værktøj `ReadMcpResourceTool` (med `Tool`-suffiks).

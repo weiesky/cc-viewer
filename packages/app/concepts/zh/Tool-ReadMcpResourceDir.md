@@ -30,3 +30,4 @@ ReadMcpResourceDir(server="filesystem", uri="file:///project/src/")
 
 - 只有把资源建模为目录的服务器才支持本工具；扁平服务器会返回错误或空列表——此时回退到 `ListMcpResources`。
 - 与 `ReadMcpResource` 结合使用，深入看起来相关的条目。
+- 当前版本将此工具命名为 `ReadMcpResourceDirTool`（带 `Tool` 后缀）。

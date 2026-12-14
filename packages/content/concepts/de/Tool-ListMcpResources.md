@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - Dies ist der Erkundungsschritt: Speisen Sie interessante URIs in `ReadMcpResource` (einzelne Ressource) oder `ReadMcpResourceDir` (Verzeichnisauflistungen) ein.
 - Server verbinden und trennen sich im Laufe der Sitzungslebensdauer; listen Sie erneut auf, wenn gerade ein Server hinzugefügt wurde.
+- Aktuelle Versionen benennen dieses Tool `ListMcpResourcesTool` (mit dem Suffix `Tool`).

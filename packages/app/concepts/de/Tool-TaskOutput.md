@@ -48,3 +48,4 @@ TaskOutput(
 - Remote-Sitzungen: `TaskOutput` ist die korrekte und oft einzige Möglichkeit, Ausgabe zurückzustreamen. Bevorzugen Sie `block: true` mit einem moderaten `timeout` gegenüber engen Polling-Schleifen.
 - Eine unbekannte `task_id` oder eine Aufgabe, deren Ausgabe garbage-collected wurde, gibt einen Fehler zurück. Starten Sie die Arbeit erneut, wenn Sie sie noch brauchen.
 - `TaskOutput` stoppt die Aufgabe nicht. Verwenden Sie `TaskStop`, um zu beenden.
+- In Claude Code 2.1.277 entfernt — die Ausgabe von Hintergrundaufgaben wird jetzt mit `Read` aus der Ausgabedatei der Aufgabe gelesen. Dieses Dokument gilt für ältere Versionen.

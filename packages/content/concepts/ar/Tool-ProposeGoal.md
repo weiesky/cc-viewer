@@ -41,3 +41,4 @@ ProposeGoal(condition="the login form validates email format and shows an inline
 
 - أبقِ `condition` قصيراً وقابلاً للفحص موضوعياً — الأهداف المبهمة ("make it better") تُفقد الغرض قيمته.
 - `ask_user=false` مقتصر تماماً على النتائج التي نص عليها المستخدم نفسه؛ أي شيء آخر يجب أن يمر عبر حوار الموافقة.
+- أُعيدت تسميتها إلى `set_goal` في الإصدارات الأخيرة (نوع إدخال SDK لا يزال `ProposeGoalInput`). راجع [set_goal](Tool-set_goal.md).

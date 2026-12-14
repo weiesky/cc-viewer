@@ -33,3 +33,4 @@ In a single message, issue multiple `Glob` calls (for example one for `**/*.test
 - For open-ended exploration that requires multiple rounds of searching and reasoning, delegate to an `Agent` with the Explore agent type instead of chaining many `Glob` calls.
 - Prefer `Glob` over `Bash` invocations of `find` or `ls` for filename discovery; it handles permissions consistently and returns structured output.
 - When looking for content inside files rather than filenames, use `Grep` instead.
+- In recent versions, Glob is left out of the default tool set on macOS, Linux, and WSL (Claude searches filenames via `Bash` with the embedded `bfs`); it returns when named in `--tools`/`--allowedTools`, or when Bash is removed from the session.

@@ -48,3 +48,4 @@ TaskOutput(
 - Sessões remotas: `TaskOutput` é a forma correta e muitas vezes única de fazer stream da saída. Prefira `block: true` com um `timeout` modesto em vez de loops de polling apertados.
 - Um `task_id` desconhecido, ou uma tarefa cuja saída foi coletada pelo garbage collector, retorna um erro. Despache o trabalho novamente se ainda precisar dele.
 - `TaskOutput` não para a tarefa. Use `TaskStop` para terminar.
+- Removido no Claude Code 2.1.277 — a saída de tarefas em segundo plano agora é lida do arquivo de saída da tarefa com `Read`. Este documento se aplica a versões mais antigas.
