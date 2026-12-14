@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(web): **Git 变更面板点击压缩包改为打开压缩包预览** — 之前点 `.zip` 等落入 git 文本 diff 视图，只能显示「二进制文件（无法显示差异）」；现桌面端经 `opensInFileViewer` 白名单（新增 `archive`）走 `FileContentView` → `ArchivePreview`（条目树 + 可拖分隔条），移动端 Git diff 页对压缩包短路 `/api/git-diff` 拉取并复用同一 `FileContentView`。Coverage: `preview-kind.test.js`, `git-archive-preview.test.js`。
+
 - feat(web): **压缩包预览的左右分栏支持拖拽调整宽度** — 条目树与详情之间新增竖向分隔条，左栏默认固定 280px、剩余归右侧；拖拽宽度持久化（`cc-viewer-archive-tree-width`，所有压缩包共用），窄屏（≤640px）维持上下布局且隐藏分隔条。新增词条 `ui.archive.resizeTree`（18 语言）。Coverage: `split-drag-calc.test.js`, `archive-preview-wiring.test.js`, `drag-drop-zones.test.js`。
 
 - feat(web+server): **文件浏览器新增「解压到当前文件夹」右键菜单项（仅 .zip）** — 新增 `POST /api/extract-archive`,流式解压到压缩包所在目录,冲突整体中止不覆盖,防护 zip-slip/symlink/加密条目/zip bomb;中途失败自动清理本次已写文件。Coverage: `archive-extract.test.js`, `archive-extract-error.test.js`, `file-context-menu.test.js`, `file-context-menu-actions.test.js`, `file-browser-modal.test.js`, `new-ui-i18n.test.js`。

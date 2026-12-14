@@ -21,8 +21,10 @@ export function isDownloadOnlyPreview(kind) {
 // Kinds that should bypass the git-diff view on a GitChanges single-click and open
 // the file viewer instead (a real preview or the download placeholder). Used by
 // ChatView's GitChanges handler; FileContentView dispatches these same kinds itself.
+// 'archive' is included: a git text diff of a binary archive is meaningless, so the
+// click goes to the ArchivePreview (entry tree + detail) instead of GitDiffView.
 export function opensInFileViewer(kind) {
-  return isDownloadOnlyPreview(kind) || kind === 'audio';
+  return isDownloadOnlyPreview(kind) || kind === 'audio' || kind === 'archive';
 }
 
 export function isBinaryContentError(status, body) {
