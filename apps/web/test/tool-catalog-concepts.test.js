@@ -13,8 +13,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CONCEPTS_DIR = join(ROOT, 'packages', 'content', 'concepts');
 const I18N_SRC = readFileSync(join(ROOT, 'apps', 'web', 'src', 'i18n.js'), 'utf-8');
 
-// 与 server/routes/team.js concept() 同款 doc 名校验。
-const DOC_NAME_RE = /^[a-zA-Z0-9-]+$/;
+// Same doc-name validation as server/routes/team.js concept() (letters, digits, hyphens, underscores).
+const DOC_NAME_RE = /^[a-zA-Z0-9_-]+$/;
 
 const LOCALES = ['zh', 'en', 'zh-TW', 'ko', 'ja', 'de', 'es', 'fr', 'it', 'da', 'pl', 'ru', 'ar', 'no', 'pt-BR', 'th', 'tr', 'uk'];
 

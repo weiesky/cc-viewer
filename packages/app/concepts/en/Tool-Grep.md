@@ -44,3 +44,4 @@ Use `pattern: "struct Config \\{[\\s\\S]*?version"` with `multiline: true` to ca
 - Context flags (`-A`, `-B`, `-C`) are ignored unless `output_mode` is `content`.
 - Large result sets burn context tokens. Use `head_limit`, `offset`, or tighter `glob`/`type` filters to stay focused.
 - For filename discovery, use `Glob` instead; for open-ended investigations across many rounds, dispatch an `Agent` with the Explore agent.
+- In recent versions, Grep is left out of the default tool set on macOS, Linux, and WSL (Claude searches content via `Bash` with the embedded `ugrep`); it returns when named in `--tools`/`--allowedTools`, or when Bash is removed from the session.

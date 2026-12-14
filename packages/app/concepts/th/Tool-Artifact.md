@@ -11,7 +11,7 @@
 
 ## การเปิดใช้งาน
 
-- ต้องใช้แผน Pro, Max, Team, หรือ Enterprise พร้อมการล็อกอิน claude.ai (`/login`)
+- ต้องใช้แผน Pro, Max, Ultra, Team, หรือ Enterprise พร้อมการล็อกอิน claude.ai (`/login`)
 - เฉพาะ Anthropic API เท่านั้น — ไม่พร้อมใช้งานบน Amazon Bedrock, Google Cloud, หรือ Microsoft Foundry
 - ต้องใช้ Claude Code ≥ 2.1.183 หรือแอป Desktop ≥ 1.13576.0
 - ปิดใช้งานด้วย setting `disableArtifact` หรือ `CLAUDE_CODE_DISABLE_ARTIFACT=1`

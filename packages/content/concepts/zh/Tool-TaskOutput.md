@@ -48,3 +48,4 @@ TaskOutput(
 - 远程会话：`TaskOutput` 是正确且常常是唯一的流式回传方式。更倾向使用带适中 `timeout` 的 `block: true`，而非紧循环轮询。
 - 未知的 `task_id`，或其输出已被回收的任务，会返回错误。若仍需要，请重新派发。
 - `TaskOutput` 不会停止任务。要终止请使用 `TaskStop`。
+- 在 Claude Code 2.1.277 中已移除——后台任务的输出现在用 `Read` 从任务的输出文件读取。本文档适用于较旧的版本。

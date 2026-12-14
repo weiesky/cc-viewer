@@ -48,3 +48,4 @@ TaskOutput(
 - Session ระยะไกล: `TaskOutput` คือวิธีที่ถูกต้องและมักเป็นวิธีเดียวในการ stream output กลับ ชอบ `block: true` ด้วย `timeout` ที่พอเหมาะมากกว่าการ poll loop ที่แน่น
 - `task_id` ที่ไม่รู้จักหรือ task ที่ output ถูก garbage-collect จะคืน error Re-dispatch งานหากยังต้องการ
 - `TaskOutput` ไม่หยุด task ใช้ `TaskStop` เพื่อ terminate
+- ถูกลบใน Claude Code 2.1.277 — ตอนนี้อ่าน output ของ task เบื้องหลังจากไฟล์ output ของ task ด้วย `Read` เอกสารนี้อธิบายเวอร์ชันเก่า

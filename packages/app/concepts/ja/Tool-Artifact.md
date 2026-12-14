@@ -11,7 +11,7 @@ HTML または Markdown ファイルを Artifact として レンダリングし
 
 ## 有効化
 
-- claude.ai ログイン (`/login`) 付きの Pro、Max、Team、または Enterprise プランが必要です。
+- claude.ai ログイン (`/login`) 付きの Pro、Max、Ultra、Team、または Enterprise プランが必要です。
 - Anthropic API のみ — Amazon Bedrock、Google Cloud、Microsoft Foundry では利用できません。
 - Claude Code ≥ 2.1.183 またはデスクトップアプリ ≥ 1.13576.0 が必要です。
 - `disableArtifact` 設定または `CLAUDE_CODE_DISABLE_ARTIFACT=1` で無効化できます。

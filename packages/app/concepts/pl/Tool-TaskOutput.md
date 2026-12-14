@@ -48,3 +48,4 @@ TaskOutput(
 - Zdalne sesje: `TaskOutput` to poprawny i często jedyny sposób na strumieniowanie wyjścia. Preferuj `block: true` ze skromnym `timeout` nad ciasne pętle pollingu.
 - Nieznany `task_id` lub zadanie, którego wyjście zostało zebrane przez śmieciarkę, zwraca błąd. Wyślij pracę ponownie, jeśli nadal jej potrzebujesz.
 - `TaskOutput` nie zatrzymuje zadania. Użyj `TaskStop`, aby zakończyć.
+- Usunięte w Claude Code 2.1.277 — wyjście zadania w tle jest teraz odczytywane z pliku wyjściowego zadania za pomocą `Read`. Ten dokument dotyczy starszych wersji.

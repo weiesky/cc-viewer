@@ -41,3 +41,4 @@ A lista inteira é reescrita a cada chamada — sempre inclua todos os itens, n�
 - A lista é substituída por completo a cada chamada; para atualizar um item, reenvie todos os itens com o novo status.
 - Mantenha exatamente um item `in_progress` por vez.
 - Em sessões onde as ferramentas de tarefa estruturada (`TaskCreate`/`TaskUpdate`/`TaskList`) estão habilitadas, o harness pode oferecer essas em vez de `TodoWrite` — prefira o conjunto de ferramentas anunciado.
+- Desativado por padrão em versões recentes em favor de `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`; defina `CLAUDE_CODE_ENABLE_TASKS=0` para reabilitá-lo.

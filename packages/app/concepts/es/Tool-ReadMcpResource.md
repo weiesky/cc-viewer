@@ -30,3 +30,4 @@ Devuelve el contenido del recurso tal como lo proporciona el servidor MCP `githu
 
 - Usa `ListMcpResources` primero si no sabes qué recursos expone un servidor; usa `ReadMcpResourceDir` para listados estilo directorio.
 - El esquema de URI es específico del servidor (`file://`, `https://`, esquemas personalizados) — comprueba lo que anuncia el servidor objetivo.
+- Las versiones actuales llaman a esta herramienta `ReadMcpResourceTool` (con el sufijo `Tool`).

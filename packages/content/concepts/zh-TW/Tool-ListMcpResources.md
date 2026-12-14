@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - 這是探索步驟：將感興趣的 URI 送入 `ReadMcpResource`（單一資源）或 `ReadMcpResourceDir`（目錄清單）。
 - 伺服器會在工作階段期間連線與中斷連線；若剛新增伺服器，請重新列出。
+- 目前版本將此工具命名為 `ListMcpResourcesTool`（帶 `Tool` 後綴）。

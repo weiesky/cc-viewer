@@ -30,3 +30,4 @@ ReadMcpResource(server="github", uri="file:///repo/docs/architecture.md")
 
 - 若你不知道伺服器公開哪些資源，先用 `ListMcpResources`；目錄式清單請用 `ReadMcpResourceDir`。
 - URI scheme 依伺服器而定（`file://`、`https://`、自訂 scheme）——檢查目標伺服器公告的內容。
+- 目前版本將此工具命名為 `ReadMcpResourceTool`（帶 `Tool` 後綴）。

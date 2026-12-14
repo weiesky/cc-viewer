@@ -16,6 +16,7 @@ Claude Code は Anthropic API の tool_use メカニズムを通じてモデル�
 | [TaskUpdate](Tool-TaskUpdate.md) | タスクのステータス、依存関係などを更新 |
 | [TaskList](Tool-TaskList.md) | すべてのタスクを一覧表示 |
 | [ListAgents](Tool-ListAgents.md) | セッションで利用可能な agent を一覧表示 |
+| [SubagentHandback](Tool-SubagentHandback.md) | サブ agent の最終レポートを受け取り側の会話に配信 |
 
 ## ファイル操作
 
@@ -45,6 +46,7 @@ Claude Code は Anthropic API の tool_use メカニズムを通じてモデル�
 | [Glob](Tool-Glob.md) | ファイル名パターンマッチングでファイルを検索 |
 | [Grep](Tool-Grep.md) | ripgrep ベースのファイル内容検索 |
 | [ToolSearch](Tool-ToolSearch.md) | オンデマンドで遅延/MCP ツールを検索してロード |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | 遅延ツールロードを有効に保つ予約済みプレースホルダー（決して呼び出さない） |
 
 ## ターミナル
 
@@ -52,6 +54,7 @@ Claude Code は Anthropic API の tool_use メカニズムを通じてモデル�
 |--------|------|
 | [Bash](Tool-Bash.md) | シェルコマンドの実行 |
 | [REPL](Tool-REPL.md) | 永続的な Node.js REPL で JavaScript を実行 |
+| [PowerShell](Tool-PowerShell.md) | PowerShell コマンドをネイティブに実行（Windows の主要シェル） |
 
 ## Web
 
@@ -61,6 +64,9 @@ Claude Code は Anthropic API の tool_use メカニズムを通じてモデル�
 | [WebSearch](Tool-WebSearch.md) | 検索エンジンクエリ |
 | [Artifact](Tool-Artifact.md) | HTML/Markdown ファイルをホストされた claude.ai ウェブページとして発行 |
 | [DesignSync](Tool-DesignSync.md) | ローカルコンポーネントライブラリを claude.ai 設計システムプロジェクトと同期 |
+| [ArtifactData](Tool-ArtifactData.md) | 発行済み artifact の背後にある共有データベースを読み書き |
+| [ArtifactComments](Tool-ArtifactComments.md) | artifact のコメントを読み取り/返信し、ウォッチ購読を管理 |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | artifact 発行の前提条件を確認し、ブロッカーを報告 |
 
 ## 計画とインタラクション
 
@@ -74,6 +80,10 @@ Claude Code は Anthropic API の tool_use メカニズムを通じてモデル�
 | [SendFeedback](Tool-SendFeedback.md) | Claude Code に関する構造化フィードバックを Anthropic に送信 |
 | [Projects](Tool-Projects.md) | プロジェクトのナレッジベースドキュメントを管理 |
 | [ProposeGoal](Tool-ProposeGoal.md) | セッションの検証可能な完了ゴールを提案 |
+| [set_goal](Tool-set_goal.md) | 独立した評価器が検証するセッションゴールを設定（ProposeGoal から改名） |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | `/send-to-project` が収集したコンテキストを読み取り（そのターンのみ） |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Cowork オンボーディングでロールピッカーチップの行を表示 |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | ONBOARDING.md をアップロードし、チームメイト用の共有リンクを返す |
 
 ## Worktrees
 
@@ -114,9 +124,16 @@ Claude Code は Anthropic API の tool_use メカニズムを通じてモデル�
 | [SuggestSkills](Tool-SuggestSkills.md) | 追加可能なスキルのカードを表示 |
 | [ListPlugins](Tool-ListPlugins.md) | 有効な claude.ai プラグインを一覧表示 |
 | [ListSkills](Tool-ListSkills.md) | 有効な claude.ai スキルを一覧表示 |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | 接続中の MCP サーバーを待機（ツール検索がオフの場合） |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | 接続中の MCP サーバーのツールリストを再クエリして変更を適用 |
+| [McpEvents](Tool-McpEvents.md) | MCP サーバーのイベントタイプを一覧表示し、1 つを購読 |
+| [SearchSkills](Tool-SearchSkills.md) | claude.ai スキルカタログを検索 |
+| [SearchPlugins](Tool-SearchPlugins.md) | claude.ai プラグインカタログを検索 |
+| [propose_skills](Tool-propose_skills.md) | アカウントへの保存を提案するスキルのレビューカードを表示 |
 
 ## IDE 統合
 
 | ツール | 用途 |
 |--------|------|
 | [LSP](Tool-LSP.md) | 言語サーバークエリ (定義、参照、シンボル) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | ブラウザーが必要なときに Claude in Chrome 拡張機能のインストールを提案 |

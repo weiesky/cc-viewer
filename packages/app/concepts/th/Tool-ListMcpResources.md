@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - นี่คือขั้นตอนค้นพบ: ป้อน URI ที่น่าสนใจเข้า `ReadMcpResource` (resource เดียว) หรือ `ReadMcpResourceDir` (รายการแบบ directory)
 - server เชื่อมต่อและตัดการเชื่อมต่อตลอดอายุเซสชัน — แสดงรายการใหม่หากเพิ่งเพิ่ม server
+- เวอร์ชันปัจจุบันเรียก tool นี้ว่า `ListMcpResourcesTool` (มี suffix `Tool`)

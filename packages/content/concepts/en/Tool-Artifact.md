@@ -11,7 +11,7 @@ Render an HTML or Markdown file to an Artifact — a default-private web page ho
 
 ## Activation
 
-- Requires a Pro, Max, Team, or Enterprise plan with claude.ai login (`/login`).
+- Requires a Pro, Max, Ultra, Team, or Enterprise plan with claude.ai login (`/login`).
 - Anthropic API only — not available on Amazon Bedrock, Google Cloud, or Microsoft Foundry.
 - Requires Claude Code ≥ 2.1.183 or the Desktop app ≥ 1.13576.0.
 - Disable with the `disableArtifact` setting or `CLAUDE_CODE_DISABLE_ARTIFACT=1`.

@@ -30,3 +30,4 @@ Gibt die Kindeinträge zurück, die der Server unter dieser Verzeichnis-URI bere
 
 - Nur Server, die ihre Ressourcen als Verzeichnisse modellieren, unterstützen dies; flache Server geben einen Fehler oder eine leere Auflistung zurück – weichen Sie auf `ListMcpResources` aus.
 - Kombinieren Sie es mit `ReadMcpResource`, um in die relevant erscheinenden Einträge hineinzugehen.
+- Aktuelle Versionen benennen dieses Tool `ReadMcpResourceDirTool` (mit dem Suffix `Tool`).

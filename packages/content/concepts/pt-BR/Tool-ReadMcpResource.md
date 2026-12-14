@@ -30,3 +30,4 @@ Retorna o conteúdo do recurso conforme fornecido pelo servidor MCP `github`.
 
 - Use `ListMcpResources` primeiro se você não sabe quais recursos um servidor expõe; use `ReadMcpResourceDir` para listagens em estilo de diretório.
 - O esquema de URI é específico do servidor (`file://`, `https://`, esquemas customizados) — verifique o que o servidor alvo anuncia.
+- As versões atuais nomeiam esta ferramenta como `ReadMcpResourceTool` (com o sufixo `Tool`).

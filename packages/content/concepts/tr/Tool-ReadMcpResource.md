@@ -30,3 +30,4 @@ Kaynak içeriğini `github` MCP sunucusunun sağladığı hâliyle döndürür.
 
 - Bir sunucunun hangi kaynakları sunduğunu bilmiyorsanız önce `ListMcpResources` kullanın; dizin tarzı listelemeler için `ReadMcpResourceDir` kullanın.
 - URI şeması sunucuya özgüdür (`file://`, `https://`, özel şemalar) — hedef sunucunun ne reklam ettiğini kontrol edin.
+- Güncel sürümler bu aracı `ReadMcpResourceTool` olarak adlandırır (`Tool` sonekiyle).

@@ -11,7 +11,7 @@
 
 ## Активация
 
-- Требует тарифный план Pro, Max, Team или Enterprise со входом в claude.ai (`/login`).
+- Требует тарифный план Pro, Max, Ultra, Team или Enterprise со входом в claude.ai (`/login`).
 - Только Anthropic API — недоступен на Amazon Bedrock, Google Cloud и Microsoft Foundry.
 - Требует Claude Code ≥ 2.1.183 или Desktop-приложение ≥ 1.13576.0.
 - Отключается настройкой `disableArtifact` или `CLAUDE_CODE_DISABLE_ARTIFACT=1`.

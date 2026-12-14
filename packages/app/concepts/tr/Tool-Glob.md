@@ -33,3 +33,4 @@ Tek bir mesajda, birden fazla `Glob` çağrısı (örneğin biri `**/*.test.ts` 
 - Birçok arama ve akıl yürütme turu gerektiren açık uçlu keşifler için, birçok `Glob` çağrısını zincirlemek yerine Explore ajan türüyle bir `Agent`'a devredin.
 - Dosya adı keşfi için `find` veya `ls`'nin `Bash` çağrılarına göre `Glob`'u tercih edin; izinleri tutarlı şekilde yönetir ve yapılandırılmış çıktı döndürür.
 - Dosya adları yerine dosyaların içindeki içeriği arıyorsanız, bunun yerine `Grep` kullanın.
+- Son sürümlerde Glob, macOS, Linux ve WSL'de varsayılan araç setinden çıkarılmıştır (Claude dosya adlarını gömülü `bfs` ile `Bash` üzerinden arar); `--tools`/`--allowedTools` içinde adlandırıldığında veya Bash oturumdan kaldırıldığında geri döner.

@@ -41,3 +41,4 @@ La liste entière est réécrite à chaque appel — incluez toujours tous les �
 - La liste est remplacée en bloc à chaque appel ; pour mettre à jour un élément, resoumettez tous les éléments avec le nouveau statut.
 - Gardez exactement un élément `in_progress` à la fois.
 - Dans les sessions où les outils de tâches structurées (`TaskCreate`/`TaskUpdate`/`TaskList`) sont activés, le harnais peut proposer ceux-ci à la place de `TodoWrite` — préférez le jeu d'outils annoncé.
+- Désactivé par défaut dans les versions récentes au profit de `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList` ; définissez `CLAUDE_CODE_ENABLE_TASKS=0` pour le réactiver.

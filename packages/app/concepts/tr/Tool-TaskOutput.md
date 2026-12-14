@@ -48,3 +48,4 @@ TaskOutput(
 - Uzak oturumlar: `TaskOutput`, çıktıyı geri akışla almanın doğru ve genellikle tek yoludur. Sıkı yoklama döngüleri yerine mütevazı bir `timeout` ile `block: true` tercih edin.
 - Bilinmeyen bir `task_id` veya çıktısı çöp toplanmış bir görev hata döndürür. Hala ihtiyaç varsa işi yeniden gönderin.
 - `TaskOutput` görevi durdurmaz. Sonlandırmak için `TaskStop` kullanın.
+- Claude Code 2.1.277'de kaldırıldı — arka plan görev çıktısı artık görevin çıktı dosyasından `Read` ile okunuyor. Bu belge eski sürümler için geçerlidir.

@@ -41,3 +41,4 @@ TodoWrite(
 - 每次调用都会整体替换列表；要更新某个条目，请连同新状态重新提交所有条目。
 - 同一时间只保持一个 `in_progress` 条目。
 - 在启用了结构化任务工具（`TaskCreate`/`TaskUpdate`/`TaskList`）的会话中，运行时可能提供这些工具而非 `TodoWrite`——优先使用被公示的那套工具。
+- 在近期版本中默认禁用，改用 `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`；设置 `CLAUDE_CODE_ENABLE_TASKS=0` 可重新启用它。

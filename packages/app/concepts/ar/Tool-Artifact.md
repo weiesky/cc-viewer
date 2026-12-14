@@ -11,7 +11,7 @@
 
 ## التفعيل
 
-- يتطلب خطة Pro أو Max أو Team أو Enterprise مع تسجيل الدخول إلى claude.ai (`/login`).
+- يتطلب خطة Pro أو Max أو Ultra أو Team أو Enterprise مع تسجيل الدخول إلى claude.ai (`/login`).
 - Anthropic API فقط — غير متاح على Amazon Bedrock وGoogle Cloud أو Microsoft Foundry.
 - يتطلب Claude Code ≥ 2.1.183 أو تطبيق Desktop ≥ 1.13576.0.
 - عطِّله بإعداد `disableArtifact` أو بـ `CLAUDE_CODE_DISABLE_ARTIFACT=1`.

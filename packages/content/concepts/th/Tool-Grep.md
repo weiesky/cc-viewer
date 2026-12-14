@@ -44,3 +44,4 @@
 - Context flag (`-A`, `-B`, `-C`) จะถูกละเลยเว้นแต่ `output_mode` เป็น `content`
 - ผลลัพธ์ขนาดใหญ่เผาผลาญ token ของ context ใช้ `head_limit`, `offset`, หรือ `glob`/`type` filter ที่แคบลงเพื่อรักษาการโฟกัส
 - สำหรับการค้นหาชื่อไฟล์ ให้ใช้ `Glob` แทน; สำหรับการสืบสวนแบบเปิดกว้างข้ามหลายรอบ ให้ dispatch `Agent` ด้วย Explore agent
+- ในเวอร์ชันล่าสุด Grep ถูกตัดออกจากชุด tool เริ่มต้นบน macOS, Linux และ WSL (Claude ค้นหาเนื้อหาผ่าน `Bash` ด้วย `ugrep` ที่ฝังไว้); มันจะกลับมาเมื่อระบุชื่อใน `--tools`/`--allowedTools` หรือเมื่อ Bash ถูกนำออกจากเซสชัน

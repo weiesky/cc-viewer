@@ -30,3 +30,4 @@ ReadMcpResourceDir(server="filesystem", uri="file:///project/src/")
 
 - فقط الخوادم التي تصمم مواردها كأدلة تدعم هذا؛ الخوادم المسطحة ستعيد خطأً أو قائمة فارغة — ارجع إلى `ListMcpResources`.
 - ادمجها مع `ReadMcpResource` للتعمق في المدخلات التي تبدو ذات صلة.
+- تسمي الإصدارات الحالية هذه الأداة `ReadMcpResourceDirTool` (بلاحقة `Tool`).

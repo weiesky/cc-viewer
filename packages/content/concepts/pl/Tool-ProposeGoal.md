@@ -41,3 +41,4 @@ Prawidłowe tylko dlatego, że użytkownik wcześniej w rozmowie wprost określi
 
 - Utrzymuj `condition` krótki i obiektywnie sprawdzalny — niejasne cele ("make it better") mijają się z celem.
 - `ask_user=false` jest ściśle ograniczone do wyników, które użytkownik sam określił; wszystko inne musi przejść przez dialog zatwierdzenia.
+- Zmieniono nazwę na `set_goal` w najnowszych wersjach (typ wejściowy SDK nadal nazywa się `ProposeGoalInput`). Zobacz [set_goal](Tool-set_goal.md).

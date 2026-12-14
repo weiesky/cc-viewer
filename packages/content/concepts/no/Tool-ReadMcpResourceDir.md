@@ -30,3 +30,4 @@ Returnerer barneoppføringene serveren eksponerer under den katalog-URI-en.
 
 - Kun servere som modellerer ressursene sine som kataloger støtter dette; flate servere returnerer en feil eller en tom liste — fall tilbake til `ListMcpResources`.
 - Kombiner med `ReadMcpResource` for å bore ned i oppføringene som ser relevante ut.
+- Gjeldende versjoner kaller dette verktøyet `ReadMcpResourceDirTool` (med `Tool`-suffiks).

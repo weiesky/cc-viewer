@@ -48,3 +48,4 @@ TaskOutput(
 - Sessions distantes : `TaskOutput` est la méthode correcte et souvent la seule pour récupérer la sortie en streaming. Préférez `block: true` avec un `timeout` modeste plutôt que des boucles de polling serrées.
 - Un `task_id` inconnu, ou une tâche dont la sortie a été collectée par le ramasse-miettes, renvoie une erreur. Relancez le travail si vous en avez encore besoin.
 - `TaskOutput` n'arrête pas la tâche. Utilisez `TaskStop` pour terminer.
+- Supprimé dans Claude Code 2.1.277 — la sortie des tâches en arrière-plan est désormais lue depuis le fichier de sortie de la tâche avec `Read`. Ce document s'applique aux versions antérieures.

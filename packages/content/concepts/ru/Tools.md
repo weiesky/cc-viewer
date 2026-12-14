@@ -16,6 +16,7 @@ Claude Code предоставляет модели набор встроенн�
 | [TaskUpdate](Tool-TaskUpdate.md) | Обновление статуса задачи, зависимостей и т.д. |
 | [TaskList](Tool-TaskList.md) | Отображение списка всех задач |
 | [ListAgents](Tool-ListAgents.md) | Перечисление агентов, доступных в сессии |
+| [SubagentHandback](Tool-SubagentHandback.md) | Доставка финального отчёта суб-агента в принимающий разговор |
 
 ## Команда и оркестровка
 
@@ -45,6 +46,7 @@ Claude Code предоставляет модели набор встроенн�
 | [Glob](Tool-Glob.md) | Поиск файлов по шаблону имени |
 | [Grep](Tool-Grep.md) | Поиск по содержимому файлов на основе ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | Поиск и загрузка отложенных/MCP инструментов по требованию |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | Зарезервированная заглушка, поддерживающая отложенную загрузку инструментов (никогда не вызывается) |
 
 ## Терминал
 
@@ -52,6 +54,7 @@ Claude Code предоставляет модели набор встроенн�
 |------|------|
 | [Bash](Tool-Bash.md) | Выполнение команд shell |
 | [REPL](Tool-REPL.md) | Выполнение JavaScript в постоянном Node.js REPL |
+| [PowerShell](Tool-PowerShell.md) | Выполнение команд PowerShell нативно (основной shell в Windows) |
 
 ## Web
 
@@ -61,6 +64,9 @@ Claude Code предоставляет модели набор встроенн�
 | [WebSearch](Tool-WebSearch.md) | Запросы к поисковой системе |
 | [Artifact](Tool-Artifact.md) | Публикация файла HTML/Markdown как размещённой на claude.ai веб-страницы |
 | [DesignSync](Tool-DesignSync.md) | Синхронизация локальной библиотеки компонентов с проектом claude.ai design-system |
+| [ArtifactData](Tool-ArtifactData.md) | Чтение и запись общей базы данных за опубликованным артефактом |
+| [ArtifactComments](Tool-ArtifactComments.md) | Чтение/ответ на комментарии артефакта и управление подписками watch |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | Проверка предварительных условий публикации артефакта и отчёт о блокерах |
 
 ## Планирование и взаимодействие
 
@@ -74,6 +80,10 @@ Claude Code предоставляет модели набор встроенн�
 | [SendFeedback](Tool-SendFeedback.md) | Отправка структурированного отзыва о Claude Code в Anthropic |
 | [Projects](Tool-Projects.md) | Управление документами базы знаний проекта |
 | [ProposeGoal](Tool-ProposeGoal.md) | Предложение проверяемой цели завершения сессии |
+| [set_goal](Tool-set_goal.md) | Установка цели сессии, проверяемой отдельным оценщиком (переименован из ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | Чтение контекста, собранного `/send-to-project` (только в том ходе) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Рендер строки чипов выбора роли во время онбординга Cowork |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | Загрузка ONBOARDING.md и возврат ссылки для совместного доступа коллегам |
 
 ## Рабочие деревья
 
@@ -114,9 +124,16 @@ Claude Code предоставляет модели набор встроенн�
 | [SuggestSkills](Tool-SuggestSkills.md) | Рендер карточки добавляемых навыков |
 | [ListPlugins](Tool-ListPlugins.md) | Перечисление включённых плагинов claude.ai |
 | [ListSkills](Tool-ListSkills.md) | Перечисление включённых навыков claude.ai |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | Ожидание ещё подключающихся MCP-серверов (когда поиск инструментов выключен) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | Повторный запрос списков инструментов подключённых MCP-серверов с применением изменений |
+| [McpEvents](Tool-McpEvents.md) | Перечисление типов событий MCP-сервера и подписка на одно из них |
+| [SearchSkills](Tool-SearchSkills.md) | Поиск по каталогу навыков claude.ai |
+| [SearchPlugins](Tool-SearchPlugins.md) | Поиск по каталогу плагинов claude.ai |
+| [propose_skills](Tool-propose_skills.md) | Показ карточки проверки предложенных навыков для сохранения в аккаунте |
 
 ## Интеграция с IDE
 
 | Инструмент | Назначение |
 |------|------|
 | [LSP](Tool-LSP.md) | Запросы языкового сервера (определения, ссылки, символы) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | Предложение установить расширение Claude in Chrome, когда нужен браузер |

@@ -48,3 +48,4 @@ TaskOutput(
 - Sessioni remote: `TaskOutput` è il modo corretto e spesso unico per fare streaming dell'output. Preferisci `block: true` con un `timeout` modesto a loop di polling stretti.
 - Un `task_id` sconosciuto, o un task il cui output è stato garbage-collectato, restituisce un errore. Ri-invia il lavoro se ne hai ancora bisogno.
 - `TaskOutput` non ferma il task. Usa `TaskStop` per terminare.
+- Rimosso in Claude Code 2.1.277 — l'output dei task in background ora si legge dal file di output del task con `Read`. Questo documento vale per le versioni precedenti.

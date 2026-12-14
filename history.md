@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- docs(content): **工具概念文档同步 Claude Code 2.1.346** — 新增 17 个工具文档 × 18 语言（PowerShell、WaitForMcpServers、RefreshMcpTools、McpEvents、SearchSkills、SearchPlugins、propose_skills、ShowOnboardingRolePicker、ShareOnboardingGuide、SubagentHandback、OfferChromeSetup、DeferredToolPlaceholder、SendToProjectContext、set_goal、ArtifactData、ArtifactComments、ArtifactCheck），全部归入现有目录类目并配本地化 Activation 章节；8 个旧工具 Notes 加注（TaskOutput 已于 2.1.277 移除、ProposeGoal→set_goal、MCP 三件现名加 Tool 后缀、TodoWrite 默认被 Task* 取代、Glob/Grep 在 macOS/Linux/WSL 默认不内置）；`/api/concept` doc 校验与 tool-catalog 守卫正则同步放宽支持下划线（蛇形工具名 set_goal / propose_skills）。Coverage: `tool-catalog-concepts.test.js`, `tool-activation-concepts.test.js`, `api-team-routes.test.js`。
+
 - refactor(web): **排队气泡普通消息不再打 `[对话]` 类型徽章** — 仅 UltraPlan 消息显示 `[UltraPlan]` 实心徽章，普通对话消息不显示类型标签；删除仅它使用的 `ui.chatInput.queueTypeChat` 词条与 `.queueBubbleTypeTagChat` 样式。Coverage: `queue-bubble-display.test.js`, `new-ui-i18n.test.js`。
 
 - fix(web): **修复代理热切换在多工作区下的残留/错乱** — 关闭工作区回退（rebound）与启动重绑（launch-rebind）后，代理 chip 残留刚关闭工作区的值；首次进入/刷新时 chip 停留在全局默认而非当前工作区。现：rebound / launch-rebind 分支强制重载新工作区视图；`handleLiveProjectsChange` 在 bound 实例可寻址后精修为该会话值（PTY 退化为工作区 effective);`handleProxyProfileChange` 去掉 last-write-wins adopt，改为写后以服务端对当前视图的解析重取。代理加载收敛为统一入口 `_loadProxyProfiles`：同键去重（5s 轮询不重复发请求）、序号防乱序覆盖 boot 与全部切换路径，并新增 `componentDidUpdate` 的 `_maintainProxyView` 作为视图迁移的统一响应式兜底；删除死缓存 `_proxyActiveByInstance` 与无消费方的死 state `globalProxyActiveId`/`proxySessionScoped`。Coverage: `proxy-session-scope.test.js`。

@@ -41,3 +41,4 @@ TodoWrite(
 - รายการถูกแทนที่ทั้งหมดในทุกการเรียก หากต้องการอัปเดตหนึ่งรายการ ให้ส่งทุกรายการใหม่พร้อมสถานะใหม่
 - ให้มีรายการเดียวเท่านั้นที่ `in_progress` ในแต่ละครั้ง
 - ในเซสชันที่เปิดใช้งาน structured task tools (`TaskCreate`/`TaskUpdate`/`TaskList`) harness อาจเสนอเครื่องมือเหล่านั้นแทน `TodoWrite` — เลือกใช้ชุดเครื่องมือใดก็ได้ที่ advertise
+- ปิดตามค่าเริ่มต้นในเวอร์ชันล่าสุดเพื่อใช้ `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList` แทน; ตั้ง `CLAUDE_CODE_ENABLE_TASKS=0` เพื่อเปิดใช้งานอีกครั้ง

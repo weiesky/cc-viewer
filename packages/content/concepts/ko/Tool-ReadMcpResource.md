@@ -30,3 +30,4 @@ ReadMcpResource(server="github", uri="file:///repo/docs/architecture.md")
 
 - 서버가 어떤 리소스를 노출하는지 모른다면 먼저 `ListMcpResources`를 사용하십시오. 디렉터리형 목록에는 `ReadMcpResourceDir`를 사용하십시오.
 - URI 스킴은 서버별로 다릅니다(`file://`, `https://`, 사용자 정의 스킴) — 대상 서버가 광고하는 것을 확인하십시오.
+- 현재 버전에서는 이 도구의 이름이 `ReadMcpResourceTool`입니다 (`Tool` 접미사 포함).

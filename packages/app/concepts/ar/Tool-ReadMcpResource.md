@@ -30,3 +30,4 @@ ReadMcpResource(server="github", uri="file:///repo/docs/architecture.md")
 
 - استخدم `ListMcpResources` أولاً إذا كنت لا تعرف الموارد التي يعرضها الخادم؛ واستخدم `ReadMcpResourceDir` لقوائم ذات أسلوب الدليل.
 - مخطط URI خاص بكل خادم (`file://` أو `https://` أو مخططات مخصصة) — تحقق مما يعلنه الخادم المستهدف.
+- تسمي الإصدارات الحالية هذه الأداة `ReadMcpResourceTool` (بلاحقة `Tool`).

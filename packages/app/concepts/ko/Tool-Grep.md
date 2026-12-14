@@ -44,3 +44,4 @@ Go 구조체의 여러 줄에 선언된 필드를 캡처하려면 `pattern: "str
 - 컨텍스트 플래그 (`-A`, `-B`, `-C`)는 `output_mode`가 `content`가 아니면 무시됩니다.
 - 큰 결과 세트는 컨텍스트 토큰을 소모합니다. 초점을 유지하려면 `head_limit`, `offset`, 또는 더 엄격한 `glob`/`type` 필터를 사용하십시오.
 - 파일 이름 발견의 경우 대신 `Glob`을 사용하십시오. 여러 라운드에 걸친 개방형 조사의 경우 Explore 에이전트로 `Agent`를 디스패치하십시오.
+- 최근 버전에서는 macOS, Linux, WSL의 기본 도구 세트에서 Grep이 제외됩니다 (Claude는 내장 `ugrep`와 함께 `Bash`로 콘텐츠를 검색합니다); `--tools`/`--allowedTools`에서 지정하거나 세션에서 Bash가 제거되면 다시 나타납니다.

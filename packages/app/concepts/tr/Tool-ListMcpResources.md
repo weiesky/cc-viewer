@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - Bu keşif adımıdır: ilginç URI'leri `ReadMcpResource`'a (tek kaynak) veya `ReadMcpResourceDir`'e (dizin listelemeleri) besleyin.
 - Sunucular oturum ömrü boyunca bağlanır ve ayrılır; bir sunucu yeni eklendiyse yeniden listeleyin.
+- Güncel sürümler bu aracı `ListMcpResourcesTool` olarak adlandırır (`Tool` sonekiyle).

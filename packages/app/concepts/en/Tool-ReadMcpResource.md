@@ -30,3 +30,4 @@ Returns the resource content as provided by the `github` MCP server.
 
 - Use `ListMcpResources` first if you don't know which resources a server exposes; use `ReadMcpResourceDir` for directory-style listings.
 - The URI scheme is server-specific (`file://`, `https://`, custom schemes) — check what the target server advertises.
+- Current versions name this tool `ReadMcpResourceTool` (with the `Tool` suffix).

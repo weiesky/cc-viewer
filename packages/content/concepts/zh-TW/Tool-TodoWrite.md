@@ -41,3 +41,4 @@ TodoWrite(
 - 清單在每次呼叫時會被整體取代；要更新一個項目，就重新提交每個項目並附上新的狀態。
 - 同一時間只保留恰好一個項目為 `in_progress`。
 - 在啟用結構化任務工具（`TaskCreate`/`TaskUpdate`/`TaskList`）的工作階段中，harness 可能提供這些工具來取代 `TodoWrite`——優先使用公告中的那套工具。
+- 在近期版本中預設停用，改用 `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`；設定 `CLAUDE_CODE_ENABLE_TASKS=0` 可重新啟用它。

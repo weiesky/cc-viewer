@@ -94,7 +94,7 @@ describe('concept GET /api/concept — doc 缺省分支', { concurrency: false }
   before(() => { handler = handlerFor('/api/concept', 'GET'); });
 
   it('doc 缺失时走 || \'\' 默认，正则不匹配 → 400', async () => {
-    // 无 doc 参数 → doc = '' → /^[a-zA-Z0-9-]+$/.test('') 为 false → 400
+    // No doc param → doc = '' → /^[a-zA-Z0-9_-]+$/.test('') is false → 400
     const r = await callGet(handler, '/api/concept?lang=zh');
     assert.equal(r.status, 400);
     assert.equal(r.json().error, 'Invalid parameters');

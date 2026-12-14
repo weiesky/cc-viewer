@@ -30,3 +30,4 @@ Renvoie les entrées enfants que le serveur expose sous cet URI de répertoire.
 
 - Seuls les serveurs qui modélisent leurs ressources comme des répertoires prennent cela en charge ; les serveurs plats renverront une erreur ou un listage vide — repliez-vous sur `ListMcpResources`.
 - Combinez avec `ReadMcpResource` pour descendre dans les entrées qui semblent pertinentes.
+- Les versions actuelles nomment cet outil `ReadMcpResourceDirTool` (avec le suffixe `Tool`).

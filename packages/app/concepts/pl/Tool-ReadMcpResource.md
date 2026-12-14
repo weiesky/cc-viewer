@@ -30,3 +30,4 @@ Zwraca zawartość zasobu dostarczoną przez serwer MCP `github`.
 
 - Użyj najpierw `ListMcpResources`, jeśli nie wiesz, jakie zasoby udostępnia serwer; użyj `ReadMcpResourceDir` dla listowań w stylu katalogu.
 - Schemat URI jest specyficzny dla serwera (`file://`, `https://`, schematy własne) — sprawdź, co reklamuje serwer docelowy.
+- Obecne wersje nazywają to narzędzie `ReadMcpResourceTool` (z sufiksem `Tool`).

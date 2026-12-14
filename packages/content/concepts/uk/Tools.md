@@ -16,6 +16,7 @@ Claude Code надає моделі набір вбудованих інстру
 | [TaskUpdate](Tool-TaskUpdate.md) | Оновлення статусу завдання, залежностей тощо |
 | [TaskList](Tool-TaskList.md) | Перелік усіх завдань |
 | [ListAgents](Tool-ListAgents.md) | Перелік агентів, доступних у сесії |
+| [SubagentHandback](Tool-SubagentHandback.md) | Доставка фінального звіту підагента до розмови, що отримує його результат |
 
 ## Команда та оркестровка
 
@@ -45,6 +46,7 @@ Claude Code надає моделі набір вбудованих інстру
 | [Glob](Tool-Glob.md) | Пошук файлів за шаблоном імені файлу |
 | [Grep](Tool-Grep.md) | Пошук вмісту файлів на основі ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | Пошук і завантаження відкладених/MCP інструментів за вимогою |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | Зарезервована заглушка, що підтримує відкладене завантаження інструментів (ніколи не викликається) |
 
 ## Термінал
 
@@ -52,6 +54,7 @@ Claude Code надає моделі набір вбудованих інстру
 |------------|-------------|
 | [Bash](Tool-Bash.md) | Виконання shell-команд |
 | [REPL](Tool-REPL.md) | Запуск JavaScript у постійному Node.js REPL |
+| [PowerShell](Tool-PowerShell.md) | Виконання команд PowerShell нативно (основний shell у Windows) |
 
 ## Web
 
@@ -61,6 +64,9 @@ Claude Code надає моделі набір вбудованих інстру
 | [WebSearch](Tool-WebSearch.md) | Запит до пошукової системи |
 | [Artifact](Tool-Artifact.md) | Публікація файлу HTML/Markdown як розміщеної на claude.ai веб-сторінки |
 | [DesignSync](Tool-DesignSync.md) | Синхронізація локальної бібліотеки компонентів з проектом claude.ai design-system |
+| [ArtifactData](Tool-ArtifactData.md) | Читання й запис спільної бази даних за опублікованим артефактом |
+| [ArtifactComments](Tool-ArtifactComments.md) | Читання/відповідь на коментарі артефакту та керування watch-підписками |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | Перевірка передумов публікації артефакту та звіт про блокувальники |
 
 ## Планування та взаємодія
 
@@ -74,6 +80,10 @@ Claude Code надає моделі набір вбудованих інстру
 | [SendFeedback](Tool-SendFeedback.md) | Надсилання структурованого відгуку про Claude Code до Anthropic |
 | [Projects](Tool-Projects.md) | Керування документами бази знань проєкту |
 | [ProposeGoal](Tool-ProposeGoal.md) | Пропозиція перевірюваної мети завершення для сесії |
+| [set_goal](Tool-set_goal.md) | Встановлення мети сесії, яку перевіряє окремий оцінювач (перейменовано з ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | Читання контексту, зібраного `/send-to-project` (лише в тому ході) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Відображення рядка чипів вибору ролі під час онбордингу Cowork |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | Завантаження ONBOARDING.md і повернення посилання для поширення колегам |
 
 ## Робочі дерева
 
@@ -114,9 +124,16 @@ Claude Code надає моделі набір вбудованих інстру
 | [SuggestSkills](Tool-SuggestSkills.md) | Відображення картки навичок, доступних для додавання |
 | [ListPlugins](Tool-ListPlugins.md) | Перелік увімкнених плагінів claude.ai |
 | [ListSkills](Tool-ListSkills.md) | Перелік увімкнених навичок claude.ai |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | Очікування MCP-серверів, що ще підключаються (коли пошук інструментів вимкнено) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | Повторний запит списків інструментів підключених MCP-серверів із застосуванням змін |
+| [McpEvents](Tool-McpEvents.md) | Перелік типів подій MCP-сервера та підписка на одну з них |
+| [SearchSkills](Tool-SearchSkills.md) | Пошук у каталозі навичок claude.ai |
+| [SearchPlugins](Tool-SearchPlugins.md) | Пошук у каталозі плагінів claude.ai |
+| [propose_skills](Tool-propose_skills.md) | Показ картки перегляду запропонованих навичок для збереження в акаунті |
 
 ## Інтеграція з IDE
 
 | Інструмент | Призначення |
 |------------|-------------|
 | [LSP](Tool-LSP.md) | Запити мовного сервера (визначення, посилання, символи) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | Пропозиція встановити розширення Claude in Chrome, коли потрібен браузер |
