@@ -1,0 +1,47 @@
+apps/web/test/preview-kind.test.js
+  s_567ab8d019e802::t_61f5703a584e41 38-41
+apps/web/test/git-archive-preview.test.js
+  s_567ab8d019e802::t_61f0ab85eba4ad 1-47
+history.md
+  s_567ab8d019e802::t_b17a7d275dd002 5-6
+.changeset/git-archive-preview.md
+  s_567ab8d019e802::t_1dbdee78f15e5f 1-5
+apps/web/src/components/mobile/MobileGitDiff.jsx
+  s_567ab8d019e802::t_12cd357d709143 224-232
+  s_567ab8d019e802::t_4c95a04646480f 108,111
+  s_567ab8d019e802::t_c4a9847d0f2646 142
+  s_567ab8d019e802::t_8a04848e2e199e 5,10
+  s_567ab8d019e802::t_9b218f57bbe829 100-106
+apps/web/src/utils/previewKind.js
+  s_567ab8d019e802::t_9d65e40bec0977 24-25,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "ec12ee34bc7cfc15cbe290499a0d8d10319ca997",
+  "prompts": {},
+  "sessions": {
+    "s_567ab8d019e802": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16738ca9-2397-4cab-8555-6e66ba299f6d",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_12cd357d709143": 20,
+    "t_1dbdee78f15e5f": 20,
+    "t_23aa4c98bac034": 20,
+    "t_4c95a04646480f": 20,
+    "t_61f0ab85eba4ad": 20,
+    "t_61f5703a584e41": 20,
+    "t_8a04848e2e199e": 20,
+    "t_9b218f57bbe829": 20,
+    "t_9d65e40bec0977": 20,
+    "t_b17a7d275dd002": 20,
+    "t_be3fe1b663f77a": 20,
+    "t_c4a9847d0f2646": 20
+  }
+}
