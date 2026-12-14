@@ -1,0 +1,114 @@
+apps/web/test/git-diff-view-mode-persist.test.js
+  s_71913b07df09dc::t_fbb0eb4f39ab15 183,198-199,201-205,212,215-219,221-224,249
+  s_71913b07df09dc::t_1f5787e89ae752 184-197,200,206-211,213-214,220
+  s_71913b07df09dc::t_6c8c5400772982 142-145
+  s_71913b07df09dc::t_76b8585bfb1aa3 92
+  s_71913b07df09dc::t_1456945cb3e836 148-160
+  s_71913b07df09dc::t_78971ccaa73286 161
+  s_71913b07df09dc::t_67f3ac92667f5e 146,225-248
+  s_71913b07df09dc::t_2104c7bf6e2f10 147
+.changeset/split-diff-pane-scroll-sync.md
+  s_71913b07df09dc::t_d0811f43258cbd 1-5
+history.md
+  s_71913b07df09dc::t_902fad91e38641 5-6
+apps/web/src/components/git/FullFileDiffView.jsx
+  s_71913b07df09dc::t_6d51f3e8a13a6e 211-219
+  s_71913b07df09dc::t_54d3683e4acd46 186-190
+  s_71913b07df09dc::t_89a310ad4bbd76 195,199
+  s_71913b07df09dc::t_2ac36339339dfe 374,376-380,382-383,388-411,413
+  s_71913b07df09dc::t_0d8a519dbabdc6 375,381
+  s_71913b07df09dc::t_bc8e07969a6caa 210,220
+  s_71913b07df09dc::t_c44e1a4fedd60c 192-194,196,200-201
+  s_71913b07df09dc::t_4820f7e572af83 138-146
+  s_71913b07df09dc::t_f4386bdc27d175 191,207-209
+  s_71913b07df09dc::t_d2b1c3c839003a 185,197-198,202-206
+  s_71913b07df09dc::t_02d2435e600218 148-150
+  s_71913b07df09dc::t_12a63f2acf5097 384-387
+  s_71913b07df09dc::t_356159585bdf3a 414
+  s_71913b07df09dc::t_f3105e3e74d15e 415-429
+  s_71913b07df09dc::t_0137f4473dbd5b 431
+  s_71913b07df09dc::t_3188d2d349595b 173-184
+  s_71913b07df09dc::t_130b1cf3e3f562 147
+apps/web/src/components/git/FullFileDiffView.module.css
+  s_71913b07df09dc::t_2dda988cfd2877 190,194-196,205,208-215,218-225,228,233,250
+  s_71913b07df09dc::t_68c3bdc8755591 325-326,339-347
+  s_71913b07df09dc::t_eb2ad21e0f0b82 191
+  s_71913b07df09dc::t_29e3ef5a9920ad 251-252,255
+  s_71913b07df09dc::t_3a092b48039fa3 351-353
+  s_71913b07df09dc::t_0fce4a72454ef8 334-338,348-350,354-369
+  s_71913b07df09dc::t_3638fe1dbef19d 253-254
+  s_71913b07df09dc::t_e9875121898019 370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "783e01de00c1db102e2b35b0bf0d1b342fb86c6f",
+  "prompts": {},
+  "sessions": {
+    "s_71913b07df09dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d7f54552-bec6-4961-a929-58d085b01cb0",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0137f4473dbd5b": 7,
+    "t_02d2435e600218": 10,
+    "t_0d8a519dbabdc6": 5,
+    "t_0fce4a72454ef8": 10,
+    "t_12a63f2acf5097": 10,
+    "t_1456945cb3e836": 10,
+    "t_1d9f49f51f09b2": 5,
+    "t_1f5787e89ae752": 7,
+    "t_26ead21a681a08": 5,
+    "t_274256d5055fbe": 5,
+    "t_29e3ef5a9920ad": 5,
+    "t_2ac36339339dfe": 7,
+    "t_2dda988cfd2877": 7,
+    "t_3167bae55c754f": 5,
+    "t_3188d2d349595b": 7,
+    "t_356159585bdf3a": 11,
+    "t_3638fe1dbef19d": 5,
+    "t_3a092b48039fa3": 11,
+    "t_3e72e57e2f2780": 5,
+    "t_44c43abf77aefe": 5,
+    "t_4820f7e572af83": 7,
+    "t_4fe10ae4e69525": 10,
+    "t_54d3683e4acd46": 11,
+    "t_5695018a1bd27e": 7,
+    "t_5dca72666b3e3b": 8,
+    "t_6476a3ef952ab6": 11,
+    "t_658bd5ac07395a": 5,
+    "t_67f3ac92667f5e": 11,
+    "t_68c3bdc8755591": 10,
+    "t_6c8c5400772982": 7,
+    "t_6d51f3e8a13a6e": 11,
+    "t_6fc04102b7ec42": 8,
+    "t_700c4a1a8c8f64": 7,
+    "t_71edcb781ff7be": 5,
+    "t_76b8585bfb1aa3": 7,
+    "t_7738c127a8a2fc": 7,
+    "t_78971ccaa73286": 8,
+    "t_89a310ad4bbd76": 5,
+    "t_8e7ba545a3942e": 5,
+    "t_902fad91e38641": 11,
+    "t_a54838aca57e31": 5,
+    "t_a7bf6fea8982a4": 5,
+    "t_aa949f7cd72318": 7,
+    "t_bc8e07969a6caa": 5,
+    "t_bf8c62c5b18563": 10,
+    "t_c447efe9a8f2f2": 5,
+    "t_c44e1a4fedd60c": 7,
+    "t_c53043feee7513": 8,
+    "t_cc673a4a6fe849": 5,
+    "t_d0811f43258cbd": 11,
+    "t_d2b1c3c839003a": 7,
+    "t_eb2ad21e0f0b82": 5,
+    "t_f3105e3e74d15e": 10,
+    "t_f4386bdc27d175": 10,
+    "t_fbb0eb4f39ab15": 5
+  }
+}
