@@ -1,0 +1,228 @@
+apps/web/test/file-context-menu-actions.test.js
+  s_5dfc5974fbbed3::t_a97cfbd733e7da 43
+  s_5dfc5974fbbed3::t_36487aeefd97fc 8
+  s_5dfc5974fbbed3::t_adc7364f1f0738 60
+  s_5dfc5974fbbed3::t_9732a37768128c 335-354,356,359-363,365-368,370-371,373-381,384-389,412-413
+  s_5dfc5974fbbed3::t_7a99176148add6 355,357-358,364,369,372,382-383,390-411
+  s_5dfc5974fbbed3::t_64e673ac2ebd75 59
+apps/web/src/components/files/FileExplorer.jsx
+  s_5dfc5974fbbed3::t_428591e5d90b23 279-280
+packages/app/server/lib/archive-extract.js
+  s_5dfc5974fbbed3::t_aed07f953af6a3 141
+  s_5dfc5974fbbed3::t_e4c27512116c4d 263-267
+  s_5dfc5974fbbed3::t_8ba95d4de025cf 93-96
+  s_5dfc5974fbbed3::t_bebf511626b268 6-16,19,21-23
+  s_5dfc5974fbbed3::t_037ed1ddfda758 157,160-164,169,171,173,175,177-180,184-186,195,208-211,213,216,218,220-231,233,240-242,246-257,269-270,275-276,279,287,291,293-298,300,303
+  s_5dfc5974fbbed3::t_c194ad30b35059 280-283
+  s_5dfc5974fbbed3::t_2cc9e7a74ffcee 1-5,18,20,24-50,61-62,65-78,80,83-92,97-98,105-112,114-115,117-140,142-156,158-159,165-168,170,172,174,176,181-183,187-194,196-207,212,214-215,217,219,232,234-239,243-245,258-262,268,271-274,277-278,284-286,288-290,292,299,301-302,304-309
+  s_5dfc5974fbbed3::t_eee033e50f5291 17
+  s_5dfc5974fbbed3::t_a23b19a5fa4eb4 51-60,63-64,79,81-82,99-104,113,116
+package.json
+  s_5dfc5974fbbed3::t_6b86b42fc428ed 48-49
+packages/app/server/routes/files-fs.js
+  s_5dfc5974fbbed3::t_af44f3bf811b97 1059-1093,1095-1107,1109-1113
+  s_5dfc5974fbbed3::t_bde4652cdef288 1240
+  s_5dfc5974fbbed3::t_81dfdb11ae2491 16
+  s_5dfc5974fbbed3::t_b6618cf602c4a9 1094,1108
+apps/web/src/components/files/FileBrowserModal.jsx
+  s_5dfc5974fbbed3::t_92d81f529195b5 172-173
+  s_5dfc5974fbbed3::t_70fe3c30e5681e 324
+apps/web/test/file-browser-modal.test.js
+  s_5dfc5974fbbed3::t_96bcca0a93daa6 369-370,374-375
+packages/app/package.json
+  s_5dfc5974fbbed3::t_866af70645540a 67-68
+apps/web/test/archive-extract-error.test.js
+  s_5dfc5974fbbed3::t_d2c38e1d22fa7b 1-28
+apps/electron/package.json
+  s_5dfc5974fbbed3::t_f109492ec34c7d 23-24
+apps/web/test/new-ui-i18n.test.js
+  s_5dfc5974fbbed3::t_aeb37d643a81f1 264-268
+  s_5dfc5974fbbed3::t_f4f8521270a5ac 274-276
+  s_5dfc5974fbbed3::t_0b5576cbba1d08 204-215
+apps/web/src/components/files/fileContextMenuActions.jsx
+  s_5dfc5974fbbed3::t_40a554df893fa5 18
+  s_5dfc5974fbbed3::t_8561efe31225c7 38-40
+  s_5dfc5974fbbed3::t_d984dabc58d8d8 315,325-333,335-341,343-344,351,353-357,359-360
+  s_5dfc5974fbbed3::t_51dbfbda56ccec 316-324,334,342,345-350,352,358
+packages/app/test/archive-extract.test.js
+  s_5dfc5974fbbed3::t_810377a534c677 227-229
+  s_5dfc5974fbbed3::t_d33a4284a1533c 177
+  s_5dfc5974fbbed3::t_70018fe6ce41ea 188
+  s_5dfc5974fbbed3::t_9120698b49306c 26
+  s_5dfc5974fbbed3::t_fca814f0129969 1-2,4-15,17-19,32-33
+  s_5dfc5974fbbed3::t_c61435985097f6 3,16,20-25,27,29-31,34-77,81-123,125-146,148-166,168,170-176,178-187,189-193,195-208,210-220,222-226,230-242,244-252,254-265,267-273,275-283,285-302,304-311,403
+  s_5dfc5974fbbed3::t_e7fcc8219b7d0f 124
+  s_5dfc5974fbbed3::t_f8444065869c36 147
+  s_5dfc5974fbbed3::t_0b3da4e0a1a7db 167
+  s_5dfc5974fbbed3::t_242a77d5761b86 266
+  s_5dfc5974fbbed3::t_52cc242efb7ecd 28
+  s_5dfc5974fbbed3::t_7b09217264e267 169
+  s_5dfc5974fbbed3::t_37e978aab3881d 194
+  s_5dfc5974fbbed3::t_288b2ae0769cca 274
+  s_5dfc5974fbbed3::t_64d94418727d7e 221
+  s_5dfc5974fbbed3::t_ffa946226216c5 253
+  s_5dfc5974fbbed3::t_10dd4ca0fc078a 78-80
+  s_5dfc5974fbbed3::t_4483fe5ef4088b 303
+  s_5dfc5974fbbed3::t_e646e38030c728 209
+  s_5dfc5974fbbed3::t_065da17f9f5d31 243
+  s_5dfc5974fbbed3::t_1ff1652a38323f 284
+  s_5dfc5974fbbed3::t_2de6ee96536d21 312-402
+apps/web/test/file-context-menu.test.js
+  s_5dfc5974fbbed3::t_4422e01b3f882a 12
+  s_5dfc5974fbbed3::t_09eb103a127548 155-198
+.changeset/extract-archive-context-menu.md
+  s_5dfc5974fbbed3::t_31adf77a68d0c1 1-5
+apps/web/src/components/files/fileContextMenu.js
+  s_5dfc5974fbbed3::t_daf2a5b3c8223e 73
+  s_5dfc5974fbbed3::t_93d26aa83e97f3 25-33,37
+scripts/tarball-baseline.json
+  s_5dfc5974fbbed3::t_02c7137a7d1d6b 1404
+apps/web/src/utils/archiveExtractError.js
+  s_5dfc5974fbbed3::t_431c5fb403cf55 1-18
+pnpm-lock.yaml
+  s_5dfc5974fbbed3::t_623391606e85e6 59-61,95-97,293-295,5041-5044,10890-10893
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "bd12dbbec8d3418d7ac3e12378b41bc2bd60a6b6",
+  "prompts": {},
+  "sessions": {
+    "s_5dfc5974fbbed3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fd4786d-7a78-435d-a8cc-53913f380f2e",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_02c7137a7d1d6b": 4,
+    "t_02f3e6c530f6ab": 10,
+    "t_037ed1ddfda758": 4,
+    "t_05083306487e42": 4,
+    "t_065da17f9f5d31": 4,
+    "t_080b99187d1816": 4,
+    "t_09eb103a127548": 4,
+    "t_0a6cc79b3d806a": 4,
+    "t_0b3da4e0a1a7db": 4,
+    "t_0b5576cbba1d08": 4,
+    "t_108968164a1d51": 4,
+    "t_108a3919e22600": 4,
+    "t_10dd4ca0fc078a": 4,
+    "t_10f75019ef3b04": 5,
+    "t_1787d6495eb63c": 10,
+    "t_188ddcd90d9ef7": 4,
+    "t_1b85bacaadb03d": 5,
+    "t_1bd797d5b7fa30": 10,
+    "t_1ff1652a38323f": 4,
+    "t_242a77d5761b86": 4,
+    "t_288b2ae0769cca": 4,
+    "t_2adf1115325a97": 5,
+    "t_2bc5509cfd6ab8": 10,
+    "t_2cc9e7a74ffcee": 4,
+    "t_2de6ee96536d21": 4,
+    "t_31adf77a68d0c1": 4,
+    "t_35f3017ff8463c": 5,
+    "t_36487aeefd97fc": 4,
+    "t_36c3d0424ff5de": 4,
+    "t_37e978aab3881d": 4,
+    "t_39dd8267b0e5d5": 4,
+    "t_3a2c12a3cbb3ed": 4,
+    "t_40a554df893fa5": 4,
+    "t_428591e5d90b23": 4,
+    "t_431c5fb403cf55": 4,
+    "t_4422e01b3f882a": 4,
+    "t_4483fe5ef4088b": 4,
+    "t_44fe15387c8885": 5,
+    "t_4a6e12506cbad8": 5,
+    "t_515625931922bc": 4,
+    "t_51dbfbda56ccec": 4,
+    "t_52cc242efb7ecd": 4,
+    "t_5417fb12331d97": 4,
+    "t_5d3cf9891cdec9": 16,
+    "t_6074fb80d67f77": 4,
+    "t_63b04a69b9f48c": 4,
+    "t_64d94418727d7e": 4,
+    "t_64e673ac2ebd75": 4,
+    "t_668d86bb1517a3": 5,
+    "t_6909132f65c362": 4,
+    "t_6b86b42fc428ed": 4,
+    "t_6c7a17c5e962c6": 5,
+    "t_6fdc33cd29d595": 5,
+    "t_70018fe6ce41ea": 4,
+    "t_70fe3c30e5681e": 4,
+    "t_7394bfb519c359": 10,
+    "t_7a99176148add6": 4,
+    "t_7a9e849de1afd9": 5,
+    "t_7ac9ab6170d8e1": 4,
+    "t_7b09217264e267": 4,
+    "t_7bc6ce5117887b": 5,
+    "t_7d8e16fcdfe3e0": 4,
+    "t_810377a534c677": 4,
+    "t_817348aa4190db": 4,
+    "t_81dfdb11ae2491": 4,
+    "t_8561efe31225c7": 4,
+    "t_866af70645540a": 4,
+    "t_888f8cd322e5b3": 5,
+    "t_89bda06fd9d2fc": 16,
+    "t_8ba95d4de025cf": 4,
+    "t_8d5d829ddaa463": 5,
+    "t_90ced094e57d6b": 4,
+    "t_9120698b49306c": 4,
+    "t_92a0f0bb5b98f3": 10,
+    "t_92d81f529195b5": 4,
+    "t_93d26aa83e97f3": 4,
+    "t_95a05c628e5517": 10,
+    "t_96bcca0a93daa6": 4,
+    "t_9732a37768128c": 4,
+    "t_9f825428050e78": 5,
+    "t_a23b19a5fa4eb4": 4,
+    "t_a97cfbd733e7da": 4,
+    "t_adc7364f1f0738": 4,
+    "t_aeb37d643a81f1": 4,
+    "t_aed07f953af6a3": 4,
+    "t_af0497a3de4a85": 10,
+    "t_af44f3bf811b97": 4,
+    "t_b6618cf602c4a9": 4,
+    "t_b6b4d0000dd8dd": 4,
+    "t_ba84e34b4d4dde": 10,
+    "t_bb67c015f52d55": 4,
+    "t_bde4652cdef288": 4,
+    "t_bebf511626b268": 4,
+    "t_c0a76146fcdf18": 10,
+    "t_c194ad30b35059": 4,
+    "t_c3efc27586640e": 10,
+    "t_c61435985097f6": 4,
+    "t_ca349ea2b917c5": 4,
+    "t_caf44b9cab9734": 4,
+    "t_cbf1765d7dd363": 5,
+    "t_ce8b3bfe2e8bcc": 4,
+    "t_d1f2acc6c3f6e9": 4,
+    "t_d2c38e1d22fa7b": 4,
+    "t_d33a4284a1533c": 4,
+    "t_d3dd49125d5456": 16,
+    "t_d6e94707f0d3ef": 16,
+    "t_d984dabc58d8d8": 4,
+    "t_daf2a5b3c8223e": 4,
+    "t_e195647c2ba651": 4,
+    "t_e2224b1679d6e1": 5,
+    "t_e4c27512116c4d": 4,
+    "t_e646e38030c728": 4,
+    "t_e7fcc8219b7d0f": 4,
+    "t_eb5100d4a3cdff": 4,
+    "t_ecea5289290125": 4,
+    "t_ed68627f506f28": 10,
+    "t_eee033e50f5291": 4,
+    "t_f109492ec34c7d": 4,
+    "t_f4e9f674df082e": 16,
+    "t_f4f8521270a5ac": 4,
+    "t_f8444065869c36": 4,
+    "t_fb6ee53ae98105": 4,
+    "t_fca814f0129969": 4,
+    "t_fcc626c0b24548": 5,
+    "t_ffa946226216c5": 4,
+    "t_ffedb8ae6645ea": 4
+  }
+}
