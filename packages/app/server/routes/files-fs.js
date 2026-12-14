@@ -13,6 +13,7 @@ import { reportSwallowed } from '../lib/error-report.js';
 import { isAdminReq } from '../lib/is-admin.js';
 import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
 import { viewRootOrReply } from '../lib/view-root.js';
+import { extractZipToDir } from '../lib/archive-extract.js';
 import { revealInOs, openTerminalAt } from '../lib/os-open.js';
 import { loadWorkspaces } from '../workspace-registry.js';
 import { listLivePtys } from '../pty-manager.js';
@@ -1055,6 +1056,61 @@ function createDir(req, res, parsedUrl, isLocal, deps) {
   });
 }
 
+// "Extract here" for .zip archives. Extraction safety (zip-slip, symlink,
+// zip-bomb, conflict abort) lives in lib/archive-extract.js; this handler only
+// resolves the view root, validates the request path, and maps error codes.
+// 5xx responses never forward err.message — it may contain absolute paths.
+function extractArchive(req, res, parsedUrl, isLocal, deps) {
+  let body = '';
+  req.on('data', chunk => { body += chunk; if (body.length > deps.MAX_POST_BODY) req.destroy(); });
+  req.on('end', async () => {
+    let parsed;
+    try { parsed = JSON.parse(body); } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Invalid request body' }));
+      return;
+    }
+    try {
+      const relPath = parsed.path || '';
+      if (typeof relPath !== 'string' || !relPath || relPath.startsWith('/') || relPath.includes('..')) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid path' }));
+        return;
+      }
+      if (!relPath.toLowerCase().endsWith('.zip')) {
+        res.writeHead(415, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Only .zip archives are supported', code: 'NOT_ZIP' }));
+        return;
+      }
+      const cwd = _viewRootOrReply(req, res, parsedUrl, parsed.project, parsed.instance);
+      if (!cwd) return;
+      const fullZipPath = join(cwd, relPath);
+      if (!existsSync(fullZipPath) || !statSync(fullZipPath).isFile()) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Archive not found', code: 'NOT_FOUND' }));
+        return;
+      }
+      const realZip = realpathSync(fullZipPath);
+      if (!isPathContained(realZip, cwd)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Path traversal not allowed' }));
+        return;
+      }
+      const result = await extractZipToDir(realZip, dirname(realZip));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, ...result }));
+    } catch (err) {
+      const status = err.status || 500;
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        error: status >= 500 ? 'Extract failed' : err.message,
+        code: err.code || 'EXTRACT_FAILED',
+        ...(err.conflicts ? { conflicts: err.conflicts, totalConflicts: err.totalConflicts } : {}),
+      }));
+    }
+  });
+}
+
 function openLogDir(req, res) {
   // Project dir works for both formats (legacy v1 files and the v2 sessions/
   // tree are siblings under it); LOG_DIR is the pre-workspace fallback.
@@ -1181,6 +1237,7 @@ export const filesFsRoutes = [
   { method: 'POST', match: 'exact', path: '/api/create-file', handler: createFile },
   { method: 'POST', match: 'exact', path: '/api/open-terminal', handler: openTerminal },
   { method: 'POST', match: 'exact', path: '/api/create-dir', handler: createDir },
+  { method: 'POST', match: 'exact', path: '/api/extract-archive', handler: extractArchive },
   { method: 'POST', match: 'exact', path: '/api/open-log-dir', handler: openLogDir },
   { method: 'POST', match: 'exact', path: '/api/open-profile-dir', handler: openProfileDir },
   { method: 'POST', match: 'exact', path: '/api/open-project-dir', handler: openProjectDir },

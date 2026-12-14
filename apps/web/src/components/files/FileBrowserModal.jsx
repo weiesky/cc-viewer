@@ -169,8 +169,8 @@ function ModalTreeNode({ item, path, depth, expandedPaths, onToggleExpand, onNav
   // Rendered inside the Modal, so antd's zIndexContext stacks the dropdown
   // above it automatically (1100 + 50 = 1150; do not hardcode overlayStyle).
   const contextMenuItems = useMemo(
-    () => buildFileContextMenuItems({ isDir, isRemote, isTarget: !!target, allowNewWorkspace: !!onLaunchWorkspace }),
-    [isDir, isRemote, target, onLaunchWorkspace]);
+    () => buildFileContextMenuItems({ isDir, isRemote, name: item.name, isTarget: !!target, allowNewWorkspace: !!onLaunchWorkspace }),
+    [isDir, isRemote, item.name, target, onLaunchWorkspace]);
   const handleMenuClick = useMemo(
     () => createFileMenuHandler({
       path: childPath, name: item.name, isDir, renameMode: 'modal',
@@ -321,7 +321,7 @@ function GridCell({ item, childPath, isSelected, isGitIgnored, isRemote, onSelec
   // Per-cell menu: identical to the sidebar tree's entry menu (shared
   // builder/factory), rename via Modal.confirm. Enabled in target mode; the
   // server enforces the write policy.
-  const menuItems = useMemo(() => buildFileContextMenuItems({ isDir, isRemote, isTarget: !!target, allowNewWorkspace: !!onLaunchWorkspace }), [isDir, isRemote, target, onLaunchWorkspace]);
+  const menuItems = useMemo(() => buildFileContextMenuItems({ isDir, isRemote, name: item.name, isTarget: !!target, allowNewWorkspace: !!onLaunchWorkspace }), [isDir, isRemote, item.name, target, onLaunchWorkspace]);
   const handleCellMenuClick = useMemo(
     () => createFileMenuHandler({
       path: childPath, name: item.name, isDir, renameMode: 'modal',

@@ -9,7 +9,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFileContextMenuItems } from '../src/components/files/fileContextMenu.js';
+import { buildFileContextMenuItems, isZipArchiveName } from '../src/components/files/fileContextMenu.js';
 import { t } from '../src/i18n.js';
 
 // 菜单序列：divider 记为 'divider'，其余取 key。
@@ -150,5 +150,49 @@ describe('buildFileContextMenuItems — target mode (CLAUDE.md / skill browser)'
   it('non-target default keeps every write item enabled (regression guard)', () => {
     const items = buildFileContextMenuItems({ isDir: true });
     for (const i of items.filter(x => x.key)) assert.ok(!i.disabled, `${i.key} must stay enabled by default`);
+  });
+});
+
+describe('buildFileContextMenuItems — extractArchive item (.zip only)', () => {
+  it('isZipArchiveName matches only .zip, case-insensitive', () => {
+    assert.ok(isZipArchiveName('a.zip'));
+    assert.ok(isZipArchiveName('B.ZIP'));
+    assert.ok(!isZipArchiveName('a.tar'));
+    assert.ok(!isZipArchiveName('a.zip.txt'));
+    assert.ok(!isZipArchiveName(''));
+    assert.ok(!isZipArchiveName(undefined));
+  });
+
+  it('.zip file gets extractArchive right after copyPath', () => {
+    const items = buildFileContextMenuItems({ isDir: false, isRemote: false, name: 'logs.zip' });
+    const keys = seq(items);
+    assert.ok(keys.indexOf('extractArchive') === keys.indexOf('copyPath') + 1, keys.join(','));
+    assert.equal(items.find(i => i.key === 'extractArchive').label, t('ui.contextMenu.extractArchive'));
+  });
+
+  it('non-zip files, dirs and containers never show extractArchive', () => {
+    for (const args of [
+      { isDir: false, isRemote: false, name: 'a.tar' },
+      { isDir: false, isRemote: false, name: 'a.txt' },
+      { isDir: false, isRemote: true, name: 'a.zip.txt' },
+      { isDir: true, isRemote: false, name: 'a.zip' },
+      { isDir: true, isRemote: false, name: 'a.zip', scope: 'container' },
+    ]) {
+      assert.ok(!seq(buildFileContextMenuItems(args)).includes('extractArchive'), JSON.stringify(args));
+    }
+  });
+
+  it('uppercase .ZIP shows the item; omitted name keeps legacy sequences', () => {
+    assert.ok(seq(buildFileContextMenuItems({ isDir: false, isRemote: false, name: 'X.ZIP' })).includes('extractArchive'));
+    // No name argument → undefined → endsWith false → sequence unchanged.
+    assert.deepEqual(seq(buildFileContextMenuItems({ isDir: false, isRemote: false })), [
+      'reveal', 'copyPath', 'attachToChat', 'insertPathToChat',
+      'divider', 'rename', 'delete',
+    ]);
+  });
+
+  it('target mode hides extractArchive even for .zip (no /api/target- route)', () => {
+    const items = buildFileContextMenuItems({ isDir: false, isRemote: false, name: 'a.zip', isTarget: true });
+    assert.ok(!seq(items).includes('extractArchive'));
   });
 });

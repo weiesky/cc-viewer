@@ -366,13 +366,13 @@ describe('shared context menu wiring (sidebar tree ≡ modal)', () => {
     // isRemote, appending a modal-only item) must fail the suite. Both surfaces
     // opt into the newWorkspace item when the launch callback is wired (target
     // mode still omits it — the builder's isTarget guard wins).
-    assert.ok(FILE_EXPLORER.includes('buildFileContextMenuItems({ isDir, isRemote, allowNewWorkspace: !!onLaunchWorkspace })'),
-      'sidebar TreeNode must call the builder with { isDir, isRemote, allowNewWorkspace }');
+    assert.ok(FILE_EXPLORER.includes('buildFileContextMenuItems({ isDir, isRemote, name: item.name, allowNewWorkspace: !!onLaunchWorkspace })'),
+      'sidebar TreeNode must call the builder with { isDir, isRemote, name, allowNewWorkspace }');
     // The modal threads isTarget so the CLAUDE.md/skill browser omits the
     // chat-only items; write operations are always offered (server enforces).
     // Both the tree rows and the grid cells opt into newWorkspace via the callback.
-    const modalEntryCalls = FILE_BROWSER_MODAL.split('buildFileContextMenuItems({ isDir, isRemote, isTarget: !!target, allowNewWorkspace: !!onLaunchWorkspace })').length - 1;
-    assert.equal(modalEntryCalls, 2, 'modal tree rows AND grid cells must pass isTarget alongside isDir/isRemote plus allowNewWorkspace');
+    const modalEntryCalls = FILE_BROWSER_MODAL.split('buildFileContextMenuItems({ isDir, isRemote, name: item.name, isTarget: !!target, allowNewWorkspace: !!onLaunchWorkspace })').length - 1;
+    assert.equal(modalEntryCalls, 2, 'modal tree rows AND grid cells must pass isTarget alongside isDir/isRemote/name plus allowNewWorkspace');
     assert.ok(FILE_BROWSER_MODAL.includes("buildFileContextMenuItems({ isDir: true, isRemote, scope: 'container', isTarget: !!target, allowNewWorkspace: !!onLaunchWorkspace })"),
       'modal blank-area container menu must opt into newWorkspace too');
   });

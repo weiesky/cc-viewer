@@ -20,7 +20,8 @@
     "discord.js": "14.26.4",
     "node-pty": "^1.1.0",
     "undici": "^7.22.0",
-    "ws": "^8.21.0"
+    "ws": "^8.21.0",
+    "yauzl": "^3.4.0"
   },
   "optionalDependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.91"
