@@ -1,5 +1,6 @@
 /**
- * Pure geometry for the ChatView terminal/sidebar drag-resize with snap lines.
+ * Pure geometry for the ChatView terminal/sidebar drag-resize with snap lines,
+ * and for the ArchivePreview tree/detail split (clampArchiveTreeWidth below).
  * Extracted from ChatView's handleSplitMouseDown/handleSidebarMouseDown so the
  * math is unit-testable; the drag lifecycle (document listeners, body cursor)
  * lives in chat/controllers/splitDragController.js.
@@ -70,4 +71,35 @@ export function findActiveSnapLine(position, snapLines, threshold = SNAP_THRESHO
     }
   }
   return (closestSnap && minDistance < threshold) ? closestSnap : null;
+}
+
+// Archive preview tree/detail split (ArchivePreview.jsx). CSS mirror on .body:
+// minmax(160px, min(var(--archive-tree-w, 280px), 70%, 100% - 225px)), where
+// 225px = 5px sash + 220px detail floor. Keep both sides in sync.
+export const ARCHIVE_TREE_MIN_PX = 160;
+export const ARCHIVE_TREE_DEFAULT_PX = 280;
+export const ARCHIVE_TREE_SASH_PX = 5;
+export const ARCHIVE_TREE_DETAIL_MIN_PX = 220;
+export const ARCHIVE_TREE_MAX_RATIO = 0.7;
+
+/**
+ * Clamp a proposed archive-tree width to [160px, max(160px, min(70% of
+ * container, container - 5px sash - 220px detail))]. Called with the cursor x
+ * (clientX - rect.left) on every drag move. The restore path does NOT call
+ * this — mount only validates the stored value is a positive finite number and
+ * lets the CSS min() clamp it live against the container; use this function
+ * there too if a future caller ever needs the sanitized width in JS. A
+ * non-finite input collapses to the floor so a broken rect can never write
+ * "NaNpx" into the CSS variable (which would invalidate the whole
+ * grid-template-columns declaration). LTR-only, like clampSidebarWidth:
+ * widths anchor at the container's left edge.
+ */
+export function clampArchiveTreeWidth(width, containerWidth) {
+  if (!Number.isFinite(containerWidth) || containerWidth <= 0) return ARCHIVE_TREE_MIN_PX;
+  if (!Number.isFinite(width)) return ARCHIVE_TREE_MIN_PX;
+  const max = Math.max(
+    ARCHIVE_TREE_MIN_PX,
+    Math.min(containerWidth * ARCHIVE_TREE_MAX_RATIO, containerWidth - ARCHIVE_TREE_DETAIL_MIN_PX - ARCHIVE_TREE_SASH_PX),
+  );
+  return Math.round(Math.max(ARCHIVE_TREE_MIN_PX, Math.min(max, width)));
 }

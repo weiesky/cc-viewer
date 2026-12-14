@@ -49,6 +49,73 @@ describe('archive preview wiring and accessibility', () => {
     assert.ok(!source.includes('image/svg+xml'));
     assert.ok(source.includes('readEntryText'));
   });
+
+  it('wires a persisted, clamped tree/detail drag sash', () => {
+    // JSX: primary-pointer drag with capture, teardown on up AND cancel.
+    assert.ok(source.includes('clampArchiveTreeWidth'));
+    assert.ok(source.includes('cc-viewer-archive-tree-width'));
+    // Restore: a stored value must be a positive finite integer, else the default.
+    assert.match(source, /parseInt\(localStorage\.getItem\(ARCHIVE_TREE_WIDTH_STORAGE_KEY\), 10\)/);
+    assert.ok(source.includes('Number.isFinite(stored) && stored > 0'));
+    // The handler must be bound to the sash (a bare definition proves nothing).
+    assert.ok(source.includes('onPointerDown={handleTreeSashDown}'));
+    // The restored width is applied through the body inline style.
+    assert.ok(source.includes("style={{ '--archive-tree-w': `${treeWidth}px` }}"));
+    assert.ok(source.includes('if (e.button !== 0) return')); // primary pointer only
+    assert.ok(source.includes('if (treeDragRef.current) treeDragRef.current.up()')); // second pointer steals the drag
+    // Listeners are added AND removed (up/cancel commit; move streams under capture).
+    assert.ok(source.includes('setPointerCapture'));
+    assert.ok(source.includes("addEventListener('pointermove', move)"));
+    assert.ok(source.includes("addEventListener('pointerup', up)"));
+    assert.ok(source.includes("addEventListener('pointercancel', up)"));
+    assert.ok(source.includes("removeEventListener('pointermove', move)"));
+    assert.ok(source.includes("removeEventListener('pointerup', up)"));
+    assert.ok(source.includes("removeEventListener('pointercancel', up)"));
+    assert.ok(source.includes('releasePointerCapture'));
+    // Drag body feedback is set on down and restored on up.
+    assert.ok(source.includes("document.body.style.cursor = 'col-resize'"));
+    assert.ok(source.includes("document.body.style.userSelect = 'none'"));
+    assert.ok(source.includes("document.body.style.cursor = ''"));
+    assert.ok(source.includes("document.body.style.userSelect = ''"));
+    // The persisted, committed-on-release path: state + localStorage get `latest`.
+    assert.ok(source.includes('setTreeWidth(latest)'));
+    assert.ok(source.includes('localStorage.setItem(ARCHIVE_TREE_WIDTH_STORAGE_KEY, String(latest))'));
+    assert.ok(source.includes('handleTreeSashDown'));
+    assert.ok(source.includes('role="separator"'));
+    assert.ok(source.includes('aria-orientation="vertical"'));
+    assert.ok(source.includes("t('ui.archive.resizeTree')"));
+    // The sash sits inside ChatView's chat drop zone: it must refuse drops.
+    // Both handlers must preventDefault — a bare stopPropagation would leave
+    // the browser's default drop navigation live (and the capture-phase reset
+    // in AppBase handles the drag-feedback teardown the stopPropagation blocks).
+    assert.match(source, /onDragOver=\{[^}]*preventDefault\(\)[^}]*stopPropagation\(\)[^}]*dropEffect = 'none'/);
+    assert.match(source, /onDrop=\{[^}]*preventDefault\(\)[^}]*stopPropagation\(\)/);
+    // Drag-time updates go through the CSS variable, not per-move setState.
+    assert.ok(source.includes("style.setProperty('--archive-tree-w'"));
+    // The two last-resort cleanups keep the body out of a stuck col-resize:
+    // teardown on unmount AND when the body leaves the ready state mid-drag.
+    // Pin each effect to its own `}, []);` / `}, [state.status]);` block — a
+    // loose /useEffect(() => () => {[\s\S]*?...up()/ would match across the
+    // unrelated image-revoke effect above and stay green even if the unmount
+    // teardown were deleted.
+    const effects = source.match(/useEffect\(\(\) => \(\) => \{[\s\S]*?\}, \[\]\);/g) || [];
+    assert.ok(
+      effects.some(block => block.includes('treeDragRef.current.up()')),
+      'an unmount ([]) effect must tear down the live drag via treeDragRef.current.up()',
+    );
+    assert.match(source, /useEffect\(\(\) => \{\s*if \(state\.status !== 'ready' && treeDragRef\.current\) treeDragRef\.current\.up\(\);\s*\}, \[state\.status\]\);/);
+    // CSS: 3-column grid, variable only in the base rule, live min() clamp
+    // mirroring ARCHIVE_TREE_* (160 / 280 / 70% / 225 = 5px sash + 220px detail).
+    assert.ok(css.includes('grid-template-columns: minmax(160px, min(var(--archive-tree-w, 280px), 70%, 100% - 225px)) 5px minmax(0, 1fr)'));
+    assert.match(css, /\.treeSash\s*\{[^}]*cursor:\s*col-resize/s);
+    assert.match(css, /\.treeSash\s*\{[^}]*touch-action:\s*none/s);
+    const mediaStart = css.indexOf('@media (max-width: 640px)');
+    assert.ok(mediaStart > 0, 'the ≤640px media query must exist');
+    assert.match(css.slice(mediaStart), /\.treeSash\s*\{\s*display:\s*none;?\s*\}/);
+    // The narrow-screen override must not reference the variable (an inline
+    // var cannot be un-set by a media query; keeping it out avoids !important).
+    assert.ok(!css.slice(mediaStart).includes('--archive-tree-w'));
+  });
 });
 
 describe('archive preview localization', () => {

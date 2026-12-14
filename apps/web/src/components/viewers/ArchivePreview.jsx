@@ -5,7 +5,13 @@ import { apiUrl, withViewParams } from '../../utils/apiUrl';
 import { archiveErrorText, archiveEntryStatus, archiveNoteText, ARCHIVE_IMAGE_MAX_BYTES, ARCHIVE_MAX_ROWS, ARCHIVE_MAX_TEXT_LINES, ARCHIVE_RAW_MAX_BYTES, ARCHIVE_TEXT_MAX_BYTES, flattenArchiveTree, getArchivePreviewKind, isArchiveEntrySelected, shouldShowArchiveNotices } from '../../utils/archivePreview';
 import { buildTree, formatBytes, isDecompressionSupported, listArchive, readEntry, readEntryText, resetBudget } from '../../vendor/archive/index';
 import { reportSwallowed } from '../../utils/errorReport';
+import { clampArchiveTreeWidth, ARCHIVE_TREE_DEFAULT_PX } from '../../utils/splitDragCalc';
 import styles from './ArchivePreview.module.css';
+
+// FileContentView mounts ArchivePreview with key={filePath}, so switching
+// archives remounts the component — the width preference must live in
+// localStorage (key naming mirrors cc-viewer-sidebar-width/terminal-width).
+export const ARCHIVE_TREE_WIDTH_STORAGE_KEY = 'cc-viewer-archive-tree-width';
 
 function initialExpanded(tree) {
   const expanded = new Set();
@@ -73,6 +79,14 @@ export default function ArchivePreview({ filePath, displayPath, onClose, project
   const bytesRef = useRef(null);
   const requestRef = useRef(0);
   const imageRef = useRef(null);
+  const bodyRef = useRef(null);      // the .body grid container
+  const treeDragRef = useRef(null);  // { up } while a sash drag is live, null otherwise
+  const [treeWidth, setTreeWidth] = useState(() => {
+    try {
+      const stored = parseInt(localStorage.getItem(ARCHIVE_TREE_WIDTH_STORAGE_KEY), 10);
+      return Number.isFinite(stored) && stored > 0 ? stored : ARCHIVE_TREE_DEFAULT_PX;
+    } catch { return ARCHIVE_TREE_DEFAULT_PX; } // localStorage can throw in private mode
+  });
   const downloadUrl = apiUrl(withViewParams(`/api/download-file?path=${encodeURIComponent(filePath)}`, { project, instance }));
 
   useEffect(() => {
@@ -173,6 +187,21 @@ export default function ArchivePreview({ filePath, displayPath, onClose, project
     if (imageRef.current) URL.revokeObjectURL(imageRef.current);
   }, []);
 
+  useEffect(() => () => {
+    // Unmount mid-drag: restore document listeners/cursor so the page never
+    // gets stuck in col-resize.
+    if (treeDragRef.current) treeDragRef.current.up();
+  }, []);
+
+  // Body-check form (NOT a cleanup — a cleanup would close over the stale
+  // 'ready' status). The sash only renders while ready; if the body goes away
+  // mid-drag (project/instance switch re-runs the load), pointer capture is
+  // released and pointerup never reaches the sash — run teardown explicitly
+  // (same guard as FileExplorer's search panel).
+  useEffect(() => {
+    if (state.status !== 'ready' && treeDragRef.current) treeDragRef.current.up();
+  }, [state.status]);
+
   const activate = useCallback(node => {
     if (!node.dir) {
       setSelected(node.entry || null);
@@ -183,6 +212,56 @@ export default function ArchivePreview({ filePath, displayPath, onClose, project
       if (next.has(node.path)) next.delete(node.path); else next.add(node.path);
       return next;
     });
+  }, []);
+
+  // Vertical sash between the entry tree and the detail pane. Same lifecycle
+  // as FileExplorer's searchSash: setPointerCapture keeps move/up streaming to
+  // the sash even when the pointer escapes the window; pointerup AND
+  // pointercancel tear down; the unmount + non-ready effects above are the
+  // last-resort cleanup so the body never sticks in col-resize. While
+  // dragging we write ONLY the --archive-tree-w custom property (the tree
+  // renders up to `rowLimit` rows, starting at ARCHIVE_MAX_ROWS — a setState
+  // per pointermove would re-render all of them); the final width is committed
+  // to state + localStorage on release. LTR-only (same as splitDragCalc's
+  // sidebar clamp): the width anchors at the container's left edge. This is the
+  // third copy of the sash lifecycle (FileExplorer.searchSash, ChatView's
+  // splitDragController); extract a shared pointer-sash helper if a fourth
+  // appears.
+  const handleTreeSashDown = useCallback((e) => {
+    if (e.button !== 0) return; // primary pointer only (touch/pen report 0 on down)
+    if (treeDragRef.current) treeDragRef.current.up(); // a second pointer tears down the first drag
+    e.preventDefault();
+    const sashEl = e.currentTarget;
+    const pid = e.pointerId;
+    let latest = null;
+    const move = (ev) => {
+      const rect = bodyRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return; // never write NaNpx into the variable
+      const width = clampArchiveTreeWidth(ev.clientX - rect.left, rect.width);
+      if (width === latest) return;
+      latest = width;
+      bodyRef.current.style.setProperty('--archive-tree-w', `${width}px`);
+    };
+    const up = () => {
+      if (sashEl.hasPointerCapture?.(pid)) sashEl.releasePointerCapture(pid);
+      sashEl.removeEventListener('pointermove', move);
+      sashEl.removeEventListener('pointerup', up);
+      sashEl.removeEventListener('pointercancel', up);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      treeDragRef.current = null;
+      if (latest != null) {
+        setTreeWidth(latest);
+        try { localStorage.setItem(ARCHIVE_TREE_WIDTH_STORAGE_KEY, String(latest)); } catch { /* private mode */ }
+      }
+    };
+    treeDragRef.current = { up };
+    sashEl.setPointerCapture?.(pid);
+    sashEl.addEventListener('pointermove', move);
+    sashEl.addEventListener('pointerup', up);
+    sashEl.addEventListener('pointercancel', up);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
   }, []);
 
   const visible = useMemo(() => state.tree ? flattenArchiveTree(state.tree, expanded, rowLimit) : { rows: [] }, [state.tree, expanded, rowLimit]);
@@ -208,7 +287,7 @@ export default function ArchivePreview({ filePath, displayPath, onClose, project
             <span>{formatBytes(state.fileSize)}</span>
           </div>
           {shouldShowArchiveNotices(result, visible, state.tree.truncated) && <div className={styles.notices}><EntryNotices notes={result.notes} />{visible.truncated && <div className={styles.notice}>{t('ui.archive.rowLimit', { count: visible.rows.length })}</div>}{state.tree.truncated && <div className={styles.notice}>{t('ui.archive.treeLimit', { count: result.entries.length })}</div>}</div>}
-          <div className={styles.body}>
+          <div className={styles.body} ref={bodyRef} style={{ '--archive-tree-w': `${treeWidth}px` }}>
             <div className={styles.tree} role="group" aria-label={t('ui.archive.entries', { count: result.entries.length })}>
               {visible.truncated && <button type="button" className={styles.showMore} onClick={() => setRowLimit(limit => limit + ARCHIVE_MAX_ROWS)}>{t('ui.archive.showMore', { count: ARCHIVE_MAX_ROWS })}</button>}
               {visible.rows.length === 0 ? <div className={styles.placeholder}>{t('ui.archive.empty')}</div> : visible.rows.map(({ node, depth }) => (
@@ -222,6 +301,19 @@ export default function ArchivePreview({ filePath, displayPath, onClose, project
               ))}
               {visible.truncated && <button type="button" className={styles.showMore} onClick={() => setRowLimit(limit => limit + ARCHIVE_MAX_ROWS)}>{t('ui.archive.showMore', { count: ARCHIVE_MAX_ROWS })}</button>}
             </div>
+            <div
+              className={styles.treeSash}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('ui.archive.resizeTree')}
+              onPointerDown={handleTreeSashDown}
+              // The archive preview sits inside ChatView's data-drop-zone="chat":
+              // without this pair, dropping a file on the 5px sash uploads it to
+              // the chat. Both handlers must preventDefault (a bare
+              // stopPropagation leaves the browser default drop navigation live).
+              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'none'; }}
+              onDrop={(e) => { e.preventDefault(); e.stopPropagation(); }}
+            />
             <EntryDetail key={`${selected?.container || 'none'}:${selected?.index ?? 'none'}:${selected?.path || ''}`} detail={detail} entry={selected} />
           </div>
         </>
