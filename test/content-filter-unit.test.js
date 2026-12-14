@@ -723,6 +723,93 @@ describe('classifyUserContent', () => {
     assert.deepEqual(r.commands, ['/compact']);
   });
 
+  it('command：同块的 command-args 以单个空格拼到命令名后', () => {
+    const content = [{
+      type: 'text',
+      text: '<command-message>review</command-message><command-name>/review</command-name><command-args>fix the bug</command-args>',
+    }];
+    const r = CF.classifyUserContent(content);
+    assert.deepEqual(r.commands, ['/review fix the bug']);
+    // The whole command block stays filtered out of textBlocks (args do not leak as prose).
+    assert.equal(r.textBlocks.length, 0);
+  });
+
+  it('command：真实换行分隔标签，args 首尾空白仅 trim 边缘', () => {
+    const content = [{
+      type: 'text',
+      text: '<command-name>/review</command-name>\n<command-message>review</command-message>\n<command-args>\n  fix the bug  \n</command-args>\n',
+    }];
+    assert.deepEqual(CF.classifyUserContent(content).commands, ['/review fix the bug']);
+  });
+
+  it('command：command-args 为空元素或仅空白 → 保持裸命令（无尾随空格）', () => {
+    for (const args of ['', '  \n\t ']) {
+      const content = [{
+        type: 'text',
+        text: `<command-message>clear</command-message><command-name>/clear</command-name><command-args>${args}</command-args>`,
+      }];
+      assert.deepEqual(CF.classifyUserContent(content).commands, ['/clear']);
+    }
+  });
+
+  it('command：args 含 "<" / ">" 不被截断', () => {
+    const content = [{
+      type: 'text',
+      text: '<command-message>review</command-message><command-name>/review</command-name><command-args>check Array<string> and a < b, also <div>x</div></command-args>',
+    }];
+    assert.deepEqual(
+      CF.classifyUserContent(content).commands,
+      ['/review check Array<string> and a < b, also <div>x</div>'],
+    );
+  });
+
+  it('command：args 内部换行与多空格原样保留', () => {
+    const content = [{
+      type: 'text',
+      text: '<command-message>review</command-message><command-name>/review</command-name><command-args>line1\n  line2</command-args>',
+    }];
+    assert.deepEqual(CF.classifyUserContent(content).commands, ['/review line1\n  line2']);
+  });
+
+  it('command：无 / 前缀的命令名补前缀后仍拼接同块 args', () => {
+    const content = [{
+      type: 'text',
+      text: '<command-message>review</command-message><command-name>review</command-name><command-args>fix the bug</command-args>',
+    }];
+    assert.deepEqual(CF.classifyUserContent(content).commands, ['/review fix the bug']);
+  });
+
+  it('command：标签大小写不敏感（COMMAND-NAME / COMMAND-ARGS）', () => {
+    const content = [{
+      type: 'text',
+      text: '<COMMAND-MESSAGE>review</COMMAND-MESSAGE><COMMAND-NAME>/review</COMMAND-NAME><COMMAND-ARGS>fix the bug</COMMAND-ARGS>',
+    }];
+    assert.deepEqual(CF.classifyUserContent(content).commands, ['/review fix the bug']);
+  });
+
+  it('command：多块命令各自配对同块 args，不跨块借用', () => {
+    const content = [
+      { type: 'text', text: '<command-message>a</command-message><command-name>/a</command-name>' },
+      { type: 'text', text: '<command-message>b</command-message><command-name>/b</command-name><command-args>arg b</command-args>' },
+      // An args-only sibling block (no command-name) contributes no command and never attaches to /a.
+      { type: 'text', text: '<command-args>orphan args</command-args>' },
+    ];
+    const r = CF.classifyUserContent(content);
+    assert.deepEqual(r.commands, ['/a', '/b arg b']);
+    // The orphan block starts with a harness tag → system text → stripped to empty, nothing leaks.
+    assert.equal(r.textBlocks.length, 0);
+  });
+
+  it('command：带 args 的命令块与同消息普通文本块各自保留', () => {
+    const content = [
+      { type: 'text', text: '<command-message>review</command-message><command-name>/review</command-name><command-args>fix the bug</command-args>' },
+      { type: 'text', text: 'real user text' },
+    ];
+    const r = CF.classifyUserContent(content);
+    assert.deepEqual(r.commands, ['/review fix the bug']);
+    assert.deepEqual(r.textBlocks.map((b) => b.text), ['real user text']);
+  });
+
   it('skill 块当前被 isSystemText 先行过滤，skillBlocks 始终为空（pin 现状/疑似 bug）', () => {
     // 现状：isSkillText 命中的文本同时被 isSystemText 判为系统文本（contentFilter.js:194），
     // 在第一步 textBlocks 过滤时即被剔除，永远进不了 skillBlocks 分离分支（:317-320）。

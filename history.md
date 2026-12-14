@@ -1,8 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.9.51
+
+- fix(web): **分屏 diff 不再逐行截断 + 两栏横向/纵向联动** — 之前分屏每行是独立的横向滚动容器（逐行截断、行下带灰色滚动条、左右各滚各的）；现左右两栏各是一个「整份文件」的连续横向滚动容器，长行溢出所在栏而不再逐行截断；两栏横向与纵向滚动按 1:1（钳制）联动，echo 检测改为按值识别的 WeakMap（取代会被异步 echo 绕过的定时布尔守卫）。「展开 N 行」bar 改为独立覆盖层：贯穿左右、跟随行垂直位置但忽略横向滚动，且修掉覆盖层自我裁剪导致第一屏之外的 bar 不可见的问题；hover bar 滚轮转发到左栏；行号 gutter 以 sticky + 分隔边固定。Coverage: `git-diff-view-mode-persist.test.js`。
+
+- fix(web): **slash 命令气泡保留 prompt 参数** — 之前分类器只读 `<command-name>`、丢掉同块 `<command-args>`，`/review fix the bug` 只显示成 `/review`；现把同块 args 以单空格拼到命令名后（无冒号），缺省/纯空白 args 保持裸名，含 `<`/`>` 的 args 原样保留。自定义 skill 显示字面文本，内置命令保留本地化标签并附带 args；`/clear`、`/compact` 无 args，其 checkpoint/续写判定不受影响。Coverage: `content-filter-unit.test.js`。
+
+- feat(web): **Git 变更面板点击压缩包改为打开压缩包预览** — 之前点 `.zip` 等落入 git 文本 diff 视图，只能显示「二进制文件（无法显示差异）」；现桌面端经 `opensInFileViewer` 白名单（新增 `archive`）走 `FileContentView` → `ArchivePreview`（条目树 + 可拖分隔条），移动端 Git diff 页对压缩包短路 `/api/git-diff` 拉取并复用同一 `FileContentView`。Coverage: `preview-kind.test.js`, `git-archive-preview.test.js`。
+
+- feat(web): **压缩包预览的左右分栏支持拖拽调整宽度** — 条目树与详情之间新增竖向分隔条，左栏默认固定 280px、剩余归右侧；拖拽宽度持久化（`cc-viewer-archive-tree-width`，所有压缩包共用），窄屏（≤640px）维持上下布局且隐藏分隔条。新增词条 `ui.archive.resizeTree`（18 语言）。Coverage: `split-drag-calc.test.js`, `archive-preview-wiring.test.js`, `drag-drop-zones.test.js`。
+
+- feat(web+server): **文件浏览器新增「解压到当前文件夹」右键菜单项（仅 .zip）** — 新增 `POST /api/extract-archive`,流式解压到压缩包所在目录,冲突整体中止不覆盖,防护 zip-slip/symlink/加密条目/zip bomb;中途失败自动清理本次已写文件。Coverage: `archive-extract.test.js`, `archive-extract-error.test.js`, `file-context-menu.test.js`, `file-context-menu-actions.test.js`, `file-browser-modal.test.js`, `new-ui-i18n.test.js`。
+
+## 1.9.50
 
 - docs(content): **工具概念文档同步 Claude Code 2.1.346** — 新增 17 个工具文档 × 18 语言（PowerShell、WaitForMcpServers、RefreshMcpTools、McpEvents、SearchSkills、SearchPlugins、propose_skills、ShowOnboardingRolePicker、ShareOnboardingGuide、SubagentHandback、OfferChromeSetup、DeferredToolPlaceholder、SendToProjectContext、set_goal、ArtifactData、ArtifactComments、ArtifactCheck），全部归入现有目录类目并配本地化 Activation 章节；8 个旧工具 Notes 加注（TaskOutput 已于 2.1.277 移除、ProposeGoal→set_goal、MCP 三件现名加 Tool 后缀、TodoWrite 默认被 Task* 取代、Glob/Grep 在 macOS/Linux/WSL 默认不内置）；`/api/concept` doc 校验与 tool-catalog 守卫正则同步放宽支持下划线（蛇形工具名 set_goal / propose_skills）。Coverage: `tool-catalog-concepts.test.js`, `tool-activation-concepts.test.js`, `api-team-routes.test.js`。
+
+## 1.9.49
 
 - refactor(web): **排队气泡普通消息不再打 `[对话]` 类型徽章** — 仅 UltraPlan 消息显示 `[UltraPlan]` 实心徽章，普通对话消息不显示类型标签；删除仅它使用的 `ui.chatInput.queueTypeChat` 词条与 `.queueBubbleTypeTagChat` 样式。Coverage: `queue-bubble-display.test.js`, `new-ui-i18n.test.js`。
 

@@ -103,6 +103,15 @@ describe('AppBase drag state machine', () => {
     assert.ok(APP_BASE.includes("document.removeEventListener('dragend', this._resetDragFeedback)"),
       'componentWillUnmount must remove the dragend reset');
   });
+  it('document drop reset runs in the capture phase so an in-zone drop stopPropagation cannot strand the mask', () => {
+    // Controls inside data-drop-zone="chat" (e.g. the ArchivePreview tree sash)
+    // swallow a drop to refuse an upload; that stopPropagation also blocks a
+    // bubble-phase document listener, leaving dragZone lit. Capture runs first.
+    assert.ok(APP_BASE.includes("document.addEventListener('drop', this._resetDragFeedback, true)"),
+      'componentDidMount must register the drop reset in the capture phase');
+    assert.ok(APP_BASE.includes("document.removeEventListener('drop', this._resetDragFeedback, true)"),
+      'componentWillUnmount must remove the same capture-phase drop reset');
+  });
 });
 
 describe('App vs Mobile overlay split', () => {

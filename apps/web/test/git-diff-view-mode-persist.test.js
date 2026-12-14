@@ -89,7 +89,7 @@ describe('git diff view mode (Unified/Split) toggle + persistence', () => {
     // Lock the actual split render (not just the memo) so deleting it turns a test red.
     assert.match(fullFileDiffSrc, /renderSplitCellContent/);
     assert.match(fullFileDiffSrc, /escapeHtml\(s\.text\)/);
-    assert.match(fullFileDiffSrc, /styles\.splitRow/);
+    assert.match(fullFileDiffSrc, /styles\.splitPaneInner/);
     assert.match(fullFileDiffSrc, /styles\.splitCell/);
     assert.match(fullFileDiffSrc, /diffLines=\{splitMiniMapLines\}/);
   });
@@ -110,12 +110,19 @@ describe('diff unchanged-run collapse + split divider', () => {
     assert.match(fullFileDiffSrc, /expandedGaps/);
   });
 
-  it('resets expansion synchronously on render when the file or view mode changes', () => {
-    // Derived-state-during-render reset (not a post-paint effect) avoids a one-frame stale
-    // expansion flash when switching unified/split or files.
-    assert.match(fullFileDiffSrc, /gapResetKey !== currentGapKey/);
-    assert.match(fullFileDiffSrc, /viewMode/);
-    assert.match(fullFileDiffSrc, /setExpandedGaps\(new Set\(\)\)/);
+  it('keeps split and unified expanded-gap sets independent; resets both on file change', () => {
+    // Each mode has its OWN bucket so expanding a gap in split can never leak into unified
+    // (and vice versa) — the two renderers must not interfere.
+    assert.match(fullFileDiffSrc, /setSplitExpandedGaps/);
+    assert.match(fullFileDiffSrc, /setUnifiedExpandedGaps/);
+    assert.match(fullFileDiffSrc, /const expandedGaps = isSplit \? splitExpandedGaps : unifiedExpandedGaps/);
+    // toggleGap writes the bucket for the active mode.
+    assert.match(fullFileDiffSrc, /isSplit \? setSplitExpandedGaps : setUnifiedExpandedGaps/);
+    // Both buckets reset together when the FILE changes (render-phase reset, no one-frame flash).
+    assert.match(fullFileDiffSrc, /gapResetKey !== file_path/);
+    assert.match(fullFileDiffSrc, /setGapResetKey\(file_path\)/);
+    // No shared single expandedGaps state keyed by file+viewMode anymore.
+    assert.ok(!/currentGapKey/.test(fullFileDiffSrc), 'no file+viewMode reset key');
   });
 
   it('renders a one-way expand bar (no collapse-back bar) with i18n label and aria state', () => {
@@ -139,16 +146,26 @@ describe('diff unchanged-run collapse + split divider', () => {
     assert.match(fullFileDiffSrc, /if \(r\.type === 'gapbar'\) return \{ type: 'context' \};/);
   });
 
-  it('draws a continuous center divider in split mode via an overlay line', () => {
-    assert.match(fullFileDiffCss, /\.splitInner\s*\{[^}]*position:\s*relative/);
-    assert.match(fullFileDiffCss, /\.splitInner::after\s*\{[^}]*left:\s*50%[^}]*border|\.splitInner::after\s*\{[^}]*left:\s*50%/);
-    assert.match(fullFileDiffCss, /\.splitInner::after\s*\{[\s\S]*?background:\s*var\(--border-primary\)/);
+  it('draws a continuous center divider between the two panes via an overlay line', () => {
+    assert.match(fullFileDiffCss, /\.splitCodeContainer\s*\{[^}]*position:\s*relative/);
+    assert.match(fullFileDiffCss, /\.splitCodeContainer::after\s*\{[^}]*left:\s*50%/);
+    assert.match(fullFileDiffCss, /\.splitCodeContainer::after\s*\{[\s\S]*?background:\s*var\(--border-primary\)/);
   });
 
-  it('floats the split expand bar above the divider with an opaque bg + hover change', () => {
-    // z-index lifts the bar over `.splitInner::after`; opaque bg (white/black per theme)
-    // keeps the divider from showing through; hover signals it is clickable.
-    assert.match(fullFileDiffCss, /\.gapRowSplit\s*\{[^}]*z-index:\s*1/);
+  it('renders the split expand bar as an overlay spanning both panes, ignoring horizontal scroll', () => {
+    // Panes render a same-height placeholder in place of a gap row (keeps rows aligned).
+    assert.match(fullFileDiffSrc, /styles\.splitGapPlaceholder/);
+    // The real bars live in an overlay that spans both panes and is translated only on the
+    // vertical axis, so horizontal dragging never moves them.
+    assert.match(fullFileDiffSrc, /styles\.splitGapOverlay/);
+    assert.match(fullFileDiffSrc, /splitGapOverlayRef/);
+    assert.match(fullFileDiffSrc, /style=\{\{ top: displayRow \* SPLIT_ROW_HEIGHT \}\}/);
+    assert.match(fullFileDiffSrc, /translateY\(\$\{-pane\.scrollTop\}px\)/);
+    // Overlay bar is absolutely positioned across the full visible width (not sticky/cqw).
+    assert.match(fullFileDiffCss, /\.gapRowSplit\s*\{[^}]*position:\s*absolute/);
+    assert.match(fullFileDiffCss, /\.splitGapOverlay\s*\{[^}]*position:\s*absolute/);
+    assert.match(fullFileDiffCss, /\.splitGapOverlay\s*\{[^}]*inset:\s*0/);
+    // Opaque bg + hover signal it is clickable.
     assert.match(fullFileDiffSrc, /variant === 'split' \? styles\.gapRowSplit : styles\.gapRowUnified/);
     assert.match(fullFileDiffCss, /\.gapRow\s*\{[^}]*background:\s*var\(--bg-container\)/);
     assert.match(fullFileDiffCss, /\.gapRow:hover\s*\{[^}]*background:\s*var\(--bg-elevated\)/);
@@ -168,5 +185,72 @@ describe('diff unchanged-run collapse + split divider', () => {
 
   it('module CSS uses no !important (project rule)', () => {
     assert.ok(!/!important/.test(fullFileDiffCss), 'no !important allowed in diff CSS');
+  });
+});
+
+describe('split diff whole-pane horizontal scroll-sync', () => {
+  it('renders each pane as ONE continuous scroll container holding a whole file', () => {
+    // Two panes keyed left/right, each its own overflow:auto scroller (both axes).
+    assert.match(fullFileDiffSrc, /ref=\{splitPaneRefs\[side\]\}/);
+    assert.match(fullFileDiffSrc, /data-side=\{side\}/);
+    assert.match(fullFileDiffSrc, /onScroll=\{syncSplitPaneScroll\}/);
+    assert.match(fullFileDiffSrc, /styles\.splitPane\b/);
+    assert.match(fullFileDiffCss, /\.splitPane\s*\{[^}]*overflow:\s*auto/);
+    // Content grows to the longest line so the pane scrolls horizontally as one
+    // (no per-line scroller): a long line is never truncated per-row.
+    assert.match(fullFileDiffCss, /\.splitPaneInner\s*\{[^}]*width:\s*max-content/);
+    assert.match(fullFileDiffCss, /\.splitPaneInner\s*\{[^}]*min-width:\s*100%/);
+    // A row is just gutter + content; it is NOT a scroll container (no per-row grey bar).
+    assert.ok(!/\.splitCell\s*\{[^}]*overflow-x/.test(fullFileDiffCss), 'row cell is not a scroller');
+  });
+
+  it('pins the line-number gutter while the pane scrolls (sticky + separating border)', () => {
+    assert.match(fullFileDiffCss, /\.splitGutter\s*\{[^}]*position:\s*sticky/);
+    assert.match(fullFileDiffCss, /\.splitGutter\s*\{[^}]*left:\s*0/);
+    assert.match(fullFileDiffCss, /\.splitGutter\s*\{[^}]*border-right:\s*1px solid var\(--border-primary\)/);
+  });
+
+  it('syncs the two panes 1:1 on BOTH axes (clamped), so they move together', () => {
+    // Peer is the other whole pane; copy scrollLeft and scrollTop 1:1, clamped to its range.
+    assert.match(fullFileDiffSrc, /splitPaneRefs\.(left|right)\.current/);
+    assert.match(fullFileDiffSrc, /peer\.scrollLeft = Math\.min\(pane\.scrollLeft, maxX\)/);
+    assert.match(fullFileDiffSrc, /peer\.scrollTop = Math\.min\(pane\.scrollTop, maxY\)/);
+    // No proportional ratio math (1:1 preserves column alignment across the divider).
+    assert.ok(!/scrollLeft \/ srcRange|ratio \* range\(/.test(fullFileDiffSrc), 'no proportional ratio math');
+    // The minimap tracks a whole pane's vertical scroll.
+    assert.match(fullFileDiffSrc, /scrollRef=\{splitPaneRefs\.left\}/);
+  });
+
+  it('detects its own echoed scroll events by value (WeakMap), not a timed boolean guard', () => {
+    assert.match(fullFileDiffSrc, /new WeakMap\(\)/);
+    assert.match(fullFileDiffSrc, /splitSyncedScrollRef\.current\.get\(/);
+    assert.match(fullFileDiffSrc, /Math\.abs\(pane\.scrollLeft - wrote\.left\) < 0\.5/);
+    // The rAF + boolean guard was removed (async echo would slip past it).
+    assert.ok(!/splitSyncGuardRef/.test(fullFileDiffSrc), 'no timed boolean re-entrancy guard');
+    assert.ok(!/requestAnimationFrame/.test(fullFileDiffSrc), 'no rAF-based guard release');
+  });
+
+  it('locks SPLIT_ROW_HEIGHT to the CSS row height (overlay bar tops depend on it)', () => {
+    // The overlay positions each gap bar at displayRow * SPLIT_ROW_HEIGHT, so the constant
+    // must equal the actual rendered row height in the CSS or every bar below row N drifts.
+    const jsHeight = fullFileDiffSrc.match(/SPLIT_ROW_HEIGHT = (\d+)/)[1];
+    const cssPx = (re) => { const m = fullFileDiffCss.match(re); return m && m[1]; };
+    for (const re of [
+      /\.splitCell\s*\{[^}]*min-height:\s*(\d+)px/,
+      /\.splitGapPlaceholder\s*\{[^}]*min-height:\s*(\d+)px/,
+      /\.gapRow\s*\{[^}]*height:\s*(\d+)px/,
+    ]) {
+      assert.equal(cssPx(re), jsHeight, `row height must match SPLIT_ROW_HEIGHT (${re})`);
+    }
+  });
+
+  it('overlay does NOT clip itself (P1) and forwards wheel to the pane', () => {
+    // overflow:hidden on the overlay would move with translateY and clip every bar past the
+    // first viewport; the untransformed .splitCodeContainer must be the clipper instead.
+    assert.ok(!/\.splitGapOverlay\s*\{[^}]*overflow:\s*hidden/.test(fullFileDiffCss), 'overlay must not clip');
+    assert.match(fullFileDiffCss, /\.splitCodeContainer\s*\{[^}]*overflow:\s*hidden/);
+    // The overlay is not inside a scroller, so it forwards wheel to the pane.
+    assert.match(fullFileDiffSrc, /onWheel=\{forwardOverlayWheel\}/);
+    assert.match(fullFileDiffSrc, /el\.scrollTop \+= e\.deltaY/);
   });
 });

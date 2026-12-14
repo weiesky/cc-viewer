@@ -407,7 +407,8 @@ export function extractDisplayText(str) {
  * Classify and extract the various text blocks from a user message's content array.
  * @param {Array} content — the message.content array
  * @returns {{ commands: string[], textBlocks: Array, skillBlocks: Array, teammateBlocks: Array, taskNotificationBlocks: Array }}
- *   commands              — extracted slash command names (e.g. "/clear")
+ *   commands              — extracted slash commands: "/name", or "/name <args>" when the
+ *                            block also carries a non-empty <command-args> (e.g. "/review fix the bug")
  *   textBlocks            — filtered plain user text blocks (no system text, command
  *                            blocks, or skill blocks)
  *   skillBlocks           — skill-loaded text blocks
@@ -513,16 +514,26 @@ export function classifyUserContent(content) {
 
   const hasCommand = content.some(b => b.type === 'text' && /<command-message>/i.test(b.text || ''));
 
-  // Extract slash command names
+  // Extract slash commands. A harness-invoked command carries the user's prompt in a
+  // sibling <command-args> element inside the same text block, e.g.
+  //   <command-message>review</command-message><command-name>/review</command-name><command-args>fix the bug</command-args>
+  // Append the trimmed args to the command name ("/review fix the bug", ASCII space, no colon).
+  // Absent, empty, or whitespace-only args keep the bare name. Args are read only from the
+  // block that holds the <command-name> so one block can never borrow args from another.
   const commands = [];
   if (hasCommand) {
     for (const b of content) {
       if (b.type !== 'text') continue;
-      const m = (b.text || '').match(/<command-name>\s*([^<]*)<\/command-name>/i);
-      if (m) {
-        const cmd = m[1].trim();
-        commands.push(cmd.startsWith('/') ? cmd : `/${cmd}`);
-      }
+      const blockText = b.text || '';
+      const m = blockText.match(/<command-name>\s*([^<]*)<\/command-name>/i);
+      if (!m) continue;
+      const cmd = m[1].trim();
+      const name = cmd.startsWith('/') ? cmd : `/${cmd}`;
+      // [\s\S]*? (not [^<]*) so args may contain "<" (e.g. "a < b", JSX/HTML);
+      // args end at the first </command-args> (a literal closing tag inside args is not supported).
+      const argsMatch = blockText.match(/<command-args>([\s\S]*?)<\/command-args>/i);
+      const args = argsMatch ? argsMatch[1].trim() : '';
+      commands.push(args ? `${name} ${args}` : name);
     }
   }
 

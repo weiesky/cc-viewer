@@ -276,8 +276,8 @@ function TreeNode({ item, path, depth, onFileClick, expandedPaths, onToggleExpan
   // The "New Workspace (Session)" item renders where the launch callback is wired
   // (this sidebar and the embedded file-browser modal; never the target browser).
   const contextMenuItems = useMemo(
-    () => buildFileContextMenuItems({ isDir, isRemote, allowNewWorkspace: !!onLaunchWorkspace }),
-    [isDir, isRemote, onLaunchWorkspace]);
+    () => buildFileContextMenuItems({ isDir, isRemote, name: item.name, allowNewWorkspace: !!onLaunchWorkspace }),
+    [isDir, isRemote, item.name, onLaunchWorkspace]);
   const handleMenuClick = useMemo(
     () => createFileMenuHandler({
       path: childPath, name: item.name, isDir, renameMode: 'inline',

@@ -1,5 +1,6 @@
 // Unit tests for src/utils/splitDragCalc.js — the pure snap/clamp geometry
-// extracted from ChatView's terminal/sidebar drag handlers.
+// extracted from ChatView's terminal/sidebar drag handlers, and the archive
+// preview's tree/detail split clamp (clampArchiveTreeWidth).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -8,9 +9,15 @@ import {
   clampTerminalWidth,
   clampSidebarWidth,
   findActiveSnapLine,
+  clampArchiveTreeWidth,
   TERMINAL_CHAR_WIDTH,
   RESIZER_WIDTH_PX,
   SNAP_THRESHOLD_PX,
+  ARCHIVE_TREE_MIN_PX,
+  ARCHIVE_TREE_DEFAULT_PX,
+  ARCHIVE_TREE_SASH_PX,
+  ARCHIVE_TREE_DETAIL_MIN_PX,
+  ARCHIVE_TREE_MAX_RATIO,
 } from '../src/utils/splitDragCalc.js';
 
 describe('computeTerminalSnapLines', () => {
@@ -94,5 +101,70 @@ describe('findActiveSnapLine', () => {
   it('returns null for an empty or missing line list', () => {
     assert.equal(findActiveSnapLine(500, []), null);
     assert.equal(findActiveSnapLine(500, null), null);
+  });
+});
+
+describe('clampArchiveTreeWidth', () => {
+  it('documents the archive split constants (CSS mirrors them)', () => {
+    assert.equal(ARCHIVE_TREE_MIN_PX, 160);
+    assert.equal(ARCHIVE_TREE_DEFAULT_PX, 280);
+    assert.equal(ARCHIVE_TREE_SASH_PX, 5);
+    assert.equal(ARCHIVE_TREE_DETAIL_MIN_PX, 220);
+    assert.equal(ARCHIVE_TREE_MAX_RATIO, 0.7);
+  });
+
+  it('is free inside the band', () => {
+    assert.equal(clampArchiveTreeWidth(300, 1000), 300);
+    // 960: max = min(0.7*960=672, 960-220-5=735) = 672 → 280 untouched.
+    assert.equal(clampArchiveTreeWidth(ARCHIVE_TREE_DEFAULT_PX, 960), 280);
+  });
+
+  it('floors at 160px', () => {
+    assert.equal(clampArchiveTreeWidth(50, 1000), 160);
+    assert.equal(clampArchiveTreeWidth(-40, 1000), 160);
+  });
+
+  it('caps at 70% of wide containers', () => {
+    // 1200: 70% = 840 < 1200 - 225 = 975.
+    assert.equal(clampArchiveTreeWidth(1000, 1200), 840);
+  });
+
+  it('caps at container - sash - 220px detail minimum on narrow hosts', () => {
+    // 480: 70% = 336 but 480 - 5 - 220 = 255.
+    assert.equal(clampArchiveTreeWidth(400, 480), 255);
+  });
+
+  it('keeps the 160px floor even when the band collapses (tiny hosts)', () => {
+    // 300: min(210, 75) = 75 -> floor wins.
+    assert.equal(clampArchiveTreeWidth(500, 300), 160);
+  });
+
+  it('rounds fractional drag positions to whole pixels', () => {
+    assert.equal(clampArchiveTreeWidth(250.4, 1000), 250);
+    assert.equal(clampArchiveTreeWidth(250.6, 1000), 251);
+  });
+
+  it('collapses to the floor for a non-finite or empty container', () => {
+    // Guards the CSS variable from ever receiving "NaNpx".
+    assert.equal(clampArchiveTreeWidth(300, NaN), 160);
+    assert.equal(clampArchiveTreeWidth(300, undefined), 160);
+    assert.equal(clampArchiveTreeWidth(300, 0), 160);
+    assert.equal(clampArchiveTreeWidth(300, -20), 160);
+  });
+
+  it('collapses to the floor for a non-finite width', () => {
+    assert.equal(clampArchiveTreeWidth(NaN, 1000), 160);
+    assert.equal(clampArchiveTreeWidth(undefined, 1000), 160);
+  });
+
+  it('treats Infinity as non-finite (a broken measurement, not "very wide")', () => {
+    // Explicit policy pin: Infinity maps to the floor like NaN, not to the cap.
+    assert.equal(clampArchiveTreeWidth(Infinity, 1000), 160);
+    assert.equal(clampArchiveTreeWidth(300, Infinity), 160);
+  });
+
+  it('rounds the clamped result, not the input (fractional ceiling)', () => {
+    // 1001: 70% = 700.7 → round happens after the cap, so 1000 → 701 (not 700).
+    assert.equal(clampArchiveTreeWidth(1000, 1001), 701);
   });
 });

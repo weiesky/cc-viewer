@@ -187,25 +187,13 @@
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
+  /* Row so the old (left) and new (right) files sit side by side. */
+  display: flex;
 }
 
-.splitScroll {
-  width: 100%;
-  height: 100%;
-  overflow: auto;
-}
-
-.splitInner {
-  /* Full container width (NOT fit-content): each cell must be 50% of the visible
-     container, not of the combined content width — otherwise a line longer than its
-     paired line overflows its own pane and is covered by / overlaps the other pane. */
-  width: 100%;
-  position: relative;
-}
-
-/* Continuous vertical divider between the old (left) and new (right) panes. An overlay
-   (rather than per-cell borders) so the line also spans full-width gap bars. */
-.splitInner::after {
+/* Continuous vertical divider between the two panes (an overlay, not per-cell borders,
+   so it also spans full-width gap bars). */
+.splitCodeContainer::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -214,29 +202,38 @@
   width: 1px;
   background: var(--border-primary);
   pointer-events: none;
+  z-index: 2;
 }
 
-.splitRow {
-  display: flex;
-  min-height: 20px;
-}
-
-.splitCell {
+/* Each pane is ONE continuous scroll container holding a whole file (old / new). It
+   scrolls both axes; the two panes' scroll is synced 1:1 by JS (horizontal so both move
+   together when comparing, vertical so rows stay aligned). */
+.splitPane {
   flex: 1 1 0;
   min-width: 0;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+/* Grow to the longest line so the pane scrolls horizontally as one (no per-line scroller);
+   stays at least the pane width so short files fill it. */
+.splitPaneInner {
+  width: max-content;
+  min-width: 100%;
+}
+
+/* One logical row: gutter + line content, laid out horizontally. */
+.splitCell {
   display: flex;
+  min-height: 20px;
   box-sizing: border-box;
 }
 
 .splitCellContent {
-  flex: 1;
-  min-width: 0;
+  flex: 0 0 auto;
   padding-right: 16px;
   white-space: pre;
   color: var(--text-secondary);
-  /* Long lines scroll horizontally within their own cell instead of overflowing the pane. */
-  overflow-x: auto;
-  overflow-y: hidden;
 }
 
 .splitGutter {
@@ -250,6 +247,12 @@
   background: var(--bg-base-alt);
   user-select: none;
   box-sizing: border-box;
+  /* Keep the line number pinned to the pane's left edge while the line scrolls
+     horizontally underneath it. The right border separates the pinned number from the
+     scrolling text (and survives forced-colors). */
+  position: sticky;
+  left: 0;
+  border-right: 1px solid var(--border-primary);
 }
 
 .splitCellContext {
@@ -319,21 +322,50 @@
   color: var(--text-primary);
 }
 
-.gapRowSplit {
-  flex: 1 1 100%;
-  /* Float the expand bar above the split center divider (`.splitInner::after`). */
-  position: relative;
-  z-index: 1;
-}
-
-/* The unified code column can be horizontally widened by long lines; pin the whole bar to
-   the visible left edge so the "展开 N 行" label stays on screen instead of being centered
-   on the (much wider) content. */
+/* Unified: the code column can be horizontally widened by long lines; pin the bar to the
+   visible left edge so the "展开 N 行" label stays on screen. */
 .gapRowUnified {
   position: sticky;
   left: 0;
   justify-content: flex-start;
   padding-left: 16px;
+}
+
+/* Split: the expand bar is an independent overlay row that spans BOTH panes (old + new) and
+   is NOT part of either pane's horizontal scroll content. Each bar is absolutely positioned
+   across the container's full visible width at its row's vertical offset; the overlay is
+   translated on the vertical axis only (driven by the pane scroll handler), so dragging
+   either pane horizontally never moves the bars. */
+.gapRowSplit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  justify-content: flex-start;
+  padding-left: 16px;
+  width: auto;
+  /* Above the pane content and the center divider so it reads as one continuous strip. */
+  z-index: 3;
+}
+
+/* The overlay layer that holds the split gap bars. It covers the panes and is translated
+   vertically to follow the rows; it never intercepts horizontal scrolling. It must NOT clip
+   (no overflow:hidden): its own clip box would move with the translateY transform and hide
+   every bar past the first viewport — the untransformed .splitCodeContainer clips instead. */
+.splitGapOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none; /* children (the buttons) re-enable it */
+  z-index: 3;
+}
+.splitGapOverlay .gapRowSplit {
+  pointer-events: auto;
+}
+
+/* Same-height placeholder rendered in place of a gap row inside each pane, so the two
+   panes' rows stay vertically aligned with the overlay bars. */
+.splitGapPlaceholder {
+  min-height: 20px;
+  box-sizing: border-box;
 }
 
 /* Gutter twin of the unified expand bar. The per-row divider is drawn via .lineNumRow's

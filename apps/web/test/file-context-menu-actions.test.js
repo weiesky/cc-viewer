@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { t } from '../src/i18n.js';
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const appRequire = createRequire(join(WEB_ROOT, 'package.json'));
@@ -39,7 +40,7 @@ before(async () => {
         build.onResolve({ filter: /^antd$/ }, () => ({ path: 'antd', namespace: 'antd-stub' }));
         build.onLoad({ filter: /.*/, namespace: 'antd-stub' }, () => ({
           loader: 'js',
-          contents: `export const message = { error(msg) { globalThis.__fileMenuErrors.push(msg); }, success() {}, warning() {}, info() {}, loading: () => () => {} };
+          contents: `export const message = { error(msg) { globalThis.__fileMenuErrors.push(msg); }, success(msg) { globalThis.__fileMenuSuccesses.push(msg); }, warning() {}, info() {}, loading() { globalThis.__fileMenuLoading.push('open'); return () => globalThis.__fileMenuLoading.push('close'); } };
 export const Modal = { confirm: (options) => { globalThis.__fileMenuConfirm = options; } };
 export const Input = () => null;`,
         }));
@@ -55,6 +56,8 @@ beforeEach(() => {
   requests.length = 0;
   fetchImpl = async () => ({ ok: true, json: async () => ({ ok: true, path: 'created', newPath: 'renamed' }) });
   globalThis.__fileMenuErrors = [];
+  globalThis.__fileMenuSuccesses = [];
+  globalThis.__fileMenuLoading = [];
   delete globalThis.__fileMenuConfirm;
   delete globalThis.window.electronAPI;
   delete globalThis.window.tabBridge;
@@ -326,6 +329,85 @@ describe('file context menu newWorkspace (launch from folder)', () => {
     });
     handler({ key: 'newWorkspace' });
     await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(requests.length, 0);
+  });
+});
+
+describe('file context menu extractArchive (.zip extract-here)', () => {
+  function zipMenu({ onFileRenamed, target } = {}) {
+    return createFileMenuHandler({
+      path: 'logs.zip', name: 'logs.zip', isDir: false, renameMode: 'modal',
+      project: 'other project', instance: 'ccv-a1b2', onFileRenamed, target,
+    });
+  }
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('posts to /api/extract-archive with the view scope and notifies a plain refresh', async () => {
+    fetchImpl = async () => ({ ok: true, json: async () => ({ ok: true, files: 3, dirs: 1, bytes: 42 }) });
+    const renamed = [];
+    zipMenu({ onFileRenamed: (a, b) => renamed.push([a, b]) })({ key: 'extractArchive' });
+    await flush(); await flush(); await flush();
+    assert.equal(requests[0].url, '/api/extract-archive?project=other%20project&instance=ccv-a1b2');
+    assert.equal(requests[0].options.method, 'POST');
+    assert.deepEqual(JSON.parse(requests[0].options.body), { path: 'logs.zip' });
+    // (null, null): refresh the listing without remapping/closing the open preview.
+    assert.deepEqual(renamed, [[null, null]]);
+    assert.deepEqual(globalThis.__fileMenuSuccesses, [t('ui.contextMenu.extractDone', { count: 3 })]);
+    assert.equal(globalThis.__fileMenuErrors.length, 0);
+    // loading toast opened then closed (finally), even on success.
+    assert.deepEqual(globalThis.__fileMenuLoading, ['open', 'close']);
+  });
+
+  it('409 with conflicts[] toasts the conflict message and never notifies', async () => {
+    fetchImpl = async () => ({
+      ok: false, status: 409,
+      json: async () => ({ error: 'conflict', code: 'CONFLICT', conflicts: ['dup.txt', 'sub/x.txt'], totalConflicts: 2 }),
+    });
+    const renamed = [];
+    zipMenu({ onFileRenamed: (a, b) => renamed.push([a, b]) })({ key: 'extractArchive' });
+    await flush(); await flush(); await flush();
+    assert.deepEqual(globalThis.__fileMenuErrors, [t('ui.contextMenu.extractConflict', { name: 'dup.txt', count: 2 })]);
+    assert.equal(renamed.length, 0);
+    assert.equal(globalThis.__fileMenuSuccesses.length, 0);
+    assert.deepEqual(globalThis.__fileMenuLoading, ['open', 'close']);
+  });
+
+  it('coded failure (e.g. ENCRYPTED) toasts the localized per-code message', async () => {
+    fetchImpl = async () => ({
+      ok: false, status: 400,
+      json: async () => ({ error: 'Encrypted archives are not supported', code: 'ENCRYPTED' }),
+    });
+    zipMenu()({ key: 'extractArchive' });
+    await flush(); await flush(); await flush();
+    assert.deepEqual(globalThis.__fileMenuErrors, [t('ui.contextMenu.extractArchiveError.encrypted')]);
+    assert.deepEqual(globalThis.__fileMenuLoading, ['open', 'close']);
+  });
+
+  it('network failure toasts the generic failure message', async () => {
+    fetchImpl = async () => { throw new Error('network down'); };
+    zipMenu()({ key: 'extractArchive' });
+    await flush(); await flush(); await flush();
+    assert.deepEqual(globalThis.__fileMenuErrors, [t('ui.contextMenu.extractFailed', { error: 'network down' })]);
+    assert.deepEqual(globalThis.__fileMenuLoading, ['open', 'close']);
+  });
+
+  it('a second click while an extraction is in flight is a no-op', async () => {
+    let releaseFirst;
+    const gate = new Promise((resolve) => { releaseFirst = resolve; });
+    fetchImpl = async () => gate.then(() => ({ ok: true, json: async () => ({ ok: true, files: 1, dirs: 0, bytes: 1 }) }));
+    const handler = zipMenu();
+    handler({ key: 'extractArchive' });
+    await flush(); // let the first request register
+    handler({ key: 'extractArchive' }); // in-flight: must be swallowed
+    await flush();
+    assert.equal(requests.length, 1, 'the guarded second click fires no request');
+    releaseFirst();
+    await flush(); await flush();
+  });
+
+  it('target mode never extracts even if the key is dispatched', async () => {
+    zipMenu({ target: SKILL_TARGET })({ key: 'extractArchive' });
+    await flush();
     assert.equal(requests.length, 0);
   });
 });

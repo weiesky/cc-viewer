@@ -201,6 +201,18 @@ const KEYS = [
   'ui.diffExpandLines',
   // Prompt-nav footer entry opening the AppHeader-hosted full-screen stats modal:
   'ui.projectStats.cumulative',
+  // File-explorer "Extract here" context-menu item for .zip (fileContextMenu.js/actions):
+  'ui.contextMenu.extractArchive',
+  'ui.contextMenu.extracting',
+  'ui.contextMenu.extractDone',
+  'ui.contextMenu.extractConflict',
+  'ui.contextMenu.extractFailed',
+  'ui.contextMenu.extractArchiveError.notZip',
+  'ui.contextMenu.extractArchiveError.notFound',
+  'ui.contextMenu.extractArchiveError.tooLarge',
+  'ui.contextMenu.extractArchiveError.invalidZip',
+  'ui.contextMenu.extractArchiveError.unsafeEntry',
+  'ui.contextMenu.extractArchiveError.encrypted',
 ];
 
 describe('new UI key i18n coverage', () => {
@@ -249,12 +261,19 @@ describe('new UI key i18n coverage', () => {
     ['ui.diffExpandLines', '{count}'],
     // Queue re-edit length-cap toast interpolation key (QueueEditModal/ChatView).
     ['ui.chatInput.queueEditTooLong', '{max}'],
+    // Extract-here toasts (fileContextMenuActions.jsx extractArchive).
+    ['ui.contextMenu.extractDone', '{count}'],
+    ['ui.contextMenu.extractConflict', '{name}'],
+    ['ui.contextMenu.extractConflict', '{count}'],
+    ['ui.contextMenu.extractFailed', '{error}'],
   ];
   for (const [key, placeholder] of PLACEHOLDER_KEYS) {
     it(`${key} 每个 locale 保留占位符 ${placeholder}`, () => {
       const block = localeBlockOf(key);
       for (const loc of LOCALES) {
-        const m = block.match(new RegExp(`"${loc.replace('-', '\\-')}":\\s*"([^"]*)"`));
+        // Match a JSON string body, honoring \" escapes so a translation may
+        // legitimately contain straight double quotes (e.g. English "...").
+        const m = block.match(new RegExp(`"${loc.replace('-', '\\-')}":\\s*"((?:[^"\\\\]|\\\\.)*)"`));
         assert.ok(m, `${key} 缺少 locale ${loc}`);
         assert.ok(m[1].includes(placeholder), `${key} 的 ${loc} 译文丢占位符 ${placeholder}: ${m[1]}`);
       }

@@ -22,9 +22,19 @@ import { t } from '../../i18n.js';
 // Set where the surface wires the launch callback (sidebar explorer + the project
 // file-browser modal); never shown in target mode (isTarget), which needs no
 // workspace launch.
+//
+// name: the entry's file name (node scope only). Only used to gate the
+// "Extract here" item, which is .zip-only and hidden in target mode (no
+// /api/target-extract-archive route exists — like the chat-only items, a menu
+// entry without a backend would be a dead item).
+export function isZipArchiveName(name) {
+  return String(name || '').toLowerCase().endsWith('.zip');
+}
+
 export function buildFileContextMenuItems({
   isDir,
   isRemote,
+  name = '',
   scope = 'node',
   isTarget = false,
   allowNewWorkspace = false,
@@ -60,6 +70,7 @@ export function buildFileContextMenuItems({
   return [
     { key: 'reveal', label: t('ui.contextMenu.revealInExplorer') },
     { key: 'copyPath', label: t('ui.contextMenu.copyFilePath') },
+    ...(!isTarget && isZipArchiveName(name) ? [{ key: 'extractArchive', label: t('ui.contextMenu.extractArchive') }] : []),
     // attach/insert-to-chat only make sense where a chat can receive the file —
     // the CLAUDE.md/skill browser modal (isTarget) wires no such callback, so
     // showing them would be dead menu items. Omitted there.

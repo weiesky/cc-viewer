@@ -15,6 +15,7 @@ import { apiUrl, withViewParams, withTargetParams } from '../../utils/apiUrl';
 import { copyTextToClipboard } from '../../utils/terminalClipboard';
 import { launchWorkspace, isTransportError, isSameDirectory } from '../../utils/workspaceLaunch';
 import { reportSwallowed } from '../../utils/errorReport';
+import { extractArchiveErrorKey } from '../../utils/archiveExtractError';
 
 // Same Modal.confirm input styling used by the sidebar's new-file/new-dir flows.
 const nameInputStyle = {
@@ -33,6 +34,9 @@ function confirmOnEnter() {
 // page; the server deliberately does not dedupe — every accepted request is one
 // new session, so a double click must not double-spawn).
 let _newWorkspaceInFlight = false;
+
+// Same re-entrancy guard for extractArchive (one extraction at a time per page).
+let _extractInFlight = false;
 
 export function createFileMenuHandler({
   path,            // childPath (node scope) or currentPath (container scope; '' = root)
@@ -308,6 +312,52 @@ export function createFileMenuHandler({
           },
         });
         break;
+      case 'extractArchive': {
+        // Defense in depth: the builder already hides this item in target mode,
+        // but guard here too so a future call site can't POST the project route
+        // with a target-relative path.
+        if (target) break;
+        // One extraction at a time per page: a double click must not fire a
+        // second request that fails on the first one's output (same re-entrancy
+        // concern as newWorkspace above).
+        if (_extractInFlight) break;
+        _extractInFlight = true;
+        // Server extracts the zip next to itself and refuses to overwrite:
+        // any conflict aborts with 409 + conflicts[] (zip-relative paths).
+        const hide = message.loading(t('ui.contextMenu.extracting'), 0);
+        fetch(apiUrl(viewUrl('/api/extract-archive')), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path }),
+        })
+          .then(async r => {
+            const d = await r.json().catch((parseErr) => { reportSwallowed('fileMenu.extractArchive.json', parseErr); return {}; });
+            if (r.ok && d.ok) {
+              message.success(t('ui.contextMenu.extractDone', { count: d.files }));
+              // (null, null): refresh the listing only — must not remap or close
+              // the ArchivePreview the user may currently have open on this zip.
+              onFileRenamed?.(null, null);
+              return;
+            }
+            throw Object.assign(new Error(d.error || `HTTP ${r.status}`), { code: d.code, conflicts: d.conflicts, totalConflicts: d.totalConflicts, httpStatus: r.status });
+          })
+          .catch(err => {
+            // Expected, user-explainable failures (conflict, encrypted, too
+            // large, invalid zip) are already surfaced via a localized toast —
+            // don't also log them. Only report genuinely unexpected ones
+            // (transport failure, non-JSON body, 5xx, unknown code).
+            const expected = err.conflicts?.length || (err.code && extractArchiveErrorKey(err.code));
+            if (!expected) reportSwallowed('fileMenu.extractArchive', err);
+            if (err.conflicts?.length) {
+              message.error(t('ui.contextMenu.extractConflict', { name: err.conflicts[0], count: err.totalConflicts || err.conflicts.length }));
+              return;
+            }
+            const key = extractArchiveErrorKey(err.code);
+            message.error(key ? t(key) : t('ui.contextMenu.extractFailed', { error: err.message }));
+          })
+          .finally(() => { _extractInFlight = false; hide(); });
+        break;
+      }
     }
   };
 }
