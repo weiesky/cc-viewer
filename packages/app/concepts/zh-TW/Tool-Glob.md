@@ -33,3 +33,4 @@
 - 對需要多輪搜尋與推理的開放式探索，改以 `Agent` 委派 Explore 代理，而不是串接多個 `Glob`。
 - 檔名探索優先使用 `Glob`，而不是透過 `Bash` 呼叫 `find` 或 `ls`；它處理權限的一致性較好，也會回傳結構化輸出。
 - 要搜尋檔案內容（而非檔名）時，改用 `Grep`。
+- 在近期版本中，macOS、Linux 和 WSL 上的預設工具集不再包含 Glob（Claude 透過 `Bash` 使用內嵌的 `bfs` 搜尋檔案名稱）；在 `--tools`/`--allowedTools` 中點名，或從工作階段中移除 Bash 時，它會回來。

@@ -11,7 +11,7 @@
 
 ## 启用方式
 
-- 需要 Pro、Max、Team 或 Enterprise 套餐并登录 claude.ai（`/login`）。
+- 需要 Pro、Max、Ultra、Team 或 Enterprise 套餐并登录 claude.ai（`/login`）。
 - 仅限 Anthropic API——在 Amazon Bedrock、Google Cloud 或 Microsoft Foundry 上不可用。
 - 需要 Claude Code ≥ 2.1.183 或 Desktop 应用 ≥ 1.13576.0。
 - 通过 `disableArtifact` 设置或 `CLAUDE_CODE_DISABLE_ARTIFACT=1` 禁用。

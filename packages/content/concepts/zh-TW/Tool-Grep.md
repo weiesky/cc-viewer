@@ -44,3 +44,4 @@
 - 除非 `output_mode` 為 `content`，否則 context 旗標（`-A`、`-B`、`-C`）會被忽略。
 - 大型結果集會消耗上下文 tokens。使用 `head_limit`、`offset` 或更緊的 `glob`/`type` 過濾器以保持聚焦。
 - 檔名探索請改用 `Glob`；需要多輪開放式調查時，可以派發以 Explore 代理執行的 `Agent`。
+- 在近期版本中，macOS、Linux 和 WSL 上的預設工具集不再包含 Grep（Claude 透過 `Bash` 使用內嵌的 `ugrep` 搜尋內容）；在 `--tools`/`--allowedTools` 中點名，或從工作階段中移除 Bash 時，它會回來。

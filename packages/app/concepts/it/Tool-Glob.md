@@ -33,3 +33,4 @@ In un unico messaggio, emetti più chiamate `Glob` (ad esempio una per `**/*.tes
 - Per esplorazione aperta che richiede più cicli di ricerca e ragionamento, delega a un `Agent` con il tipo agente Explore invece di concatenare molte chiamate `Glob`.
 - Preferisci `Glob` a invocazioni `Bash` di `find` o `ls` per la scoperta di nomi di file; gestisce i permessi in modo coerente e restituisce output strutturato.
 - Quando cerchi contenuti all'interno dei file piuttosto che nomi di file, usa invece `Grep`.
+- Nelle versioni recenti, Glob è escluso dal set di strumenti predefinito su macOS, Linux e WSL (Claude cerca i nomi dei file tramite `Bash` con il `bfs` integrato); ritorna quando viene nominato in `--tools`/`--allowedTools`, o quando Bash viene rimosso dalla sessione.

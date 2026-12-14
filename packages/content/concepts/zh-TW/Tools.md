@@ -16,6 +16,7 @@ Claude Code 透過 Anthropic API 的 tool_use 機制向模型提供一組內建�
 | [TaskUpdate](Tool-TaskUpdate.md) | 更新任務狀態、依賴關係等 |
 | [TaskList](Tool-TaskList.md) | 列出所有任務 |
 | [ListAgents](Tool-ListAgents.md) | 列出工作階段中可用的 agent |
+| [SubagentHandback](Tool-SubagentHandback.md) | 將子 agent 的最終報告交付給接收結果的對話 |
 
 ## 檔案操作
 
@@ -45,6 +46,7 @@ Claude Code 透過 Anthropic API 的 tool_use 機制向模型提供一組內建�
 | [Glob](Tool-Glob.md) | 按檔案名稱模式匹配搜尋檔案 |
 | [Grep](Tool-Grep.md) | 基於 ripgrep 的檔案內容搜尋 |
 | [ToolSearch](Tool-ToolSearch.md) | 按需搜尋並載入延遲/MCP 工具 |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | 保持延遲工具載入處於啟用狀態的保留佔位符（從不呼叫） |
 
 ## 終端
 
@@ -52,6 +54,7 @@ Claude Code 透過 Anthropic API 的 tool_use 機制向模型提供一組內建�
 |------|------|
 | [Bash](Tool-Bash.md) | 執行 shell 命令 |
 | [REPL](Tool-REPL.md) | 在持久性 Node.js REPL 中執行 JavaScript |
+| [PowerShell](Tool-PowerShell.md) | 原生執行 PowerShell 命令（Windows 上的首選 shell） |
 
 ## Web
 
@@ -61,6 +64,9 @@ Claude Code 透過 Anthropic API 的 tool_use 機制向模型提供一組內建�
 | [WebSearch](Tool-WebSearch.md) | 搜尋引擎查詢 |
 | [Artifact](Tool-Artifact.md) | 將 HTML/Markdown 檔案發佈為託管的 claude.ai 網頁 |
 | [DesignSync](Tool-DesignSync.md) | 將本地組件庫與 claude.ai 設計系統專案同步 |
+| [ArtifactData](Tool-ArtifactData.md) | 讀寫已發佈 artifact 背後的共用資料庫 |
+| [ArtifactComments](Tool-ArtifactComments.md) | 讀取/回覆 artifact 留言並管理監看訂閱 |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | 檢查 artifact 發佈前置條件並報告阻擋原因 |
 
 ## 規劃與互動
 
@@ -74,6 +80,10 @@ Claude Code 透過 Anthropic API 的 tool_use 機制向模型提供一組內建�
 | [SendFeedback](Tool-SendFeedback.md) | 向 Anthropic 發送關於 Claude Code 的結構化回饋 |
 | [Projects](Tool-Projects.md) | 管理專案知識庫文件 |
 | [ProposeGoal](Tool-ProposeGoal.md) | 為工作階段提出可驗證的完成目標 |
+| [set_goal](Tool-set_goal.md) | 設定由獨立評估器驗證的工作階段目標（由 ProposeGoal 更名而來） |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | 讀取 `/send-to-project` 收集的上下文（僅該回合可用） |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | 在 Cowork 入門引導中渲染角色選擇器晶片列 |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | 上傳 ONBOARDING.md 並為隊友傳回分享連結 |
 
 ## 工作樹
 
@@ -114,9 +124,16 @@ Claude Code 透過 Anthropic API 的 tool_use 機制向模型提供一組內建�
 | [SuggestSkills](Tool-SuggestSkills.md) | 渲染可新增 skills 的卡片 |
 | [ListPlugins](Tool-ListPlugins.md) | 列出已啟用的 claude.ai 外掛 |
 | [ListSkills](Tool-ListSkills.md) | 列出已啟用的 claude.ai skills |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | 等待仍在連線的 MCP 伺服器（工具搜尋關閉時） |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | 重新查詢已連線 MCP 伺服器的工具清單並套用變更 |
+| [McpEvents](Tool-McpEvents.md) | 列出 MCP 伺服器的事件類型並訂閱其中之一 |
+| [SearchSkills](Tool-SearchSkills.md) | 搜尋 claude.ai skill 目錄 |
+| [SearchPlugins](Tool-SearchPlugins.md) | 搜尋 claude.ai 外掛目錄 |
+| [propose_skills](Tool-propose_skills.md) | 顯示擬儲存至帳號的 skill 檢閱卡片 |
 
 ## IDE 整合
 
 | 工具 | 用途 |
 |------|------|
 | [LSP](Tool-LSP.md) | 語言伺服器查詢（定義、參考、符號） |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | 需要瀏覽器時提示安裝 Claude in Chrome 擴充功能 |

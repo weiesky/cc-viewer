@@ -16,6 +16,7 @@ Nedenfor er en kategorisert indeks over alle verktøy.
 | [TaskUpdate](Tool-TaskUpdate.md) | Oppdatere oppgavestatus, avhengigheter osv. |
 | [TaskList](Tool-TaskList.md) | Liste alle oppgaver |
 | [ListAgents](Tool-ListAgents.md) | Liste agentene som er tilgjengelige i sesjonen |
+| [SubagentHandback](Tool-SubagentHandback.md) | Lever en subagents sluttrapport til den mottakende samtalen |
 
 ## Team og orkestrering
 
@@ -45,6 +46,7 @@ Nedenfor er en kategorisert indeks over alle verktøy.
 | [Glob](Tool-Glob.md) | Søke etter filer med filnavnmønstermatching |
 | [Grep](Tool-Grep.md) | Innholdssøk i filer basert på ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | Søke og laste inn utsatte/MCP-verktøy etter behov |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | Reservert plassholder som holder utsatt verktøylasting aktiv (kalles aldri) |
 
 ## Terminal
 
@@ -52,6 +54,7 @@ Nedenfor er en kategorisert indeks over alle verktøy.
 |---------|--------|
 | [Bash](Tool-Bash.md) | Kjøre shell-kommandoer |
 | [REPL](Tool-REPL.md) | Kjøre JavaScript i en persistent Node.js REPL |
+| [PowerShell](Tool-PowerShell.md) | Kjør PowerShell-kommandoer nativt (primært shell på Windows) |
 
 ## Web
 
@@ -61,6 +64,9 @@ Nedenfor er en kategorisert indeks over alle verktøy.
 | [WebSearch](Tool-WebSearch.md) | Søkemotorforespørsler |
 | [Artifact](Tool-Artifact.md) | Publiser en HTML/Markdown-fil som en hostet claude.ai-webside |
 | [DesignSync](Tool-DesignSync.md) | Synkroniser et lokalt komponentbibliotek med et claude.ai design-system prosjekt |
+| [ArtifactData](Tool-ArtifactData.md) | Les og skriv den delte databasen bak en publisert artifact |
+| [ArtifactComments](Tool-ArtifactComments.md) | Les/svar på artifact-kommentarer og administrer watch-abonnementer |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | Sjekk artifact-publiseringsforutsetninger og rapporter blokkeringer |
 
 ## Planlegging og interaksjon
 
@@ -74,6 +80,10 @@ Nedenfor er en kategorisert indeks over alle verktøy.
 | [SendFeedback](Tool-SendFeedback.md) | Sende strukturert tilbakemelding om Claude Code til Anthropic |
 | [Projects](Tool-Projects.md) | Administrere prosjektkunnskapsbase-dokumenter |
 | [ProposeGoal](Tool-ProposeGoal.md) | Foreslå et verifiserbart fullføringsmål for sesjonen |
+| [set_goal](Tool-set_goal.md) | Sett et sesjonsmål som verifiseres av en separat evaluator (omdøpt fra ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | Les konteksten samlet inn av `/send-to-project` (kun den turen) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Vis en rollevelger-chipsrad under Cowork-onboarding |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | Last opp ONBOARDING.md og returner en delingslenke til lagkamerater |
 
 ## Arbeidstrær
 
@@ -114,9 +124,16 @@ Nedenfor er en kategorisert indeks over alle verktøy.
 | [SuggestSkills](Tool-SuggestSkills.md) | Gjengi et kort med skills som kan legges til |
 | [ListPlugins](Tool-ListPlugins.md) | Liste aktiverte claude.ai-plugins |
 | [ListSkills](Tool-ListSkills.md) | Liste aktiverte claude.ai-skills |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | Vent på MCP-servere som fortsatt kobler til (når verktøysøk er av) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | Forespør tilkoblede MCP-serveres verktøylister på nytt og bruk endringer |
+| [McpEvents](Tool-McpEvents.md) | List en MCP-servers hendelsestyper og abonner på én |
+| [SearchSkills](Tool-SearchSkills.md) | Søk i skill-katalogen på claude.ai |
+| [SearchPlugins](Tool-SearchPlugins.md) | Søk i plugin-katalogen på claude.ai |
+| [propose_skills](Tool-propose_skills.md) | Vis et gjennomgangskort med foreslåtte skills som kan lagres til kontoen |
 
 ## IDE-integrasjon
 
 | Verktøy | Formål |
 |---------|--------|
 | [LSP](Tool-LSP.md) | Språkserver-spørringer (definisjoner, referanser, symboler) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | Tilby å installere Claude in Chrome-utvidelsen når en nettleser trengs |

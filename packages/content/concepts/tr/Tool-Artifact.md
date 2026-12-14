@@ -11,7 +11,7 @@ Bir HTML veya Markdown dosyasını Artifact olarak oluştur — kullanıcının 
 
 ## Etkinleştirme
 
-- claude.ai girişi (`/login`) olan bir Pro, Max, Team veya Enterprise planı gerektirir.
+- claude.ai girişi (`/login`) olan bir Pro, Max, Ultra, Team veya Enterprise planı gerektirir.
 - Yalnızca Anthropic API — Amazon Bedrock, Google Cloud veya Microsoft Foundry'de kullanılamaz.
 - Claude Code ≥ 2.1.183 veya Desktop uygulaması ≥ 1.13576.0 gerektirir.
 - `disableArtifact` ayarı veya `CLAUDE_CODE_DISABLE_ARTIFACT=1` ile devre dışı bırakın.

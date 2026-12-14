@@ -44,3 +44,4 @@ Bir Go struct'ı içinde birkaç satır derinlikte bildirilmiş bir alanı yakal
 - Bağlam bayrakları (`-A`, `-B`, `-C`) `output_mode` `content` olmadıkça yok sayılır.
 - Büyük sonuç kümeleri bağlam tokenlarını yakar. Odaklı kalmak için `head_limit`, `offset` veya daha sıkı `glob`/`type` filtreleri kullanın.
 - Dosya adı keşfi için `Glob` kullanın; birçok turda açık uçlu araştırmalar için Explore ajanıyla bir `Agent` gönderin.
+- Son sürümlerde Grep, macOS, Linux ve WSL'de varsayılan araç setinden çıkarılmıştır (Claude içeriği gömülü `ugrep` ile `Bash` üzerinden arar); `--tools`/`--allowedTools` içinde adlandırıldığında veya Bash oturumdan kaldırıldığında geri döner.

@@ -33,3 +33,4 @@ ListMcpResources(server="github")
 
 - 这是发现步骤：把感兴趣的 URI 交给 `ReadMcpResource`（单个资源）或 `ReadMcpResourceDir`（目录列表）。
 - 服务器在会话生命周期内会连接和断开；若某服务器刚被添加，请重新列出。
+- 当前版本将此工具命名为 `ListMcpResourcesTool`（带 `Tool` 后缀）。

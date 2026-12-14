@@ -44,3 +44,4 @@ Durchsucht Dateiinhalte mit der ripgrep-Engine. Bietet vollständige Unterstütz
 - Kontext-Flags (`-A`, `-B`, `-C`) werden ignoriert, sofern `output_mode` nicht `content` ist.
 - Große Ergebnismengen verbrauchen Kontext-Token. Nutzen Sie `head_limit`, `offset` oder strengere `glob`/`type`-Filter, um fokussiert zu bleiben.
 - Für die Dateinamensfindung verwenden Sie stattdessen `Glob`; für offene Untersuchungen über viele Runden eine `Agent` mit dem Explore-Agenten entsenden.
+- In neueren Versionen ist Grep auf macOS, Linux und WSL nicht Teil des Standard-Tool-Sets (Claude sucht Inhalte über `Bash` mit dem eingebetteten `ugrep`); es kehrt zurück, wenn es in `--tools`/`--allowedTools` genannt wird oder wenn Bash aus der Sitzung entfernt wird.

@@ -48,3 +48,4 @@ TaskOutput(
 - Eksterne sesjoner: `TaskOutput` er den korrekte og ofte eneste måten å strømme tilbake utdata. Foretrekk `block: true` med en moderat `timeout` fremfor tette polling-loops.
 - En ukjent `task_id`, eller en oppgave hvis utdata har blitt søppelsamlet, returnerer en feil. Dispatch arbeidet på nytt hvis du fortsatt trenger det.
 - `TaskOutput` stopper ikke oppgaven. Bruk `TaskStop` for å avslutte.
+- Fjernet i Claude Code 2.1.277 — utdata fra bakgrunnsoppgaver leses nå fra oppgavens utdatafil med `Read`. Dette dokumentet gjelder eldre versjoner.

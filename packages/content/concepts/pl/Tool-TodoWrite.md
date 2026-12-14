@@ -41,3 +41,4 @@ Cała lista jest przepisywana przy każdym wywołaniu — zawsze uwzględniaj ws
 - Lista jest zastępowana w całości przy każdym wywołaniu; aby zaktualizować jeden element, prześlij ponownie wszystkie elementy z nowym statusem.
 - Utrzymuj dokładnie jeden element w statusie `in_progress` w danym momencie.
 - W sesjach, w których włączone są narzędzia zadań strukturalnych (`TaskCreate`/`TaskUpdate`/`TaskList`), środowisko może zaoferować je zamiast `TodoWrite` — preferuj ten zestaw narzędzi, który jest reklamowany.
+- Wyłączone domyślnie w najnowszych wersjach na rzecz `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`; ustaw `CLAUDE_CODE_ENABLE_TASKS=0`, aby je ponownie włączyć.

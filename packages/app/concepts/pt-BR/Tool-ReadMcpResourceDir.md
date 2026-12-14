@@ -30,3 +30,4 @@ Retorna as entradas filhas que o servidor expõe sob aquela URI de diretório.
 
 - Apenas servidores que modelam seus recursos como diretórios suportam isso; servidores planos retornarão um erro ou uma listagem vazia — recorra a `ListMcpResources`.
 - Combine com `ReadMcpResource` para aprofundar nas entradas que parecerem relevantes.
+- As versões atuais nomeiam esta ferramenta como `ReadMcpResourceDirTool` (com o sufixo `Tool`).

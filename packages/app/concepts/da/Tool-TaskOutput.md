@@ -48,3 +48,4 @@ TaskOutput(
 - Fjernsessioner: `TaskOutput` er den korrekte og ofte eneste måde at streame output tilbage på. Foretræk `block: true` med en moderat `timeout` frem for stramme polling-løkker.
 - Et ukendt `task_id` eller en opgave, hvis output er blevet garbage-collected, returnerer en fejl. Udsend arbejdet igen, hvis du stadig har brug for det.
 - `TaskOutput` stopper ikke opgaven. Brug `TaskStop` til at afslutte.
+- Fjernet i Claude Code 2.1.277 — output fra baggrundsopgaver læses nu fra opgavens outputfil med `Read`. Dette dokument gælder ældre versioner.

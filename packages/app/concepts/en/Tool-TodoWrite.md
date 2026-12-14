@@ -41,3 +41,4 @@ The whole list is rewritten on every call — always include all items, not just
 - The list is replaced wholesale on each call; to update one item, resubmit every item with the new status.
 - Keep exactly one item `in_progress` at a time.
 - In sessions where the structured task tools (`TaskCreate`/`TaskUpdate`/`TaskList`) are enabled, the harness may offer those instead of `TodoWrite` — prefer whichever tool set is advertised.
+- Disabled by default in recent versions in favor of `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`; set `CLAUDE_CODE_ENABLE_TASKS=0` to re-enable it.

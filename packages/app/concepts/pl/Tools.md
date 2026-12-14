@@ -16,6 +16,7 @@ Poniżej znajduje się kategoryzowany indeks wszystkich narzędzi.
 | [TaskUpdate](Tool-TaskUpdate.md) | Aktualizacja statusu zadania, zależności itp. |
 | [TaskList](Tool-TaskList.md) | Wyświetlenie listy wszystkich zadań |
 | [ListAgents](Tool-ListAgents.md) | Wyświetlenie listy agentów dostępnych w sesji |
+| [SubagentHandback](Tool-SubagentHandback.md) | Dostarczenie końcowego raportu subagenta do rozmowy odbierającej wynik |
 
 ## Zespół i koordynacja
 
@@ -45,6 +46,7 @@ Poniżej znajduje się kategoryzowany indeks wszystkich narzędzi.
 | [Glob](Tool-Glob.md) | Wyszukiwanie plików według wzorca nazwy |
 | [Grep](Tool-Grep.md) | Wyszukiwanie zawartości plików oparte na ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | Wyszukiwanie i ładowanie odroczonych/MCP narzędzi na żądanie |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | Zarezerwowany placeholder utrzymujący aktywne odroczone ładowanie narzędzi (nigdy nie wywoływany) |
 
 ## Terminal
 
@@ -52,6 +54,7 @@ Poniżej znajduje się kategoryzowany indeks wszystkich narzędzi.
 |------|------|
 | [Bash](Tool-Bash.md) | Wykonywanie poleceń shell |
 | [REPL](Tool-REPL.md) | Uruchamianie JavaScriptu w trwałym REPL Node.js |
+| [PowerShell](Tool-PowerShell.md) | Natywne wykonywanie poleceń PowerShell (główny shell w Windows) |
 
 ## Web
 
@@ -61,6 +64,9 @@ Poniżej znajduje się kategoryzowany indeks wszystkich narzędzi.
 | [WebSearch](Tool-WebSearch.md) | Zapytania do wyszukiwarki |
 | [Artifact](Tool-Artifact.md) | Publikowanie pliku HTML/Markdown jako hostowanej strony internetowej claude.ai |
 | [DesignSync](Tool-DesignSync.md) | Synchronizacja lokalnej biblioteki komponentów z projektem systemu projektowania claude.ai |
+| [ArtifactData](Tool-ArtifactData.md) | Odczyt i zapis wspólnej bazy danych stojącej za opublikowanym artefaktem |
+| [ArtifactComments](Tool-ArtifactComments.md) | Odczyt/odpowiadanie na komentarze artefaktu i zarządzanie subskrypcjami watch |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | Sprawdzanie warunków wstępnych publikacji artefaktu i raportowanie blokad |
 
 ## Planowanie i interakcja
 
@@ -74,6 +80,10 @@ Poniżej znajduje się kategoryzowany indeks wszystkich narzędzi.
 | [SendFeedback](Tool-SendFeedback.md) | Wysyłanie ustrukturyzowanej opinii o Claude Code do Anthropic |
 | [Projects](Tool-Projects.md) | Zarządzanie dokumentami bazy wiedzy projektu |
 | [ProposeGoal](Tool-ProposeGoal.md) | Zaproponowanie weryfikowalnego celu ukończenia sesji |
+| [set_goal](Tool-set_goal.md) | Ustawienie celu sesji weryfikowanego przez osobny ewaluator (zmieniono nazwę z ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | Odczyt kontekstu zebranego przez `/send-to-project` (tylko w tej turze) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Wyrenderowanie rzędu chipów wyboru roli podczas onboardingu Cowork |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | Przesłanie ONBOARDING.md i zwrócenie linku do udostępnienia współpracownikom |
 
 ## Drzewa robocze
 
@@ -114,9 +124,16 @@ Poniżej znajduje się kategoryzowany indeks wszystkich narzędzi.
 | [SuggestSkills](Tool-SuggestSkills.md) | Wyrenderowanie karty skilli możliwych do dodania |
 | [ListPlugins](Tool-ListPlugins.md) | Wyświetlenie włączonych wtyczek claude.ai |
 | [ListSkills](Tool-ListSkills.md) | Wyświetlenie włączonych skilli claude.ai |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | Oczekiwanie na wciąż łączące się serwery MCP (gdy wyszukiwanie narzędzi jest wyłączone) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | Ponowne odpytanie list narzędzi podłączonych serwerów MCP i zastosowanie zmian |
+| [McpEvents](Tool-McpEvents.md) | Wyświetlenie typów zdarzeń serwera MCP i subskrypcja jednego z nich |
+| [SearchSkills](Tool-SearchSkills.md) | Wyszukiwanie w katalogu skilli claude.ai |
+| [SearchPlugins](Tool-SearchPlugins.md) | Wyszukiwanie w katalogu wtyczek claude.ai |
+| [propose_skills](Tool-propose_skills.md) | Wyświetlenie karty przeglądu proponowanych skilli do zapisania na koncie |
 
 ## Integracja z IDE
 
 | Narzędzie | Przeznaczenie |
 |------|------|
 | [LSP](Tool-LSP.md) | Zapytania serwera językowego (definicje, odwołania, symbole) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | Zaproponowanie instalacji rozszerzenia Claude in Chrome, gdy potrzebna jest przeglądarka |

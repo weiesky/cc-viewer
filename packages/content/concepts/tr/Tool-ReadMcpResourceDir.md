@@ -30,3 +30,4 @@ Sunucunun o dizin URI'si altında sunduğu alt girdileri döndürür.
 
 - Yalnızca kaynaklarını dizinler olarak modelleyen sunucular bunu destekler; düz sunucular bir hata veya boş bir listeleme döndürür — `ListMcpResources`'a geri dönün.
 - İlgili görünen girdilere inmek için `ReadMcpResource` ile birleştirin.
+- Güncel sürümler bu aracı `ReadMcpResourceDirTool` olarak adlandırır (`Tool` sonekiyle).

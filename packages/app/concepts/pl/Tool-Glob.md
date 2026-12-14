@@ -33,3 +33,4 @@ W jednej wiadomości wywołaj wiele wywołań `Glob` (na przykład jedno dla `**
 - Dla otwartej eksploracji wymagającej wielu rund wyszukiwania i rozumowania, deleguj do `Agent` z typem agenta Explore, zamiast łączyć wiele wywołań `Glob`.
 - Preferuj `Glob` nad wywołaniami `Bash` z `find` lub `ls` do odkrywania nazw plików; obsługuje uprawnienia spójnie i zwraca ustrukturyzowane wyjście.
 - Gdy szukasz zawartości wewnątrz plików, a nie nazw plików, użyj `Grep`.
+- W najnowszych wersjach Glob jest wyłączony z domyślnego zestawu narzędzi na macOS, Linux i WSL (Claude wyszukuje nazwy plików przez `Bash` z wbudowanym `bfs`); wraca, gdy zostanie nazwany w `--tools`/`--allowedTools` lub gdy Bash zostanie usunięty z sesji.

@@ -30,3 +30,4 @@ ReadMcpResourceDir(server="filesystem", uri="file:///project/src/")
 
 - เฉพาะ server ที่จำลอง resource เป็น directory เท่านั้นที่รองรับ ส่วน server แบบ flat จะส่งคืน error หรือรายการว่าง — ถอยกลับไปใช้ `ListMcpResources`
 - ใช้ร่วมกับ `ReadMcpResource` เพื่อเจาะลงไปยัง entries ที่ดูเกี่ยวข้อง
+- เวอร์ชันปัจจุบันเรียก tool นี้ว่า `ReadMcpResourceDirTool` (มี suffix `Tool`)

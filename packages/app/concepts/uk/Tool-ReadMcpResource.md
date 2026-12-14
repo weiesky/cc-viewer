@@ -30,3 +30,4 @@ ReadMcpResource(server="github", uri="file:///repo/docs/architecture.md")
 
 - Спершу використайте `ListMcpResources`, якщо не знаєте, які ресурси надає сервер; для переліків каталогового типу використовуйте `ReadMcpResourceDir`.
 - Схема URI є специфічною для сервера (`file://`, `https://`, власні схеми) — перевірте, що оголошує цільовий сервер.
+- Поточні версії називають цей інструмент `ReadMcpResourceTool` (із суфіксом `Tool`).

@@ -41,3 +41,4 @@ Die gesamte Liste wird bei jedem Aufruf neu geschrieben – schließen Sie immer
 - Die Liste wird bei jedem Aufruf vollständig ersetzt; um einen Eintrag zu aktualisieren, reichen Sie jeden Eintrag mit dem neuen Status erneut ein.
 - Halten Sie jeweils genau einen Eintrag auf `in_progress`.
 - In Sitzungen, in denen die strukturierten Aufgaben-Tools (`TaskCreate`/`TaskUpdate`/`TaskList`) aktiviert sind, bietet der Harness möglicherweise diese anstelle von `TodoWrite` an – bevorzugen Sie das jeweils angekündigte Tool-Set.
+- In neueren Versionen standardmäßig zugunsten von `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList` deaktiviert; setzen Sie `CLAUDE_CODE_ENABLE_TASKS=0`, um es wieder zu aktivieren.

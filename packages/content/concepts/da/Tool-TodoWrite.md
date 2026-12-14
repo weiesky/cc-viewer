@@ -41,3 +41,4 @@ Hele listen omskrives ved hvert kald — medtag altid alle elementer, ikke kun d
 - Listen erstattes fuldstændigt ved hvert kald; for at opdatere ét element skal du genindsende hvert element med den nye status.
 - Hold præcis ét element `in_progress` ad gangen.
 - I sessioner, hvor de strukturerede opgaveværktøjer (`TaskCreate`/`TaskUpdate`/`TaskList`) er aktiveret, kan rammen tilbyde dem i stedet for `TodoWrite` — foretræk det værktøjssæt, der annonceres.
+- Deaktiveret som standard i nyere versioner til fordel for `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`; sæt `CLAUDE_CODE_ENABLE_TASKS=0` for at genaktivere det.

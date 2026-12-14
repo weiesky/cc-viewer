@@ -30,3 +30,4 @@ Zwraca wpisy potomne, które serwer udostępnia pod tym URI katalogu.
 
 - Obsługują to tylko serwery modelujące swoje zasoby jako katalogi; serwery płaskie zwrócą błąd lub puste listowanie — wróć wtedy do `ListMcpResources`.
 - Łącz z `ReadMcpResource`, aby wgłębić się we wpisy, które wyglądają na istotne.
+- Obecne wersje nazywają to narzędzie `ReadMcpResourceDirTool` (z sufiksem `Tool`).

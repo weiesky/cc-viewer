@@ -30,3 +30,4 @@ ReadMcpResourceDir(server="filesystem", uri="file:///project/src/")
 
 - 只有將資源建模為目錄的伺服器支援此功能；平坦的伺服器會回傳錯誤或空清單——退回使用 `ListMcpResources`。
 - 搭配 `ReadMcpResource` 深入看起來相關的條目。
+- 目前版本將此工具命名為 `ReadMcpResourceDirTool`（帶 `Tool` 後綴）。

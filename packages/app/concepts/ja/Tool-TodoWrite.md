@@ -41,3 +41,4 @@ TodoWrite(
 - リストは各呼び出しで丸ごと置き換えられます。1 つの項目を更新するには、新しいステータスで全項目を再送信してください。
 - 一度にちょうど 1 つの項目を `in_progress` に保ってください。
 - 構造化タスクツール (`TaskCreate`/`TaskUpdate`/`TaskList`) が有効なセッションでは、ハーネスが `TodoWrite` の代わりにそれらを提供する場合があります — 宣伝されているツールセットの方を優先してください。
+- 最近のバージョンでは `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList` に代わってデフォルトで無効です。再度有効にするには `CLAUDE_CODE_ENABLE_TASKS=0` を設定してください。

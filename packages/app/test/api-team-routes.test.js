@@ -117,6 +117,25 @@ describe('concept GET /api/concept', { concurrency: false }, () => {
     assert.equal(r.json().error, 'Not found');
   });
 
+  it('accepts doc names with underscores (snake_case tools like set_goal)', async () => {
+    if (!existsSync(join(CONCEPTS_DIR, 'en', 'Tool-set_goal.md'))) return;
+    const r = await callGet(handler, '/api/concept?lang=en&doc=Tool-set_goal');
+    assert.equal(r.status, 200);
+    assert.ok(r.body.length > 0);
+  });
+
+  it('404 (not 400) for an unknown doc name with underscores — regex accepts _, file is absent', async () => {
+    const r = await callGet(handler, '/api/concept?lang=zh&doc=NoSuch_doc123');
+    assert.equal(r.status, 404);
+    assert.equal(r.json().error, 'Not found');
+  });
+
+  it('400 for a doc name with a space', async () => {
+    const r = await callGet(handler, '/api/concept?lang=zh&doc=set goal');
+    assert.equal(r.status, 400);
+    assert.equal(r.json().error, 'Invalid parameters');
+  });
+
   it('defaults lang to zh when omitted', async () => {
     if (!existsSync(join(CONCEPTS_DIR, 'zh', 'BodyFields.md'))) return;
     const r = await callGet(handler, '/api/concept?doc=BodyFields');

@@ -41,3 +41,4 @@ L'intera lista viene riscritta a ogni chiamata — includi sempre tutte le voci,
 - La lista viene sostituita integralmente a ogni chiamata; per aggiornare una voce, reinvia ogni voce con il nuovo stato.
 - Mantieni esattamente una voce `in_progress` alla volta.
 - Nelle sessioni in cui gli strumenti di task strutturati (`TaskCreate`/`TaskUpdate`/`TaskList`) sono abilitati, l'harness può offrire quelli al posto di `TodoWrite` — preferisci qualunque set di strumenti sia pubblicizzato.
+- Disattivato per default nelle versioni recenti in favore di `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`; imposta `CLAUDE_CODE_ENABLE_TASKS=0` per riattivarlo.

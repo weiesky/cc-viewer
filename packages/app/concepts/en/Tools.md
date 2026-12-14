@@ -16,6 +16,7 @@ Below is a categorized index of all tools.
 | [TaskUpdate](Tool-TaskUpdate.md) | Update task status, dependencies, etc. |
 | [TaskList](Tool-TaskList.md) | List all tasks |
 | [ListAgents](Tool-ListAgents.md) | List the agents available in the session |
+| [SubagentHandback](Tool-SubagentHandback.md) | Deliver a subagent's final report to the receiving conversation |
 
 ## Team & Orchestration
 
@@ -45,6 +46,7 @@ Below is a categorized index of all tools.
 | [Glob](Tool-Glob.md) | Search files by filename pattern matching |
 | [Grep](Tool-Grep.md) | Search file contents based on ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | Search and load deferred/MCP tools on demand |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | Reserved placeholder that keeps deferred tool loading active (never called) |
 
 ## Terminal
 
@@ -52,6 +54,7 @@ Below is a categorized index of all tools.
 |------|---------|
 | [Bash](Tool-Bash.md) | Execute shell commands |
 | [REPL](Tool-REPL.md) | Run JavaScript in a persistent Node.js REPL |
+| [PowerShell](Tool-PowerShell.md) | Execute PowerShell commands natively (primary shell on Windows) |
 
 ## Web
 
@@ -61,6 +64,9 @@ Below is a categorized index of all tools.
 | [WebSearch](Tool-WebSearch.md) | Search engine queries |
 | [Artifact](Tool-Artifact.md) | Publish an HTML/Markdown file as a hosted claude.ai web page |
 | [DesignSync](Tool-DesignSync.md) | Sync a local component library with a claude.ai design-system project |
+| [ArtifactData](Tool-ArtifactData.md) | Read and write the shared database behind a published artifact |
+| [ArtifactComments](Tool-ArtifactComments.md) | Read/reply to artifact comments and manage watch subscriptions |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | Check artifact publish preconditions and report blockers |
 
 ## Planning & Interaction
 
@@ -74,6 +80,10 @@ Below is a categorized index of all tools.
 | [SendFeedback](Tool-SendFeedback.md) | Send structured feedback about Claude Code to Anthropic |
 | [Projects](Tool-Projects.md) | Manage project knowledge-base documents |
 | [ProposeGoal](Tool-ProposeGoal.md) | Propose a verifiable completion goal for the session |
+| [set_goal](Tool-set_goal.md) | Set a session goal verified by a separate evaluator (renamed from ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | Read the context gathered by `/send-to-project` (that turn only) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Render a role-picker chip row during Cowork onboarding |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | Upload ONBOARDING.md and return a share link for teammates |
 
 ## Worktrees
 
@@ -114,9 +124,16 @@ Below is a categorized index of all tools.
 | [SuggestSkills](Tool-SuggestSkills.md) | Render a card of addable skills |
 | [ListPlugins](Tool-ListPlugins.md) | List enabled claude.ai plugins |
 | [ListSkills](Tool-ListSkills.md) | List enabled claude.ai skills |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | Wait for still-connecting MCP servers (when tool search is off) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | Re-query connected MCP servers' tool lists and apply changes |
+| [McpEvents](Tool-McpEvents.md) | List an MCP server's event types and subscribe to one |
+| [SearchSkills](Tool-SearchSkills.md) | Search the claude.ai skill catalog |
+| [SearchPlugins](Tool-SearchPlugins.md) | Search the claude.ai plugin catalog |
+| [propose_skills](Tool-propose_skills.md) | Show a review card of proposed skills to save to the account |
 
 ## IDE Integration
 
 | Tool | Purpose |
 |------|---------|
 | [LSP](Tool-LSP.md) | Language-server queries (definitions, references, symbols) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | Offer to install the Claude in Chrome extension when a browser is needed |

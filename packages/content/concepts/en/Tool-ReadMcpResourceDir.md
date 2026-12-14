@@ -30,3 +30,4 @@ Returns the child entries the server exposes under that directory URI.
 
 - Only servers that model their resources as directories support this; flat servers will return an error or an empty listing — fall back to `ListMcpResources`.
 - Combine with `ReadMcpResource` to drill into the entries that look relevant.
+- Current versions name this tool `ReadMcpResourceDirTool` (with the `Tool` suffix).

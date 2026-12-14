@@ -16,6 +16,7 @@ Im Folgenden finden Sie den kategorisierten Index aller Tools.
 | [TaskUpdate](Tool-TaskUpdate.md) | Aktualisiert Aufgabenstatus, Abhängigkeiten usw. |
 | [TaskList](Tool-TaskList.md) | Listet alle Aufgaben auf |
 | [ListAgents](Tool-ListAgents.md) | Listet die in der Sitzung verfügbaren Agenten auf |
+| [SubagentHandback](Tool-SubagentHandback.md) | Liefert den Abschlussbericht eines Sub-Agenten an die empfangende Unterhaltung |
 
 ## Team & Orchestrierung
 
@@ -45,6 +46,7 @@ Im Folgenden finden Sie den kategorisierten Index aller Tools.
 | [Glob](Tool-Glob.md) | Sucht Dateien nach Dateinamenmustern |
 | [Grep](Tool-Grep.md) | Dateiinhaltssuche basierend auf ripgrep |
 | [ToolSearch](Tool-ToolSearch.md) | Sucht und lädt aufgeschobene/MCP-Tools auf Abruf |
+| [DeferredToolPlaceholder](Tool-DeferredToolPlaceholder.md) | Reservierter Platzhalter, der das aufgeschobene Laden von Tools aktiv hält (wird nie aufgerufen) |
 
 ## Terminal
 
@@ -52,6 +54,7 @@ Im Folgenden finden Sie den kategorisierten Index aller Tools.
 |------|-------|
 | [Bash](Tool-Bash.md) | Führt Shell-Befehle aus |
 | [REPL](Tool-REPL.md) | Führt JavaScript in einer persistenten Node.js-REPL aus |
+| [PowerShell](Tool-PowerShell.md) | Führt PowerShell-Befehle nativ aus (primäre Shell unter Windows) |
 
 ## Web
 
@@ -61,6 +64,9 @@ Im Folgenden finden Sie den kategorisierten Index aller Tools.
 | [WebSearch](Tool-WebSearch.md) | Suchmaschinenabfrage |
 | [Artifact](Tool-Artifact.md) | Veröffentlicht eine HTML/Markdown-Datei als gehostete claude.ai-Webseite |
 | [DesignSync](Tool-DesignSync.md) | Synchronisiert eine lokale Komponentenbibliothek mit einem claude.ai Design-System-Projekt |
+| [ArtifactData](Tool-ArtifactData.md) | Liest und schreibt die geteilte Datenbank hinter einem veröffentlichten Artifact |
+| [ArtifactComments](Tool-ArtifactComments.md) | Liest/beantwortet Artifact-Kommentare und verwaltet Watch-Abonnements |
+| [ArtifactCheck](Tool-ArtifactCheck.md) | Prüft Artifact-Veröffentlichungsvoraussetzungen und meldet Blocker |
 
 ## Planung und Interaktion
 
@@ -74,6 +80,10 @@ Im Folgenden finden Sie den kategorisierten Index aller Tools.
 | [SendFeedback](Tool-SendFeedback.md) | Sendet strukturiertes Feedback über Claude Code an Anthropic |
 | [Projects](Tool-Projects.md) | Verwaltet Wissensbasis-Dokumente des Projekts |
 | [ProposeGoal](Tool-ProposeGoal.md) | Schlägt ein überprüfbares Abschlussziel für die Sitzung vor |
+| [set_goal](Tool-set_goal.md) | Setzt ein Sitzungsziel, das ein separater Evaluator überprüft (umbenannt von ProposeGoal) |
+| [SendToProjectContext](Tool-SendToProjectContext.md) | Liest den von `/send-to-project` gesammelten Kontext (nur in diesem Turn) |
+| [ShowOnboardingRolePicker](Tool-ShowOnboardingRolePicker.md) | Rendert eine Rollen-Auswahl-Chip-Reihe während des Cowork-Onboardings |
+| [ShareOnboardingGuide](Tool-ShareOnboardingGuide.md) | Lädt ONBOARDING.md hoch und gibt einen Freigabelink für Teammitglieder zurück |
 
 ## Worktrees
 
@@ -114,9 +124,16 @@ Im Folgenden finden Sie den kategorisierten Index aller Tools.
 | [SuggestSkills](Tool-SuggestSkills.md) | Rendert eine Karte hinzufügbarer Skills |
 | [ListPlugins](Tool-ListPlugins.md) | Listet aktivierte claude.ai-Plugins auf |
 | [ListSkills](Tool-ListSkills.md) | Listet aktivierte claude.ai-Skills auf |
+| [WaitForMcpServers](Tool-WaitForMcpServers.md) | Wartet auf noch verbindende MCP-Server (wenn die Tool-Suche aus ist) |
+| [RefreshMcpTools](Tool-RefreshMcpTools.md) | Fragt die Tool-Listen verbundener MCP-Server erneut ab und übernimmt Änderungen |
+| [McpEvents](Tool-McpEvents.md) | Listet die Ereignistypen eines MCP-Servers auf und abonniert einen |
+| [SearchSkills](Tool-SearchSkills.md) | Durchsucht den claude.ai-Skill-Katalog |
+| [SearchPlugins](Tool-SearchPlugins.md) | Durchsucht den claude.ai-Plugin-Katalog |
+| [propose_skills](Tool-propose_skills.md) | Zeigt eine Überprüfungskarte vorgeschlagener Skills zum Speichern im Konto |
 
 ## IDE-Integration
 
 | Tool | Zweck |
 |------|-------|
 | [LSP](Tool-LSP.md) | Sprachserver-Abfragen (Definitionen, Referenzen, Symbole) |
+| [OfferChromeSetup](Tool-OfferChromeSetup.md) | Bietet die Installation der Claude in Chrome-Erweiterung an, wenn ein Browser benötigt wird |
