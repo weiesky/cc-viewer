@@ -1,0 +1,31 @@
+test/content-filter-unit.test.js
+  s_71913b07df09dc::t_9acf935f274f2f 726-812
+history.md
+  s_71913b07df09dc::t_b93ae190c8a632 5-6
+.changeset/slash-command-args-display.md
+  s_71913b07df09dc::t_e0c30a0d8ceb7c 1-5
+packages/core/src/contentFilter.js
+  s_71913b07df09dc::t_69cdc2f0a47980 517-522,527-536
+  s_71913b07df09dc::t_373576d6a479a2 410-411
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "428517eb7882f3f599f988bb4eb2a2f80cd25965",
+  "prompts": {},
+  "sessions": {
+    "s_71913b07df09dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d7f54552-bec6-4961-a929-58d085b01cb0",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_77c3a186bba4ed": 4,
+    "t_b93ae190c8a632": 4,
+    "t_e0c30a0d8ceb7c": 4
+  }
+}
