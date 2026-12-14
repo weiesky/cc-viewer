@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.51
 
 - fix(web): **分屏 diff 不再逐行截断 + 两栏横向/纵向联动** — 之前分屏每行是独立的横向滚动容器（逐行截断、行下带灰色滚动条、左右各滚各的）；现左右两栏各是一个「整份文件」的连续横向滚动容器，长行溢出所在栏而不再逐行截断；两栏横向与纵向滚动按 1:1（钳制）联动，echo 检测改为按值识别的 WeakMap（取代会被异步 echo 绕过的定时布尔守卫）。「展开 N 行」bar 改为独立覆盖层：贯穿左右、跟随行垂直位置但忽略横向滚动，且修掉覆盖层自我裁剪导致第一屏之外的 bar 不可见的问题；hover bar 滚轮转发到左栏；行号 gutter 以 sticky + 分隔边固定。Coverage: `git-diff-view-mode-persist.test.js`。
 
@@ -12,7 +12,11 @@
 
 - feat(web+server): **文件浏览器新增「解压到当前文件夹」右键菜单项（仅 .zip）** — 新增 `POST /api/extract-archive`,流式解压到压缩包所在目录,冲突整体中止不覆盖,防护 zip-slip/symlink/加密条目/zip bomb;中途失败自动清理本次已写文件。Coverage: `archive-extract.test.js`, `archive-extract-error.test.js`, `file-context-menu.test.js`, `file-context-menu-actions.test.js`, `file-browser-modal.test.js`, `new-ui-i18n.test.js`。
 
+## 1.9.50
+
 - docs(content): **工具概念文档同步 Claude Code 2.1.346** — 新增 17 个工具文档 × 18 语言（PowerShell、WaitForMcpServers、RefreshMcpTools、McpEvents、SearchSkills、SearchPlugins、propose_skills、ShowOnboardingRolePicker、ShareOnboardingGuide、SubagentHandback、OfferChromeSetup、DeferredToolPlaceholder、SendToProjectContext、set_goal、ArtifactData、ArtifactComments、ArtifactCheck），全部归入现有目录类目并配本地化 Activation 章节；8 个旧工具 Notes 加注（TaskOutput 已于 2.1.277 移除、ProposeGoal→set_goal、MCP 三件现名加 Tool 后缀、TodoWrite 默认被 Task* 取代、Glob/Grep 在 macOS/Linux/WSL 默认不内置）；`/api/concept` doc 校验与 tool-catalog 守卫正则同步放宽支持下划线（蛇形工具名 set_goal / propose_skills）。Coverage: `tool-catalog-concepts.test.js`, `tool-activation-concepts.test.js`, `api-team-routes.test.js`。
+
+## 1.9.49
 
 - refactor(web): **排队气泡普通消息不再打 `[对话]` 类型徽章** — 仅 UltraPlan 消息显示 `[UltraPlan]` 实心徽章，普通对话消息不显示类型标签；删除仅它使用的 `ui.chatInput.queueTypeChat` 词条与 `.queueBubbleTypeTagChat` 样式。Coverage: `queue-bubble-display.test.js`, `new-ui-i18n.test.js`。
 
