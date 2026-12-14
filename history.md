@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(web): **slash 命令气泡保留 prompt 参数** — 之前分类器只读 `<command-name>`、丢掉同块 `<command-args>`，`/review fix the bug` 只显示成 `/review`；现把同块 args 以单空格拼到命令名后（无冒号），缺省/纯空白 args 保持裸名，含 `<`/`>` 的 args 原样保留。自定义 skill 显示字面文本，内置命令保留本地化标签并附带 args；`/clear`、`/compact` 无 args，其 checkpoint/续写判定不受影响。Coverage: `content-filter-unit.test.js`。
+
 - feat(web): **Git 变更面板点击压缩包改为打开压缩包预览** — 之前点 `.zip` 等落入 git 文本 diff 视图，只能显示「二进制文件（无法显示差异）」；现桌面端经 `opensInFileViewer` 白名单（新增 `archive`）走 `FileContentView` → `ArchivePreview`（条目树 + 可拖分隔条），移动端 Git diff 页对压缩包短路 `/api/git-diff` 拉取并复用同一 `FileContentView`。Coverage: `preview-kind.test.js`, `git-archive-preview.test.js`。
 
 - feat(web): **压缩包预览的左右分栏支持拖拽调整宽度** — 条目树与详情之间新增竖向分隔条，左栏默认固定 280px、剩余归右侧；拖拽宽度持久化（`cc-viewer-archive-tree-width`，所有压缩包共用），窄屏（≤640px）维持上下布局且隐藏分隔条。新增词条 `ui.archive.resizeTree`（18 语言）。Coverage: `split-drag-calc.test.js`, `archive-preview-wiring.test.js`, `drag-drop-zones.test.js`。
