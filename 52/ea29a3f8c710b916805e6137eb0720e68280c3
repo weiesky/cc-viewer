@@ -1,0 +1,83 @@
+apps/web/src/components/viewers/ArchivePreview.jsx
+  s_567ab8d019e802::t_ba84e34b4d4dde 8
+  s_567ab8d019e802::t_888f8cd322e5b3 11-14
+  s_567ab8d019e802::t_cbf1765d7dd363 304-316
+  s_567ab8d019e802::t_8d5d829ddaa463 190-203
+  s_567ab8d019e802::t_c3efc27586640e 290
+  s_567ab8d019e802::t_ed68627f506f28 223-229
+  s_567ab8d019e802::t_9f825428050e78 82-86,89
+  s_567ab8d019e802::t_2adf1115325a97 217-222,230-264
+  s_567ab8d019e802::t_95a05c628e5517 87-88
+  s_567ab8d019e802::t_982cbb3b1a5ded 15,204,265-266
+apps/web/src/components/viewers/ArchivePreview.module.css
+  s_567ab8d019e802::t_f4e9f674df082e 43-49
+  s_567ab8d019e802::t_6c7a17c5e962c6 40-42,50-57
+  s_567ab8d019e802::t_44fe15387c8885 85-86
+apps/web/src/AppBase.jsx
+  s_567ab8d019e802::t_2bc5509cfd6ab8 1904
+  s_567ab8d019e802::t_02f3e6c530f6ab 2163
+  s_567ab8d019e802::t_d6e94707f0d3ef 1898-1902
+history.md
+  s_5dfc5974fbbed3::t_515625931922bc 8
+  s_567ab8d019e802::t_c0a76146fcdf18 5
+  s_567ab8d019e802::t_10f75019ef3b04 6
+  s_5dfc5974fbbed3::t_6909132f65c362 7
+.changeset/archive-tree-resize-sash.md
+  s_567ab8d019e802::t_d3dd49125d5456 5-7
+  s_567ab8d019e802::t_fcc626c0b24548 1-4
+apps/web/test/drag-drop-zones.test.js
+  s_567ab8d019e802::t_af0497a3de4a85 106-114
+apps/web/test/split-drag-calc.test.js
+  s_567ab8d019e802::t_668d86bb1517a3 12,16-20
+  s_567ab8d019e802::t_1b85bacaadb03d 106-158
+  s_567ab8d019e802::t_92a0f0bb5b98f3 2-3
+  s_567ab8d019e802::t_1bd797d5b7fa30 159-169
+  s_567ab8d019e802::t_a9f4db832cf832 170
+apps/web/test/archive-preview-wiring.test.js
+  s_567ab8d019e802::t_5d3cf9891cdec9 97-106
+  s_567ab8d019e802::t_89bda06fd9d2fc 57-66,68-69,71-82
+  s_567ab8d019e802::t_1787d6495eb63c 88-92,95-96,113
+  s_567ab8d019e802::t_7a9e849de1afd9 52-56,67,70,83-87,93-94,107-112,114-118
+apps/web/src/i18n.js
+  s_5dfc5974fbbed3::t_39dd8267b0e5d5 5534
+  s_5dfc5974fbbed3::t_080b99187d1816 5540
+  s_5dfc5974fbbed3::t_ffedb8ae6645ea 5537
+  s_5dfc5974fbbed3::t_817348aa4190db 5541
+  s_5dfc5974fbbed3::t_ca349ea2b917c5 5542
+  s_5dfc5974fbbed3::t_e195647c2ba651 5536
+  s_5dfc5974fbbed3::t_bb67c015f52d55 5531
+  s_5dfc5974fbbed3::t_05083306487e42 5543
+  s_5dfc5974fbbed3::t_caf44b9cab9734 5529
+  s_5dfc5974fbbed3::t_eb5100d4a3cdff 5544
+  s_567ab8d019e802::t_6fdc33cd29d595 7706-7707
+  s_5dfc5974fbbed3::t_d1f2acc6c3f6e9 5467-5528,5530,5532-5533,5535,5538-5539,5545-5686,7708
+apps/web/src/utils/splitDragCalc.js
+  s_567ab8d019e802::t_4a6e12506cbad8 75-85,96-104
+  s_567ab8d019e802::t_7bc6ce5117887b 2-3
+  s_567ab8d019e802::t_7394bfb519c359 86-95
+  s_567ab8d019e802::t_5c52d25de749be 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "52ea29a3f8c710b916805e6137eb0720e68280c3",
+  "prompts": {},
+  "sessions": {
+    "s_567ab8d019e802": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16738ca9-2397-4cab-8555-6e66ba299f6d",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    },
+    "s_5dfc5974fbbed3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fd4786d-7a78-435d-a8cc-53913f380f2e",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}
