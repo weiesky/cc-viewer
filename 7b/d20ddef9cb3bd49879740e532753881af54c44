@@ -1,0 +1,30 @@
+history.md
+  s_a8556c9578b160::t_102739c6793a3e 3
+  s_a8556c9578b160::t_97312146ce77cd 15-16,19-20
+packages/app/CHANGELOG.md
+  s_a8556c9578b160::t_eca88ed476b4f1 3-14
+packages/app/package.json
+  s_a8556c9578b160::t_eca88ed476b4f1 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "7bd20ddef9cb3bd49879740e532753881af54c44",
+  "prompts": {},
+  "sessions": {
+    "s_a8556c9578b160": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "123c678c-2a8b-4c18-bb7a-88b217491625",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_102739c6793a3e": 2,
+    "t_54203a73f610a2": 2,
+    "t_97312146ce77cd": 2,
+    "t_eca88ed476b4f1": 2
+  }
+}
