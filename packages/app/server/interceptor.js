@@ -14,7 +14,8 @@ import { homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, basename, resolve, sep } from 'node:path';
 import { LOG_DIR } from '../findcc.js';
-import { assembleStreamMessage, createStreamAssembler, isAnthropicApiPath, isMainAgentRequest, replaceTopLevelModel, replaceTopLevelSystem, injectOutputConfigEffort, resolveProfileModel, extractAgentSpawnPairs, classifyProxyRole, resolveRoleProfile, resolveSessionMainProfile, resolveSessionRoleProfile, normalizeRoles, mergeActivePayload } from './lib/interceptor-core.js';
+import { assembleStreamMessage, createStreamAssembler, isAnthropicApiPath, isMainAgentRequest, isPiImWorkerMainRequest, imWorkerUserId, replaceTopLevelModel, replaceTopLevelSystem, injectOutputConfigEffort, resolveProfileModel, extractAgentSpawnPairs, classifyProxyRole, resolveRoleProfile, resolveSessionMainProfile, resolveSessionRoleProfile, normalizeRoles, mergeActivePayload } from './lib/interceptor-core.js';
+import { randomUUID } from 'node:crypto';
 import { registerGlobalDefaultProvider, registerSeedProvider, getSessionProxy, reseedSeedOriginBindings, seedSessionProxyProfile, pinSessionProxyPick } from './lib/proxy-session-registry.js';
 import { V2Writer } from './lib/v2/v2-writer.js';
 import { reportSwallowed } from './lib/error-report.js';
@@ -42,6 +43,16 @@ const __dirname = dirname(__filename);
 let _livePort = null;
 let _liveProtocol = 'http';
 export function setLivePort(port, protocol) { _livePort = port ? String(port) : null; _liveProtocol = protocol || 'http'; }
+
+// Pi IM worker log keying (see the stamp in the fetch hook): the in-process Pi harness replaced
+// the Claude SDK for IM workers, but Pi sends no metadata.user_id (the Claude Code session key)
+// and its base prompt is not a Claude Code prompt — so v2-writer parks every worker turn in the
+// never-flushed metadata-less hold and, even if keyed, kind would be 'sub' → the 对话记录 log
+// froze at the SDK→Pi switch. One sid per worker process (the resident Pi session is likewise
+// one per worker → one v2 session per worker lifetime). Gated on CCV_IM_PLATFORM so Claude Code
+// traffic everywhere else is bit-for-bit unaffected.
+const IM_WORKER_PLATFORM = process.env.CCV_IM_PLATFORM || '';
+const IM_WORKER_SID = IM_WORKER_PLATFORM ? randomUUID() : null;
 
 // Pi IM worker only: the origin of the in-process loopback proxy (e.g. http://127.0.0.1:7053).
 // Requests whose target origin matches it are passed straight through at the very top of the
@@ -1374,6 +1385,16 @@ export function setupInterceptor() {
           }
         }
 
+        // Stamp the LOGGED copy only (body is a JSON.parse copy; the outbound request bytes in
+        // options.body are untouched — third-party Anthropic-compatible upstreams never see it).
+        // Pi IM worker turns carry no metadata.user_id (the v2 session key) and fail the Claude
+        // Code classifier, so the 对话记录 log froze at the SDK→Pi switch — stamp both here.
+        const _imWorkerMain = !!IM_WORKER_SID && isPiImWorkerMainRequest(body);
+        if (_imWorkerMain && !(body.metadata && typeof body.metadata === 'object' && body.metadata.user_id)) {
+          body.metadata = { ...(body.metadata && typeof body.metadata === 'object' ? body.metadata : {}),
+            user_id: imWorkerUserId(IM_WORKER_PLATFORM, IM_WORKER_SID) };
+        }
+
         // 转换 headers 为普通对象（支持 Request 对象、options.headers、Headers 实例）
         let headers = {};
         const rawHeaders = options?.headers || (url instanceof Request ? url.headers : null);
@@ -1476,7 +1497,7 @@ export function setupInterceptor() {
           isStream: body?.stream === true,
           isHeartbeat: /\/api\/eval\/sdk-/.test(urlStr),
           isCountTokens: /\/messages\/count_tokens/.test(urlStr),
-          mainAgent: isMainAgentRequest(body),
+          mainAgent: isMainAgentRequest(body) || _imWorkerMain,
           ...(_isTeammate && { teammate: _teammateName, teamName: _teamName })
         };
       }
@@ -1840,7 +1861,9 @@ export function setupInterceptor() {
           let streamedContentLen = 0;
 
           // 实时流式：仅对 mainAgent 且 server live-port 已注入时启用
-          let liveStreamEnabled = !!_livePort && requestEntry.mainAgent && !_isTeammate;
+          // (gated off for the IM worker: now that its turns are mainAgent:true it would
+          //  otherwise POST live chunks to its own /api/stream-chunk with no clients attached)
+          let liveStreamEnabled = !!_livePort && requestEntry.mainAgent && !_isTeammate && !IM_WORKER_PLATFORM;
           const liveAssembler = liveStreamEnabled ? createStreamAssembler() : null;
           let livePendingBuffer = '';
           let liveChunkSeq = 0;

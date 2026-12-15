@@ -479,6 +479,60 @@ describe('connectionProbe liveness (active ping / stale detection)', () => {
     assert.equal(adapter.connectionProbe(client), 'connected');
   });
 
+  it('sustained socket churn (server closes each link right after open) is reported as reconnecting', () => {
+    // Regression for the silent-close zombie: the SDK reconnects within ~1s and swaps
+    // client.socket; each swap used to reset the stale clock so the probe reported
+    // 'connected' forever and healTransport never fired. Churn must now flip it.
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 400, maxSwaps: 3, swapWindowMs: 300 });
+    const mk = () => fakeSocket();
+    const client = { userDisconnect: false, connected: true, socket: mk() };
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      client.socket = mk(); // simulate the SDK's rapid reconnect cycle
+      seen.push(adapter.connectionProbe(client));
+    }
+    assert.deepEqual(seen.slice(0, 3), ['connected', 'connected', 'connected'], 'occasional swaps are forgiven');
+    assert.ok(seen.slice(3).every((s) => s === 'reconnecting'), 'sustained churn must report reconnecting');
+    // recovery: a stable socket with a pong clears the churn signal
+    client.socket = fakeSocket();
+    adapter.connectionProbe(client);
+    client.socket.emit('pong');
+    assert.equal(adapter.connectionProbe(client), 'connected');
+  });
+
+  it('churn latch: sustained churn is NOT forgiven across the swap-window boundary (P2)', async () => {
+    // Regression: before the latch, the first maxSwaps of EVERY new window refreshed lastAliveAt
+    // (a 'connected' tick), so sustained churn never accrued enough consecutive reconnecting ticks
+    // to fire healTransport. Cross a window boundary mid-churn and confirm it keeps reporting
+    // reconnecting; then confirm a stable socket clears the latch.
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 400, maxSwaps: 2, swapWindowMs: 300 });
+    const client = { userDisconnect: false, connected: true, socket: fakeSocket() };
+    // Window 1: exceed maxSwaps (3 swaps > cap 2) → churned.
+    client.socket = fakeSocket(); assert.equal(adapter.connectionProbe(client), 'connected'); // 1
+    client.socket = fakeSocket(); assert.equal(adapter.connectionProbe(client), 'connected'); // 2 (forgiven)
+    client.socket = fakeSocket(); assert.equal(adapter.connectionProbe(client), 'reconnecting'); // 3 → churn latched
+    // Cross the window boundary while still churning: must NOT be forgiven.
+    await new Promise((r) => setTimeout(r, 320));
+    client.socket = fakeSocket();
+    assert.equal(adapter.connectionProbe(client), 'reconnecting', 'churn must persist across the window boundary');
+    // Recovery: a socket that survives a full window clears the latch and reports connected.
+    const stable = fakeSocket();
+    client.socket = stable;
+    adapter.connectionProbe(client);
+    await new Promise((r) => setTimeout(r, 320));
+    stable.emit('pong'); // proof of life on the surviving socket
+    assert.equal(adapter.connectionProbe(client), 'connected', 'a stable socket clears the churn latch');
+  });
+
+  it('an occasional single socket swap is forgiven (healthy reconnect), not churn', async () => {
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 400, maxSwaps: 3, swapWindowMs: 300 });
+    const client = { userDisconnect: false, connected: true, socket: fakeSocket() };
+    assert.equal(adapter.connectionProbe(client), 'connected');
+    await new Promise((r) => setTimeout(r, 320)); // let the swap window lapse
+    client.socket = fakeSocket(); // one swap after the window → counter resets, still forgiven
+    assert.equal(adapter.connectionProbe(client), 'connected');
+  });
+
   it('inbound application frames (onDownStream) also refresh aliveness', async () => {
     const socket = fakeSocket();
     const client = {
@@ -504,8 +558,22 @@ describe('connectionProbe liveness (active ping / stale detection)', () => {
     let pingCalls = 0;
     socket.ping = () => { pingCalls++; throw new Error('WebSocket is not open: readyState 0 (CONNECTING)'); };
     const client = { userDisconnect: false, connected: true, socket };
-    assert.equal(adapter.connectionProbe(client), 'connected');
+    assert.equal(adapter.connectionProbe(client), 'reconnecting', 'a non-OPEN socket is not connected');
     assert.equal(pingCalls, 0, 'ping must never be attempted on a non-OPEN socket');
+  });
+
+  it('a socket already CLOSED/CLOSING is reconnecting regardless of the stale clock', () => {
+    // The silent-close zombie: the OS reports the socket dead but the SDK never fires close
+    // (half-open), so client.connected stays true and lastAliveAt is fresh from connect.
+    // readyState is the authoritative link signal — it must override the fresh clock.
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 60_000, maxSwaps: 99, swapWindowMs: 60_000 });
+    const closed = fakeSocket();
+    closed.readyState = 3; // CLOSED
+    const client = { userDisconnect: false, connected: true, socket: closed };
+    assert.equal(adapter.connectionProbe(client), 'reconnecting', 'CLOSED socket must not read as connected');
+    closed.readyState = 2; // CLOSING
+    const client2 = { userDisconnect: false, connected: true, socket: closed };
+    assert.equal(adapter.connectionProbe(client2), 'reconnecting', 'CLOSING socket must not read as connected');
   });
 
   it('never pings while connected:false (the SDK is reconnecting itself)', async () => {

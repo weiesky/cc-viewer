@@ -9,6 +9,7 @@
 // are dead (crashed — e.g. the dingtalk-stream heartbeat crash), hung (pid alive but probe
 // failing), or self-reporting an exhausted bridge self-heal budget (restartRecommended).
 import { spawn as nodeSpawn, execSync } from 'node:child_process';
+import { request as httpRequest } from 'node:http';
 import { openSync, closeSync, mkdirSync, writeFileSync, unlinkSync, statSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,16 +25,31 @@ import { reportSwallowed } from '../error-report.js';
 // respawn an IM the user stopped elsewhere. The map is the local source of truth for "did THIS
 // process start it"; getImProcessStatus() additionally ADOPTS any detached worker that is already
 // alive (adopt-but-don't-spawn) so status stays truthful across a main-process restart.
-const runtimeRunning = new Map(); // platformId → true
+//
+// origin: 'spawned' = this process started it (owns its lifecycle — may restart and may stop it on
+// teardown); 'adopted' = merely observed alive (a detached survivor owned by another/previous
+// process — this process must supervise it but must NOT kill it on its own teardown). Supervision
+// and teardown are gated on this origin so (a) a status READ that observes a dead worker never
+// strips supervision (P1 supervisor-defeat), and (b) tearing down one instance never SIGTERMs a
+// shared adopted worker nor writes the user-stop tombstone on its behalf (P1 adopted-teardown).
+const runtimeRunning = new Map(); // platformId → { origin: 'spawned' | 'adopted' }
 
 /** Mark a platform's runtime start state (called on successful spawn/stop). */
-export function markImRunning(id, running) {
-  if (running) runtimeRunning.set(id, true);
+export function markImRunning(id, running, origin = 'spawned') {
+  if (running) runtimeRunning.set(id, { origin });
   else runtimeRunning.delete(id);
 }
-/** Whether this main process currently considers the IM started (local, pre-adoption). */
+/** Whether this main process currently considers the IM started (spawned or adopted). */
 export function isImRunning(id) {
-  return runtimeRunning.get(id) === true;
+  return runtimeRunning.has(id);
+}
+/** Whether this process should SUPERVISE the id (spawned or adopted — both get restarts). */
+function isSupervisedIm(id) {
+  return runtimeRunning.has(id);
+}
+/** Whether this process SPAWNED the id (only those are stopped on this process's teardown). */
+function isSpawnedIm(id) {
+  return runtimeRunning.get(id)?.origin === 'spawned';
 }
 /** Test seam: clear all runtime start state. */
 export function __resetImRuntimeForTests() { runtimeRunning.clear(); }
@@ -189,8 +205,12 @@ export async function getImProcessStatus(id, opts = {}) {
   const live = await getImLiveness(id, opts);
   // Adopt-but-don't-spawn: a detached worker that is alive (e.g. survived a main restart) is still
   // processing messages, so surface it as running. This keeps status truthful without persisting
-  // any start state. Dead → not running.
-  markImRunning(id, live.state !== 'dead');
+  // any start state.
+  // A READ must never strip supervision: a dead worker stays managed (origin preserved) so the
+  // supervisor can still restart it — the 5s UI status poll must not defeat the supervisor.
+  if (live.state !== 'dead') {
+    if (!runtimeRunning.has(id)) markImRunning(id, true, 'adopted'); // adopt only if not already tracked
+  }
   return {
     state: live.state,
     running: live.state === 'ready' || live.state === 'booting' || live.state === 'hung',
@@ -210,6 +230,55 @@ export async function getImProcessStatus(id, opts = {}) {
 }
 
 /**
+ * Main → worker forward for POST /api/im/:id/inject (the in-process bridge — target, queue,
+ * activeInjection — only exists in the worker). Loopback-only target (im.lock port), no fetch()
+ * hook involvement, bounded timeout, never throws: returns { ok, status, body } for the route
+ * to relay. Mirrors defaultProbe's bare-loopback trust model (the worker route is isLocal).
+ */
+export function forwardImInject(id, port, payload, opts = {}) {
+  const timeoutMs = opts.timeoutMs ?? 5000;
+  const doRequest = opts.requestImpl || httpRequest;
+  return new Promise((resolveP) => {
+    let settled = false;
+    const finish = (v) => { if (!settled) { settled = true; resolveP(v); } };
+    const unreachable = () => finish({ ok: false, status: 502, body: { ok: false, error: 'worker_unreachable' } });
+    try {
+      const data = JSON.stringify(payload || {});
+      const req = doRequest({
+        hostname: '127.0.0.1', port, path: `/api/im/${encodeURIComponent(id)}/inject`, method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
+        timeout: timeoutMs,
+      }, (res) => {
+        let raw = '';
+        res.setEncoding('utf-8');
+        res.on('data', (c) => {
+          raw += c;
+          if (raw.length > 1_000_000) {
+            // Oversized response: settle BEFORE destroying — req.destroy() alone emits only
+            // 'close' (no 'end'/'error'/'timeout'), which would otherwise hang the route forever.
+            finish({ ok: false, status: 502, body: { ok: false, error: 'worker_bad_response' } });
+            try { req.destroy(); } catch { /* noop */ }
+          }
+        });
+        res.on('end', () => {
+          let body = null;
+          try { body = raw ? JSON.parse(raw) : null; } catch { /* non-JSON → null */ }
+          const parsed = !!(body && typeof body === 'object');
+          // A 200 with a non-JSON body is NOT ok — surface it as a bad worker response.
+          finish({ ok: res.statusCode === 200 && parsed, status: parsed ? (res.statusCode || 502) : 502, body: parsed ? body : { ok: false, error: 'worker_bad_response' } });
+        });
+        // A premature close (worker crash / supervisor SIGTERM mid-inject) must not hang the route.
+        res.on('close', unreachable);
+        res.on('error', unreachable);
+      });
+      req.on('error', unreachable);
+      req.on('timeout', () => { try { req.destroy(); } catch { /* noop */ } finish({ ok: false, status: 504, body: { ok: false, error: 'worker_timeout' } }); });
+      req.end(data);
+    } catch { unreachable(); }
+  });
+}
+
+/**
  * Startup ADOPTION (formerly reconcile). The start state is in-memory, not persisted, so the main
  * process must NOT auto-spawn IM workers on boot. It only ADOPTS workers that are already alive
  * (e.g. detached survivors of a previous main process) into the runtime state, so status is
@@ -220,7 +289,7 @@ export async function reconcileImProcesses(opts = {}) {
   const adopted = [];
   for (const id of listPlatforms()) {
     const live = await getImLiveness(id, opts);
-    if (live.state !== 'dead') { markImRunning(id, true); adopted.push(id); }
+    if (live.state !== 'dead') { markImRunning(id, true, 'adopted'); adopted.push(id); }
     else markImRunning(id, false);
   }
   return adopted;
@@ -307,13 +376,16 @@ export function startImProcessOp(id, opts = {}) {
 }
 
 /**
- * Stop every worker this process manages (supervisor + all adopted/spawned ids).
- * Used on main-process teardown so no detached worker is left without supervision.
- * Each stop is serialized and best-effort; failures are reported, not thrown.
+ * Stop every worker this process SPAWNED (origin 'spawned'). Used on main-process teardown.
+ * Adopted workers (detached survivors owned by another/previous process) are left running —
+ * killing them on THIS process's exit would take down the shared bot for the surviving
+ * instances and wrongly stamp the user-stop tombstone (P1 adopted-teardown). Each stop is
+ * serialized and best-effort; failures are reported, not thrown. No tombstone is written on
+ * teardown (tombstone = explicit user stop only).
  */
 export async function stopAllImProcesses(opts = {}) {
-  const ids = [...runtimeRunning.keys()];
-  await Promise.allSettled(ids.map((id) => stopImProcessOp(id, opts)));
+  const ids = [...runtimeRunning.keys()].filter((id) => isSpawnedIm(id));
+  await Promise.allSettled(ids.map((id) => serializeOp(id, () => stopImProcess(id, opts))));
 }
 
 // ─── resident supervisor ───
@@ -342,7 +414,7 @@ function supervisorProbe(opts) {
 async function supervisedRestart(id, reason, opts) {
   return serializeOp(id, async () => {
     if (supervisorStopping) return false;
-    if (!isImRunning(id)) return false;
+    if (!isSupervisedIm(id)) return false;
     if (isImStopped(id)) return false; // a user stop landed between tick and op — stand down
     // Re-probe inside the serialized op: a user-driven restart may have landed between the
     // tick's probe and this op — if the worker looks healthy now, stand down.
@@ -371,7 +443,7 @@ export async function supervisorTickOnce(opts = {}) {
   const probeOpts = { probe: supervisorProbe(opts) };
   const actions = [];
   for (const id of listPlatforms()) {
-    if (!isImRunning(id)) { supervisorState.delete(id); continue; } // user-stopped / unmanaged
+    if (!isSupervisedIm(id)) { supervisorState.delete(id); continue; } // not managed by this process
     if (isImStopped(id)) { supervisorState.delete(id); continue; }  // explicit stop tombstone
     if (isImOpInFlight(id)) continue;                               // user lifecycle op queued/running
     let live;

@@ -19,14 +19,14 @@ export function __setClientFactory(fn) { clientFactory = fn; }
 // adapter pings the current socket itself (driven by the core's connPoll → connectionProbe,
 // so no extra timer exists) and treats any pong / inbound application frame as aliveness.
 // The DingTalk protocol has no server-frame cadence guarantee, hence the ACTIVE ping.
-const LIVENESS_DEFAULTS = { pingMs: 20_000, staleMs: 50_000 };
+const LIVENESS_DEFAULTS = { pingMs: 20_000, staleMs: 50_000, maxSwaps: 3, swapWindowMs: 30_000 };
 let livenessTiming = { ...LIVENESS_DEFAULTS };
 export function __setLivenessTimingForTests(t) { livenessTiming = t ? { ...LIVENESS_DEFAULTS, ...t } : { ...LIVENESS_DEFAULTS }; }
 
-const liveness = new WeakMap(); // client → { sock, lastAliveAt, lastPingAt }
+const liveness = new WeakMap(); // client → { sock, lastAliveAt, lastPingAt, swaps, firstSwapAt, churned }
 function livenessState(client, now) {
   let st = liveness.get(client);
-  if (!st) { st = { sock: null, lastAliveAt: now, lastPingAt: 0 }; liveness.set(client, st); }
+  if (!st) { st = { sock: null, lastAliveAt: now, lastPingAt: 0, swaps: 0, firstSwapAt: 0, churned: false }; liveness.set(client, st); }
   return st;
 }
 function trackClientLiveness(client) {
@@ -248,14 +248,47 @@ const dingtalkAdapter = {
     const s = client.socket;
     if (s && s !== st.sock) {
       // The SDK replaces client.socket on every reconnect — re-hook pong on the new socket and
-      // give the fresh link a fresh aliveness window.
+      // give the fresh link a fresh aliveness window. BUT a new socket is not proof of health:
+      // when the server silently closes each connection right after open, the SDK (keepAlive:off)
+      // reconnects within ~1s, swaps the socket, and this branch would otherwise keep resetting
+      // the stale clock forever — masking the churn as "connected" so healTransport never fires.
+      // Count swaps inside a window; sustained churn is itself the failure signal. Once a window
+      // exceeds maxSwaps, LATCH the churned flag and stop forgiving further swaps — otherwise the
+      // first maxSwaps of every new window would keep refreshing lastAliveAt (a 'connected' tick
+      // that resets the core's failTicks), so healTransport never fires under sustained churn.
+      if (now - st.firstSwapAt > livenessTiming.swapWindowMs) {
+        if (st.churned && st.swaps > livenessTiming.maxSwaps) {
+          // Still churning across the window boundary: this swap just reset the stability clock;
+          // don't forgive it into a 'connected' tick (that would reset self-heal's failTicks).
+          // Keep churned set and DO NOT bump swaps — a subsequent stable socket still clears the
+          // latch via the survival check below (it needs a full quiet window from this point).
+          st.firstSwapAt = now;
+          return 'reconnecting';
+        }
+        st.swaps = 0; st.firstSwapAt = now;
+      }
+      st.swaps++;
       st.sock = s;
-      st.lastAliveAt = now;
       try {
         s.on('pong', () => { if (st.sock === s) st.lastAliveAt = Date.now(); });
+        // Diagnose WHO closes the link (the SDK's own close handler logs nothing with debug:off).
+        s.on('close', (code, reason) => reportSwallowed('dingtalk-adapter.ws-close', new Error(`ws closed code=${code} reason=${String(reason)}`)));
+        s.on('error', (e) => reportSwallowed('dingtalk-adapter.ws-error', e));
       } catch (e) { reportSwallowed('dingtalk-adapter.pong-hook', e); }
+      if (st.swaps > livenessTiming.maxSwaps) { st.churned = true; return 'reconnecting'; } // churn → let self-heal accrue
+      st.lastAliveAt = now; // an occasional single swap is a healthy reconnect — forgive it
     }
-    if (s && s === st.sock && s.readyState === 1 /* OPEN */ && now - st.lastPingAt >= livenessTiming.pingMs) {
+    // A socket that SURVIVES a full swap window proves stability — clear the churn latch so the
+    // recovered link reports connected again (and self-heal's connected tick resets its budget).
+    if (st.churned && s && s === st.sock && s.readyState === 1 && (now - st.firstSwapAt) > livenessTiming.swapWindowMs) {
+      st.churned = false; st.swaps = 0; st.firstSwapAt = now;
+    }
+    // A socket the OS/SDK already reports CLOSED (or CLOSING) is dead regardless of when the
+    // last frame arrived: client.connected is a stale app-side flag, not link truth. The SDK
+    // misses silent server-side closes (its close handler never runs on a half-open link), so
+    // readyState is the authoritative liveness signal here.
+    if (s && s === st.sock && s.readyState !== 1 /* OPEN */) return 'reconnecting';
+    if (s && s === st.sock && now - st.lastPingAt >= livenessTiming.pingMs) {
       st.lastPingAt = now;
       try { s.ping(); } catch (e) { reportSwallowed('dingtalk-adapter.ping', e); }
     }

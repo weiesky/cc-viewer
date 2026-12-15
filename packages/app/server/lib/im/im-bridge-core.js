@@ -27,10 +27,12 @@
 //   a per-instance scratch object (token cache, send client) cleared on reset.
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { LOG_DIR } from '../../../findcc.js';
 import { t } from '../../i18n.js';
 import { reportSwallowed } from '../error-report.js';
 import { upsertSender } from './im-senders.js';
+import { readLastInbound, writeLastInbound } from './im-last-inbound.js';
 
 // ─── tunables (shared across platforms; per-platform rate caps come from adapter.rateLimit) ───
 const SEEN_MAX = 500;
@@ -91,6 +93,7 @@ function newInstance(adapter) {
     lastError: null,
     bridgeDeps: null,
     boundConversation: null,
+    lastInbound: null,                     // { senderId, conversationId, target } of the last AUTHORIZED inbound (manual-inject source)
     lastRepliedTurnTs: null,
     maxQueueOverride: null,
     seenMsgIds: [],
@@ -674,17 +677,19 @@ async function sendReply(inst, target, text, footer = '') {
 }
 
 // ─── inbound ───
+// Returns an outcome string so injectManual() can tell a rejected/queued synthetic apart from a
+// real acceptance (a manual inject must not report ok while a "not authorized" reply goes out).
 function handleInbound(inst, normalized, ackCtx) {
   // ACK first: some platforms (DingTalk) redeliver if not acked within ~5-15s.
   try { inst.adapter.ack?.(ackCtx, inst.client); } catch { /* best-effort; dedup catches a redelivery */ }
-  try { handleInboundInner(inst, normalized); }
-  catch (e) { audit(inst, 'inbound-error', { error: String(e?.message || e) }); }
+  try { return handleInboundInner(inst, normalized); }
+  catch (e) { audit(inst, 'inbound-error', { error: String(e?.message || e) }); return 'error'; }
 }
 
 function handleInboundInner(inst, normalized) {
-  if (!normalized) return;
+  if (!normalized) return 'empty';
   const msgId = normalized.msgId;
-  if (remember(inst, msgId)) return; // redelivery
+  if (remember(inst, msgId)) return 'dedup'; // redelivery
 
   const text = sanitizeInbound(normalized.text ?? '').trim();
   const conversationId = normalized.conversationId;
@@ -697,23 +702,43 @@ function handleInboundInner(inst, normalized) {
   if (allowList.length > 0) {
     if (!allowList.includes(senderId)) {
       audit(inst, 'reject-sender', { senderId, conversationId });
-      void sendReply(inst, target, tr(inst, 'notAuthorized'));
-      return;
+      // A synthetic (manual) inject that fails access control must NOT send a real "not
+      // authorized" reply into the chat — it only reports the rejection back to the composer.
+      if (!normalized.synthetic) void sendReply(inst, target, tr(inst, 'notAuthorized'));
+      return 'rejected';
     }
   } else if (!inst.boundConversation) {
-    inst.boundConversation = { conversationId };
-    audit(inst, 'bind', { conversationId });
+    // A synthetic (manual) message is a self-check of an EXISTING route, not a new conversation:
+    // it must not bind the bridge to its (possibly override) conversation, or a later real inbound
+    // from the actual chat would be rejected as notBound. Skip the bind side effect for synthetic.
+    if (!normalized.synthetic) {
+      inst.boundConversation = { conversationId };
+      audit(inst, 'bind', { conversationId });
+    }
   } else if (conversationId !== inst.boundConversation.conversationId) {
     audit(inst, 'reject-conversation', { conversationId });
-    void sendReply(inst, target, tr(inst, 'notBound'));
-    return;
+    if (!normalized.synthetic) void sendReply(inst, target, tr(inst, 'notBound'));
+    return 'rejected';
   }
 
   audit(inst, 'in', { msgId, senderId, conversationId, len: text.length });
+  // Remember the last AUTHORIZED inbound's routing so injectManual() can synthesize a message
+  // that reuses the REAL target (adapter-opaque: robotCode/conversationType/senderStaffId for
+  // DingTalk) and sender — never invented, never from a rejected sender/conversation. Recorded
+  // even for empty text (image/voice/file) since the routing is still valid. A SYNTHETIC message
+  // (a manual inject) must NOT overwrite the real routing — otherwise a self-check override would
+  // permanently re-target later injects (and re-bind the bridge) until the next real inbound.
+  if (!normalized.synthetic) {
+    inst.lastInbound = { senderId, conversationId, target: target ? { ...target } : null };
+    // Persist the routing so injectManual() can fall back to it after a worker restart with no
+    // real inbound yet (e.g. DingTalk server-side not delivering) — best-effort, never blocks.
+    try { writeLastInbound(inst.adapter.id, inst.lastInbound); }
+    catch (e) { reportSwallowed('im-bridge.lastInbound-write', e); }
+  }
   // 后台解析并持久化发送者身份（姓名/头像）供「对话记录」展示。fire-and-forget：
   // 绝不 await（解析可能要打 contact API），不阻塞/不影响下面的消息注入。
   void resolveAndPersistSender(inst, senderId, normalized);
-  if (!text) return; // non-text messages (image/voice/file) are ignored in v1
+  if (!text) return 'accepted'; // non-text messages (image/voice/file) are ignored in v1
 
   if (isStopCommand(text)) {
     // The harness (Pi) interrupts via interrupt(). This interrupts the current turn, NOT the session.
@@ -732,20 +757,23 @@ function handleInboundInner(inst, normalized) {
     clearActiveInjection();
     void sendReply(inst, target, tr(inst, 'interrupted'));
     drainAll();
-    return;
+    return 'stop';
   }
 
   if (inst.queue.length >= queueCap(inst)) {
     audit(inst, 'queue-full', { conversationId, queued: inst.queue.length });
-    void sendReply(inst, target, tr(inst, 'queueFull', { max: String(queueCap(inst)) }));
-    return;
+    if (!normalized.synthetic) void sendReply(inst, target, tr(inst, 'queueFull', { max: String(queueCap(inst)) }));
+    return 'queue_full';
   }
   inst.queue.push({ ...target, senderId, content: text });
   if (activeInjection || inst.bridgeDeps.isStreaming()) {
     const ahead = inst.queue.length - 1;
     void sendReply(inst, target, tr(inst, 'busyQueued', { ahead: String(ahead), max: String(queueCap(inst)) }));
+    drainQueue(inst);
+    return 'queued';
   }
   drainQueue(inst);
+  return 'accepted';
 }
 
 function drainQueue(inst) {
@@ -983,6 +1011,7 @@ export async function stopBridge(id) {
   inst.connected = false;
   inst.connectionState = 'disconnected';
   inst.boundConversation = null;
+  inst.lastInbound = null;
   inst.healingGen = 0;
   inst.heal = freshHealState();
   if (activeInjection && activeInjection.platformId === id) clearActiveInjection();
@@ -1021,6 +1050,60 @@ export function getBridgeStatus(id) {
   }
   const cfg = inst.bridgeDeps?.getConfig?.();
   return inst.adapter.statusFields ? { ...base, ...inst.adapter.statusFields(cfg) } : base;
+}
+
+// ─── manual inject (「对话记录」composer) ───
+/** Feed a SYNTHETIC inbound through the real pipeline (ack [no-op with null ctx] → dedup →
+ *  access control → queue → drainQueue → sendPrompt → turn_end → reply). Returns the outcome
+ *  string ('accepted'|'queued'|'stop'|'dedup'|'rejected'|'queue_full'|'empty'|'error'), or false
+ *  when the instance is absent / not running / has no bridge deps. */
+export function injectInbound(id, normalized, ackCtx = null) {
+  const inst = instances.get(id);
+  if (!inst || !inst.running || !inst.bridgeDeps) return false;
+  return handleInbound(inst, normalized, ackCtx);
+}
+
+/** 「对话记录」composer: synthesize an inbound from the last AUTHORIZED real inbound (so the
+ *  access-control check, the origin marker's sender lookup and the real reply send all behave
+ *  exactly as if the user had messaged from their phone). An explicit `override` ({target,
+ *  conversationId, senderId}) bypasses the lastInbound requirement — the self-check path for
+ *  validating the harness when the platform hasn't pushed any message yet (e.g. DingTalk
+ *  server-side not delivering). Returns { ok, msgId|error } — ok:false when access control
+ *  rejects it (so a rejected inject never reports success nor sends a "not authorized" reply). */
+export function injectManual(id, text, override = null) {
+  const inst = instances.get(id);
+  if (!inst || !inst.running || !inst.bridgeDeps) return { ok: false, error: 'not_running' };
+  const content = typeof text === 'string' ? text : '';
+  if (!content.trim()) return { ok: false, error: 'empty' };
+  // In-memory last inbound wins; otherwise fall back to the persisted routing (survives a worker
+  // restart with no real inbound yet) — still the same conversation, not a side channel.
+  const last = inst.lastInbound || readLastInbound(id);
+  const target = override?.target || last?.target || null;
+  if (!target) return { ok: false, error: 'no_target' };
+  // An explicit override target is authoritative: the access-control identity
+  // (conversationId/senderId) must be derived from THAT target — never from the previous
+  // `last` routing — otherwise a target-only override would validate the OLD conversation
+  // while the reply is really sent to the override recipient (allowlist bypass / misroute).
+  const useOverride = !!override?.target;
+  const conversationId = useOverride
+    ? (override.conversationId || target.conversationId || null)
+    : (last?.conversationId || target.conversationId || null);
+  const senderId = useOverride
+    ? (override.senderId || target.senderStaffId || null)
+    : (last?.senderId || target.senderStaffId || null);
+  const msgId = `manual-${Date.now()}-${randomUUID()}`;
+  const outcome = injectInbound(id, {
+    text: content,
+    conversationId,
+    senderId,
+    msgId,
+    target: { ...target },
+    synthetic: true, // do not re-record/re-persist the routing from a synthetic message
+  }, null);
+  if (outcome === 'rejected') return { ok: false, error: 'rejected' };
+  if (outcome === 'queue_full') return { ok: false, error: 'queue_full' };
+  if (outcome === 'error' || outcome === false) return { ok: false, error: 'error' };
+  return { ok: true, msgId };
 }
 
 /** Validate credentials without opening a Stream connection (the Test button). */
@@ -1070,7 +1153,7 @@ export function __resetForTests(id) {
   inst.connectionState = 'disconnected';
   inst.startGen++; // orphan any listeners still bound to a previous start
   if (inst.connPollTimer) { clearInterval(inst.connPollTimer); inst.connPollTimer = null; }
-  inst.bridgeDeps = null; inst.boundConversation = null; inst.lastRepliedTurnTs = null;
+  inst.bridgeDeps = null; inst.boundConversation = null; inst.lastInbound = null; inst.lastRepliedTurnTs = null;
   inst.maxQueueOverride = null;
   inst.seenMsgIds.length = 0; inst.queue.length = 0; inst.sendTimes.length = 0;
   inst.store = {};

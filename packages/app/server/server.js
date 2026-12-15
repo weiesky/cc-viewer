@@ -942,6 +942,8 @@ const deps = {
     stopProcess: (id) => imProcMgr.stopImProcessOp(id),     // serialized + writes the stop tombstone
     restartProcess: async (id) => imProcMgr.restartImProcess(id),
     testConnection: (id, cfg) => imCore.testConnection(id, cfg),
+    injectManual: (id, text, override) => imCore.injectManual(id, text, override), // worker-side: synthesize an inbound in-process
+    forwardInject: (id, port, payload) => imProcMgr.forwardImInject(id, port, payload), // main-side: relay to the worker's loopback
   },
   // DingTalk back-compat alias (legacy /api/dingtalk/* routes). Same manager-backed semantics.
   dingtalk: {

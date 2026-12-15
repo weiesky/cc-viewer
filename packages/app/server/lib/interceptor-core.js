@@ -90,6 +90,25 @@ export function isMainAgentRequest(body) {
   return false;
 }
 
+// Pi IM worker main agent (context: the in-process Pi harness replaced the Claude SDK for IM
+// workers; Pi's base prompt matches none of the Claude Code markers above, so isMainAgentRequest
+// returns false for every worker turn and the 对话记录 log froze at the SDK→Pi switch). Only the
+// IM worker process (CCV_IM_PLATFORM set) consults this — callers gate on the env, so Claude Code
+// traffic keeps the unchanged isMainAgentRequest (KEEP-IN-SYNC trio above is untouched).
+const PI_MAIN_PREAMBLE = 'You are a coding assistant running inside pi';
+export function isPiImWorkerMainRequest(body) {
+  if (!body?.system || !Array.isArray(body?.tools) || body.tools.length === 0) return false;
+  const sysText = getSystemText(body);
+  if (TEAMMATE_SYSTEM_RE.test(sysText) || SUBAGENT_BILLING_RE.test(sysText) || SUBAGENT_SYSTEM_RE.test(sysText)) return false;
+  return sysText.includes(PI_MAIN_PREAMBLE);
+}
+
+// Anthropic metadata.user_id (json encoding, same shape Claude Code sends) for the synthetic
+// IM-worker session key; parseUserId (lib/session-id.js) reads {session_id} back out of it.
+export function imWorkerUserId(platform, sid) {
+  return JSON.stringify({ device_id: `ccv-im-${platform}`, account_uuid: '', session_id: sid });
+}
+
 export function isPreflightEntry(entry) {
   if (entry.mainAgent || entry.isHeartbeat || entry.isCountTokens) return false;
   const body = entry.body || {};

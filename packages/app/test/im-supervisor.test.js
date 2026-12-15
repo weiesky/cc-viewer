@@ -230,3 +230,49 @@ describe('startImSupervisor / stopImSupervisor', () => {
     assert.ok(true);
   });
 });
+
+describe('P1 regressions — supervision survives reads; teardown spares adopted workers', () => {
+  it('P1-A: a status read observing a dead worker does NOT defeat the supervisor restart', async () => {
+    pm.markImRunning(ID, true); // this process manages the worker
+    liveState = { state: 'dead', lock: null };
+    // The 5s UI poll hits getImProcessStatus, which (before the fix) called
+    // markImRunning(id, false) and stripped supervision so deadTicks never reached 2.
+    await pm.getImProcessStatus(ID, { liveness });
+    assert.equal(pm.isImRunning(ID), true, 'a read must not strip supervision of a dead worker');
+    const spawns = [];
+    const opts = { liveness, spawnImpl: fakeSpawn(spawns), killImpl: () => {}, isAlive: () => false };
+    await pm.supervisorTickOnce(opts); // dead tick 1
+    const acts = await pm.supervisorTickOnce(opts); // dead tick 2 → restart
+    assert.deepEqual(acts.map((a) => a.reason), ['dead'], 'supervisor still restarts the dead worker');
+    assert.equal(spawns.length, 1);
+  });
+
+  it('P1-B: teardown stops only spawned workers and never tombstones an adopted one', async () => {
+    // Seed a live lock file for each (write directly with a distinct fake pid so stopImProcess
+    // attempts a kill on that pid). 'dingtalk' adopted (shared), 'feishu' spawned (own).
+    const { writeFileSync, mkdirSync } = await import('node:fs');
+    const seedLock = (id, pid) => {
+      mkdirSync(imDir(id), { recursive: true });
+      writeFileSync(join(imDir(id), 'im.lock'), JSON.stringify({ pid, port: null, startedAt: new Date().toISOString() }));
+    };
+    const adoptedPid = 9001;
+    const spawnedPid = 9002;
+    seedLock('dingtalk', adoptedPid);
+    seedLock('feishu', spawnedPid);
+    pm.markImRunning('dingtalk', true, 'adopted'); // shared worker owned by another instance
+    pm.markImRunning('feishu', true, 'spawned');   // this process's own worker
+    const killedPids = [];
+    const dead = new Set();
+    await pm.stopAllImProcesses({
+      killImpl: (pid) => { killedPids.push(pid); dead.add(pid); }, // SIGTERM kills it
+      isAlive: (pid) => !dead.has(pid),
+      timeoutMs: 5,
+      pollIntervalMs: 1,
+    });
+    assert.deepEqual(killedPids, [spawnedPid], 'only the spawned worker is stopped on teardown');
+    assert.equal(pm.isImStopped('dingtalk'), false, 'no user-stop tombstone for an adopted worker');
+    assert.equal(pm.isImStopped('feishu'), false, 'teardown never writes the user-stop tombstone');
+    clearImLock('dingtalk');
+    clearImLock('feishu');
+  });
+});

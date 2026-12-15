@@ -10,8 +10,9 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isMainAgentRequest } from '../server/lib/interceptor-core.js';
+import { isMainAgentRequest, isPiImWorkerMainRequest, imWorkerUserId } from '../server/lib/interceptor-core.js';
 import { isMainAgentEntry } from '../server/lib/kv-cache-analyzer.js';
+import { parseUserId } from '../server/lib/session-id.js';
 
 const MAIN_TOOLS = [
   { name: 'Edit' }, { name: 'Bash' }, { name: 'Task' },
@@ -126,4 +127,56 @@ describe('一致性守卫: isMainAgentRequest(body) === isMainAgentEntry({ body 
       assert.equal(isMainAgentRequest(body), isMainAgentEntry({ body }), name);
     });
   }
+});
+
+// Pi IM worker main request (CCV_IM_PLATFORM-gated on the caller side): the in-process Pi harness
+// replaced the Claude SDK for IM workers, and Pi's preamble matches no Claude Code marker, so
+// isMainAgentRequest is false for every worker turn — the separate helper stamps them instead.
+describe('isPiImWorkerMainRequest —— Pi IM worker 主代理判据', () => {
+  const PI_PREAMBLE = 'You are a coding assistant running inside pi, a coding agent harness.';
+  const PI_TOOLS = [{ name: 'read' }, { name: 'bash' }, { name: 'edit' }, { name: 'write' }, { name: 'grep' }, { name: 'find' }, { name: 'ls' }];
+  const piBody = (sysText, tools = PI_TOOLS) => ({ system: [{ type: 'text', text: sysText }], tools, messages: [{ role: 'user', content: 'hi' }] });
+
+  it('Pi preamble + non-empty tools → true', () => {
+    assert.equal(isPiImWorkerMainRequest(piBody(`${PI_PREAMBLE}\nPERSONA`)), true);
+  });
+
+  it('no tools / empty tools → false', () => {
+    assert.equal(isPiImWorkerMainRequest({ system: [{ type: 'text', text: PI_PREAMBLE }], messages: [] }), false);
+    assert.equal(isPiImWorkerMainRequest(piBody(PI_PREAMBLE, [])), false);
+  });
+
+  it('no system → false', () => {
+    assert.equal(isPiImWorkerMainRequest({ tools: PI_TOOLS, messages: [] }), false);
+  });
+
+  it('teammate / subagent markers are excluded even with the Pi preamble', () => {
+    assert.equal(isPiImWorkerMainRequest(piBody(`${PI_PREAMBLE}\nYou are running as an agent in a team`)), false);
+    assert.equal(isPiImWorkerMainRequest(piBody(`cc_is_subagent=true;\n${PI_PREAMBLE}`)), false);
+    assert.equal(isPiImWorkerMainRequest(piBody(`${PI_PREAMBLE}\nfile search specialist`)), false);
+  });
+
+  it('a Claude Code prompt is NOT matched (helper is Pi-specific; shared classifier untouched)', () => {
+    assert.equal(isPiImWorkerMainRequest(piBody(CLAUDE_CODE)), false);
+  });
+
+  it('and isMainAgentRequest stays false for the Pi body (the gap this helper fills)', () => {
+    assert.equal(isMainAgentRequest(piBody(`${PI_PREAMBLE}\nPERSONA`)), false);
+  });
+});
+
+describe('imWorkerUserId ↔ parseUserId —— worker 会话键往返', () => {
+  it('imWorkerUserId produces a json user_id that parseUserId reads back', () => {
+    const sid = 'b6f1c2a4-1234-4cde-9abc-def012345678';
+    const parsed = parseUserId(imWorkerUserId('dingtalk', sid));
+    assert.deepEqual(parsed, { sessionId: sid, encoding: 'json' });
+  });
+
+  it('carries a per-platform device_id (session isolation per platform)', () => {
+    const a = JSON.parse(imWorkerUserId('dingtalk', 's1'));
+    const b = JSON.parse(imWorkerUserId('wecom', 's1'));
+    assert.equal(a.device_id, 'ccv-im-dingtalk');
+    assert.equal(b.device_id, 'ccv-im-wecom');
+    assert.equal(a.session_id, 's1');
+  });
 });
