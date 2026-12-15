@@ -1,15 +1,35 @@
 .scrollBody {
-  /* 侧滑抽屉占满全高：Drawer body 设为 padding:0 + flex:1，这里铺满并独占纵向滚动。 */
-  height: 100%;
+  /* Drawer body is a flex column (scroll area + bottom inject composer): fill the remaining
+     space and own the vertical scroll. height:100% would overflow next to the composer
+     sibling, so use flex:1 + min-height:0. */
+  flex: 1 1 auto;
+  min-height: 0;
   box-sizing: border-box;
   overflow-y: auto;
-  /* 仅纵向滚动：hover 出现气泡边框 + 纵向滚动条占宽时，内容会差几像素溢出导致整框出现横向滚动条。
-     ChatMessage 内部的代码块等宽内容自带 overflow-x，外层容器横向一律裁掉即可。 */
+  /* Vertical scroll only: a hover bubble border plus the vertical scrollbar's width would push
+     content a few px out and give the whole frame a horizontal scrollbar. Code/pre content
+     inside ChatMessage already has its own overflow-x, so clip horizontal overflow here. */
   overflow-x: hidden;
-  /* 预留滚动条槽位，避免内容在纵向滚动条出现/消失时左右抖动 */
+  /* Reserve the scrollbar gutter so content doesn't jitter sideways when the scrollbar appears. */
   scrollbar-gutter: stable;
   padding: 4px 2px;
   background: var(--bg-container);
+}
+
+/* Bottom manual-inject composer: pinned to the Drawer body bottom (2nd child of the flex column). */
+.composer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-secondary);
+  background: var(--bg-elevated);
+}
+
+.composerInput {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .headerBar {
@@ -19,15 +39,16 @@
 }
 
 .refreshBtn {
-  /* 紧贴标题：不再 margin-left:auto 推到最右，靠 headerBar 的 gap 跟在标题后面 */
+  /* Hug the title: no margin-left:auto pushing it to the far right; follows via headerBar gap. */
   flex: 0 0 auto;
 }
 
-/* 连接状态徽标：margin-left:auto 推到 header 最右侧（让用户在对话记录里也能确认桥接已连通）。 */
+/* Connection status chip: margin-left:auto pushes it to the header's far right so the user can
+   confirm the bridge is connected from inside the conversation record. */
 .statusTag {
   display: inline-flex;
   align-items: center;
-  /* 「启动」按钮（仅 worker 已死时出现）与徽标之间留缝 */
+  /* gap between the Start button (only shown when the worker is dead) and the chip */
   gap: 8px;
   margin-left: auto;
 }

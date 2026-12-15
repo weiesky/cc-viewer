@@ -275,7 +275,13 @@ export function mergeMainAgentSessions(prevSessions, entry, options = {}) {
     // 上一轮已完成的 Last Response 抹掉直到本轮 done 落地。两个 wire 上
     // "response === undefined ⟺ 在飞" 恒成立（legacy completed 总带 response；
     // v3 completed 即使 resp 缺失也构造 {body:null}）。
-    if (newResponse !== undefined) lastSession.response = newResponse;
+    // v2-adapter exception: its in-flight placeholder carries `response: null`
+    // (adapter.js:480,570), NOT undefined — overwriting with null would wipe the
+    // previous turn's Last Response mid-turn / after an abort. Skip null too when
+    // the entry is still in flight.
+    if (newResponse !== undefined && !(entry.inProgress === true && newResponse === null)) {
+      lastSession.response = newResponse;
+    }
     lastSession.entryTimestamp = entryTimestamp;
     if (entry._stableId) lastSession._stableId = entry._stableId;
     if (entryModel) lastSession.model = entryModel; // latest wins; model-less entries keep the stamp
