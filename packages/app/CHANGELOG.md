@@ -1,5 +1,17 @@
 # cc-viewer
 
+## 1.9.52
+
+### Patch Changes
+
+- ce5b342: fix(web): IM conversation-record display gaps — stop in-flight placeholder entries from collapsing the transcript on every mid-turn reload (a batch merge guard that blocks bare delta placeholders but still admits known-full checkpoint placeholders so a new session's first turn stays visible), render role:system notes, and make empty thinking read-only (no interactive "enable thinking summaries" button inside the read-only drawer)
+- ce5b342: fix(web): render the IM conversation-record modal's final assistant reply — the terminal reply (stop_reason end_turn) lives only on `session.response.body.content` (the v2 conversation store never records it), so the modal showed thinking + tool chips but no text; the last session now always appends it (text + non-empty thinking, tool_use hidden)
+- f31781a: feat(server): persist the IM last-inbound routing to IM_<id>/im-last-inbound.json so the 对话记录 manual inject works after a worker restart with no real inbound yet (same conversation, not a side channel); inject also accepts an explicit target override
+- f31781a: feat(web+server): manual message inject in the IM 对话记录 composer (POST /api/im/:platform/inject, synthetic inbound riding the real pipeline; reply really sent to the chat), and fix Pi-worker turns no longer landing in the v2 session log (对话记录 froze at the SDK→Pi switch) via a CCV_IM_PLATFORM-gated metadata.user_id + mainAgent stamp on the logged copy
+- f31781a: fix(server+web): IM review hardening — supervisor keeps a stable managed-set so the status poll can no longer defeat dead-worker restarts, and teardown only stops self-spawned workers (no SIGTERM/tombstone for adopted shared workers); IM conversation-record no longer lets an in-flight placeholder's null response wipe the prior reply; manual-inject override is whitelist-validated and target-only overrides validate the override conversation (not the stale routing); inject route decodes the body once (no UTF-8 split corruption); DingTalk socket-churn detection latches across the swap window so sustained churn reaches self-heal
+- c711efd: fix(server): IM bridge self-heal — DingTalk adapter-owned liveness ping (replaces the leaky SDK keepAlive that could kill the worker), gen-guarded core transport self-heal with backoff + attempts cap (also armed after a failed first connect), and a main-process supervisor that restarts dead/hung/self-heal-exhausted workers — honoring a cross-process user-stop tombstone and stopping managed workers on main shutdown
+- da51917: fix(web): render .mjs/.cjs as JavaScript in file detail (syntax highlight, icon, diff, tool output); retune code syntax palette to VS Code Dark+ (dark theme) and GitHub Light (light theme)
+
 ## 1.9.51
 
 ### Patch Changes
