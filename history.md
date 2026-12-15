@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(server): **IM 桥断线自愈（钉钉僵尸连接根治）** — 钉钉适配器关闭 SDK 有泄漏缺陷的 keepAlive（其泄漏 interval 可未捕获抛错杀死 worker），改为适配器自管 WS ping/pong 判活；core 新增 opt-in 传输自愈（只换 client，保留绑定/队列/在途回合，tick 退避 + 次数上限，耗尽置 exhausted），首连失败同样进入自愈；钉钉已开启。主进程新增常驻 supervisor（30s）：worker 死/卡死/自愈耗尽（且仍未恢复）即重启，冷却 60→120→300s；用户 Stop 写跨进程墓碑，任何实例的 supervisor 都不会复活；全部生命周期操作走 per-id 串行链；停 ccv 时随主进程停掉其管理的 worker。陈旧 client 入站经 gen 守卫整体丢弃。升级后需一次性手动重启现有 IM worker。Coverage: `im-selfheal.test.js`, `im-supervisor.test.js`, `dingtalk-adapter-deep.test.js`, `im-lock-gap.test.js`。
+
 - fix(web): **.mjs/.cjs 按 JavaScript 渲染 + 代码配色切换为 VS Code Dark+ / GitHub Light** — 文件详情此前把 `.mjs`/`.cjs` 当纯文本（无语法高亮），现已归入 JavaScript（文件图标、整文件 diff、工具输出高亮映射同步补齐）。语法高亮调色板暗色主题改为 VS Code Dark+、亮色主题改为 GitHub Light，色值集中在 `global.css` 的 `--code-*` 变量（新增 `--code-name/--code-function/--code-type`),`FileContentView` 的 HighlightStyle 按调色板槽位对齐。Coverage: `file-types.test.js`。
 
 ## 1.9.51

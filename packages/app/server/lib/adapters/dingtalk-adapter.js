@@ -5,10 +5,43 @@
 import { randomUUID } from 'node:crypto';
 import { registerAdapter } from '../im/im-bridge-core.js';
 import { t } from '../../i18n.js';
+import { reportSwallowed } from '../error-report.js';
 
 // ─── test seam: a fake Stream client factory (zero dingtalk-stream / network) ───
 let clientFactory = null;
 export function __setClientFactory(fn) { clientFactory = fn; }
+
+// ─── liveness (adapter-owned, replaces the SDK's leaky keepAlive) ───
+// dingtalk-stream@2.1.5 arms a NEW 8s heartbeat interval on every socket 'open' without
+// clearing the previous one; the leaked intervals share isAlive/socket, collide, and call
+// ping() on CONNECTING sockets — ws throws synchronously there and the uncaught throw used
+// to kill the whole worker process. keepAlive:false removes that path entirely; instead the
+// adapter pings the current socket itself (driven by the core's connPoll → connectionProbe,
+// so no extra timer exists) and treats any pong / inbound application frame as aliveness.
+// The DingTalk protocol has no server-frame cadence guarantee, hence the ACTIVE ping.
+const LIVENESS_DEFAULTS = { pingMs: 20_000, staleMs: 50_000 };
+let livenessTiming = { ...LIVENESS_DEFAULTS };
+export function __setLivenessTimingForTests(t) { livenessTiming = t ? { ...LIVENESS_DEFAULTS, ...t } : { ...LIVENESS_DEFAULTS }; }
+
+const liveness = new WeakMap(); // client → { sock, lastAliveAt, lastPingAt }
+function livenessState(client, now) {
+  let st = liveness.get(client);
+  if (!st) { st = { sock: null, lastAliveAt: now, lastPingAt: 0 }; liveness.set(client, st); }
+  return st;
+}
+function trackClientLiveness(client) {
+  const now = Date.now();
+  const st = livenessState(client, now);
+  st.lastAliveAt = now;
+  // Every application frame (SYSTEM ping/KEEPALIVE/EVENT/CALLBACK) routes through onDownStream.
+  const origDown = client.onDownStream;
+  if (typeof origDown === 'function') {
+    client.onDownStream = function wrappedDownStream(data) {
+      st.lastAliveAt = Date.now();
+      return origDown.call(this, data);
+    };
+  }
+}
 
 // ─── DingTalk App API (proactive send; the inbound sessionWebhook is expired by reply time) ───
 const TOKEN_URL = 'https://api.dingtalk.com/v1.0/oauth2/accessToken';
@@ -173,18 +206,16 @@ const dingtalkAdapter = {
   allowListField: 'allowStaffIds',
   capabilities: { inboundAck: true, sdkManagesToken: false },
   rateLimit: { max: 18, windowMs: 60_000 }, // stay under DingTalk's 20/min
+  selfHeal: true, // opt in to core-managed transport self-heal (see im-bridge-core typedef)
 
   hasCreds(cfg) { return !!(cfg.appKey && cfg.appSecret); },
   statusFields(cfg) { return { appKeyTail: cfg?.appKey?.slice(-4) || '' }; },
 
   async connect(cfg, hooks) {
     let client;
-    // keepAlive is required for silent-drop detection: without it the SDK never pings, so a
-    // network loss with no FIN leaves the socket "open" and `client.connected` true forever.
-    // Known SDK quirk: dingtalk-stream arms a new heartbeat interval on every socket 'open'
-    // without clearing the previous one, so each reconnect leaks one 8s interval (bounded by
-    // reconnect count; disconnect() clears the last). Accepted — detection matters more.
-    const opts = { clientId: cfg.appKey, clientSecret: cfg.appSecret, keepAlive: true };
+    // keepAlive:false is load-bearing — see the liveness note above. The SDK's close →
+    // autoReconnect path does not depend on keepAlive, so clean drops still self-reconnect.
+    const opts = { clientId: cfg.appKey, clientSecret: cfg.appSecret, keepAlive: false };
     if (clientFactory) {
       client = clientFactory(opts);
       if (typeof client.registerCallbackListener === 'function') {
@@ -196,20 +227,57 @@ const dingtalkAdapter = {
       client = new DWClient(opts);
       client.registerCallbackListener(TOPIC_ROBOT, (res) => hooks.onInbound(normalizeInbound(res), res));
     }
+    trackClientLiveness(client);
     await client.connect?.();
     return client;
   },
 
   // dingtalk-stream emits no client-level lifecycle events (open/close/error live on an internal
-  // ws that is replaced on every reconnect), so the core polls this instead. `userDisconnect` is
-  // TS-private but a plain runtime field; it flips true only on manual disconnect().
+  // ws that is replaced on every reconnect), so the core polls this instead — the poll doubles as
+  // the adapter's ping scheduler. `userDisconnect` is TS-private but a plain runtime field; it
+  // flips true only on manual disconnect(). `connected` alone cannot be trusted (half-open
+  // sockets keep it true), so aliveness is pong/inbound-frame based with a stale threshold.
+  // Called by the core every CONN_POLL_MS on a timer; doubles as the adapter's ping scheduler
+  // (a probe with side effects: may send a WS ping and hook the current socket's pong listener).
+  // Must stay cheap and non-throwing — throws are swallowed by the caller.
   connectionProbe(client) {
     if (!client || client.userDisconnect) return 'disconnected';
-    return client.connected ? 'connected' : 'reconnecting';
+    if (!client.connected) return 'reconnecting';
+    const now = Date.now();
+    const st = livenessState(client, now);
+    const s = client.socket;
+    if (s && s !== st.sock) {
+      // The SDK replaces client.socket on every reconnect — re-hook pong on the new socket and
+      // give the fresh link a fresh aliveness window.
+      st.sock = s;
+      st.lastAliveAt = now;
+      try {
+        s.on('pong', () => { if (st.sock === s) st.lastAliveAt = Date.now(); });
+      } catch (e) { reportSwallowed('dingtalk-adapter.pong-hook', e); }
+    }
+    if (s && s === st.sock && s.readyState === 1 /* OPEN */ && now - st.lastPingAt >= livenessTiming.pingMs) {
+      st.lastPingAt = now;
+      try { s.ping(); } catch (e) { reportSwallowed('dingtalk-adapter.ping', e); }
+    }
+    return (now - st.lastAliveAt > livenessTiming.staleMs) ? 'reconnecting' : 'connected';
   },
 
   async disconnect(client) {
-    try { await client?.disconnect?.(); } catch { /* best-effort */ }
+    if (!client) return;
+    try { if (client.config) client.config.autoReconnect = false; } catch { /* noop */ }
+    try { await client.disconnect?.(); } catch { /* best-effort */ }
+    // Neutralize the SDK's pending reconnect timer: it captured the ORIGINAL connect fn
+    // (connect.bind(this)), which resolves this._connect() dynamically at call time — so both
+    // instance methods must be overwritten, not just connect. Terminate any live/connecting
+    // socket: without this a socket mid-CONNECTING survives disconnect() and can still open.
+    // These depend on dingtalk-stream internals (same class of assumption as userDisconnect).
+    try { client.connect = async () => {}; } catch (e) { reportSwallowed('dingtalk-adapter.disconnect-override', e); }
+    try { client._connect = () => Promise.resolve(); } catch (e) { reportSwallowed('dingtalk-adapter.disconnect-override', e); }
+    try {
+      const s = client.socket;
+      if (s && s.readyState !== 3 /* CLOSED */ && typeof s.terminate === 'function') s.terminate();
+    } catch (e) { reportSwallowed('dingtalk-adapter.disconnect', e); }
+    liveness.delete(client);
   },
 
   // ackCtx is the raw `res`; `client` is the live Stream client (passed by the core).

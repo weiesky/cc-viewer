@@ -5,16 +5,18 @@
 // Design: detached + unref (worker stays online after the main ccv closes); stop kills the process
 // group to clean up the worker's grandchild processes; env is an ALLOWLIST — inherit only OS
 // basics/locale (+ re-added CCV_LOG_DIR / CLAUDE_CONFIG_DIR), never provider keys / PI_* / CCV_*.
-// v1 has no resident supervisor (reconcile-on-startup + config-saved drive covers the main path and
-// avoids multiple main processes fighting).
+// A resident supervisor ticks every 30s while this main process is up: it restarts workers that
+// are dead (crashed — e.g. the dingtalk-stream heartbeat crash), hung (pid alive but probe
+// failing), or self-reporting an exhausted bridge self-heal budget (restartRecommended).
 import { spawn as nodeSpawn, execSync } from 'node:child_process';
-import { openSync, closeSync, mkdirSync } from 'node:fs';
+import { openSync, closeSync, mkdirSync, writeFileSync, unlinkSync, statSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listPlatforms } from './im-config.js';
 import {
   imDir, readImLock, clearImLock, isPidAlive, getImLiveness, defaultProbe,
 } from './im-lock.js';
+import { reportSwallowed } from '../error-report.js';
 
 // ── In-memory runtime start state (per platform) ──
 // The IM start state is intentionally NOT persisted in preferences.json: it follows the main ccv
@@ -181,7 +183,7 @@ export async function stopImProcess(id, opts = {}) {
 
 /**
  * 查询某 IM 的进程状态（供 header chip / 路由）。
- * @returns {Promise<{state:string, running:boolean, connected:boolean, connectionState:string, lastError:string|null, pid:number|null, port:number|null, startedAt:string|null}>}
+ * @returns {Promise<{state:string, running:boolean, connected:boolean, connectionState:string, lastError:string|null, restartRecommended:boolean, pid:number|null, port:number|null, startedAt:string|null}>}
  */
 export async function getImProcessStatus(id, opts = {}) {
   const live = await getImLiveness(id, opts);
@@ -199,6 +201,8 @@ export async function getImProcessStatus(id, opts = {}) {
       ? (live.connectionState || (live.connected ? 'connected' : 'disconnected'))
       : 'disconnected',
     lastError: live.lastError ?? null,
+    // Worker's bridge self-heal budget is spent — a supervisor restart is pending/needed.
+    restartRecommended: live.state === 'ready' && !!live.restartRecommended,
     pid: live.lock?.pid ?? null,
     port: live.lock?.port ?? null,
     startedAt: live.lock?.startedAt ?? null,
@@ -223,3 +227,211 @@ export async function reconcileImProcesses(opts = {}) {
 }
 
 export { defaultProbe };
+
+// ─── user stop intent (cross-process, fs-backed) ───
+// A worker is supervised by whatever main process currently considers it managed; a user's Stop
+// must survive every other process's in-memory adoption. The tombstone lives next to im.lock, is
+// written synchronously on explicit stop, and is cleared only by an explicit start/restart.
+function stopMarkerPath(id) { return join(imDir(id), 'im.stopped'); }
+
+/** Mark the platform as user-stopped (idempotent). */
+export function markImStopped(id) {
+  try {
+    mkdirSync(imDir(id), { recursive: true });
+    writeFileSync(stopMarkerPath(id), JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+  } catch (e) { reportSwallowed('im-process.stop-marker', e); }
+  markImRunning(id, false);
+}
+
+/** Clear the user-stop intent (explicit start/restart only). */
+export function clearImStopped(id) {
+  try { unlinkSync(stopMarkerPath(id)); } catch { /* absent */ }
+}
+
+/** Whether the platform is under an explicit user-stop intent (persists until cleared). */
+export function isImStopped(id) {
+  try { statSync(stopMarkerPath(id)); return true; } catch { return false; }
+}
+
+// ─── per-id lifecycle op serialization ───
+// EVERY lifecycle entry point (restart / stop / start / supervised restart) funnels through the
+// per-id promise chain so a kill can never interleave with someone else's spawn.
+// opInFlight counts QUEUED + RUNNING ops, so the supervisor also yields while a user op is
+// merely queued; prev.catch(() => {}) only shields the chain, the caller's promise still rejects.
+const opChains = new Map();   // platformId → tail promise
+const opInFlight = new Map(); // platformId → in-flight op count
+
+function serializeOp(id, fn) {
+  const prev = opChains.get(id) || Promise.resolve();
+  opInFlight.set(id, (opInFlight.get(id) || 0) + 1);
+  const next = prev.catch(() => {}).then(fn);
+  opChains.set(id, next);
+  const done = () => {
+    const n = (opInFlight.get(id) || 1) - 1;
+    if (n <= 0) opInFlight.delete(id); else opInFlight.set(id, n);
+    if (opChains.get(id) === next) opChains.delete(id);
+  };
+  next.then(done, done);
+  return next;
+}
+
+/** Whether a lifecycle op (restart / stop / start / supervised restart) is in flight for the id. */
+export function isImOpInFlight(id) { return opInFlight.has(id); }
+
+/** Ids this process currently considers started (spawned or adopted). */
+export function listRunningImPlatforms() { return [...runtimeRunning.keys()]; }
+
+/** stop + spawn as one serialized op — the restart entry point (routes + supervisor). */
+export function restartImProcess(id, opts = {}) {
+  return serializeOp(id, async () => {
+    clearImStopped(id);
+    await stopImProcess(id, opts);
+    return spawnImProcess(id, { spawnImpl: opts.spawnImpl });
+  });
+}
+
+/** Serialized explicit stop — writes the cross-process stop tombstone first. */
+export function stopImProcessOp(id, opts = {}) {
+  return serializeOp(id, async () => {
+    markImStopped(id);
+    return stopImProcess(id, opts);
+  });
+}
+
+/** Serialized explicit start — clears the tombstone, then spawns. */
+export function startImProcessOp(id, opts = {}) {
+  return serializeOp(id, async () => {
+    clearImStopped(id);
+    return spawnImProcess(id, { spawnImpl: opts.spawnImpl });
+  });
+}
+
+/**
+ * Stop every worker this process manages (supervisor + all adopted/spawned ids).
+ * Used on main-process teardown so no detached worker is left without supervision.
+ * Each stop is serialized and best-effort; failures are reported, not thrown.
+ */
+export async function stopAllImProcesses(opts = {}) {
+  const ids = [...runtimeRunning.keys()];
+  await Promise.allSettled(ids.map((id) => stopImProcessOp(id, opts)));
+}
+
+// ─── resident supervisor ───
+// The worker cannot restart itself (nothing guarantees a respawn), so the main process watches
+// each managed platform and restarts workers that are dead / hung / out of bridge self-heal
+// budget. Cooldown bounds restart loops; a streak of healthy ticks resets the budget.
+// Cross-process note: supervision is per-process by design — the coordination primitive is the
+// im.stopped tombstone (user intent) plus the worker's own im.lock single-instance guarantee.
+const SUPERVISOR_DEFAULTS = {
+  tickMs: 30_000, deadTicks: 2, hungTicks: 3, exhaustedTicks: 1, healthyTicks: 4,
+  backoffMs: [60_000, 120_000, 300_000], probeTimeoutMs: 3_000,
+};
+const supervisorState = new Map(); // platformId → { dead, hung, exhausted, healthy, restarts, cooldownUntil(epoch ms) }
+let supervisorTimer = null;
+let supervisorStopping = false;
+
+// Liveness probe wrapper for supervisor use: a kill decision needs a bigger budget than the
+// 400ms UI probe — a busy worker's event loop may briefly exceed that without being hung.
+// Test seams (opts.probe takes precedence unchanged).
+function supervisorProbe(opts) {
+  if (opts.probe) return opts.probe;
+  const timeoutMs = opts.probeTimeoutMs ?? SUPERVISOR_DEFAULTS.probeTimeoutMs;
+  return (id, port) => defaultProbe(id, port, { timeoutMs });
+}
+
+async function supervisedRestart(id, reason, opts) {
+  return serializeOp(id, async () => {
+    if (supervisorStopping) return false;
+    if (!isImRunning(id)) return false;
+    if (isImStopped(id)) return false; // a user stop landed between tick and op — stand down
+    // Re-probe inside the serialized op: a user-driven restart may have landed between the
+    // tick's probe and this op — if the worker looks healthy now, stand down.
+    const liveness = opts.liveness || getImLiveness;
+    const probeOpts = { probe: supervisorProbe(opts) };
+    let live;
+    try { live = await liveness(id, probeOpts); }
+    catch (e) { reportSwallowed('im-supervisor.reprobe', e); return false; }
+    const stillTriggered =
+      (reason === 'dead' && live.state === 'dead') ||
+      (reason === 'hung' && live.state === 'hung') ||
+      (reason === 'exhausted' && live.state === 'ready' && !!live.restartRecommended && !live.connected);
+    if (!stillTriggered) return false;
+    console.warn(`[CC Viewer] IM supervisor restarting '${id}' (${reason})`);
+    await stopImProcess(id, opts);
+    if (supervisorStopping || isImStopped(id)) return false; // never resurrect a user stop
+    spawnImProcess(id, { spawnImpl: opts.spawnImpl });
+    return true;
+  });
+}
+
+/** One supervisor pass over all managed platforms. Returns the restart actions performed. */
+export async function supervisorTickOnce(opts = {}) {
+  const liveness = opts.liveness || getImLiveness;
+  const now = opts.now || Date.now;
+  const probeOpts = { probe: supervisorProbe(opts) };
+  const actions = [];
+  for (const id of listPlatforms()) {
+    if (!isImRunning(id)) { supervisorState.delete(id); continue; } // user-stopped / unmanaged
+    if (isImStopped(id)) { supervisorState.delete(id); continue; }  // explicit stop tombstone
+    if (isImOpInFlight(id)) continue;                               // user lifecycle op queued/running
+    let live;
+    try { live = await liveness(id, probeOpts); }
+    catch (e) { reportSwallowed('im-supervisor.liveness', e); continue; }
+    let st = supervisorState.get(id);
+    if (!st) { st = { dead: 0, hung: 0, exhausted: 0, healthy: 0, restarts: 0, cooldownUntil: 0 }; supervisorState.set(id, st); }
+    const healthy = live.state === 'ready' && !!live.connected && !live.restartRecommended;
+    st.healthy = healthy ? st.healthy + 1 : 0;
+    if (st.healthy >= (opts.healthyTicks ?? SUPERVISOR_DEFAULTS.healthyTicks)) {
+      st.restarts = 0;
+      st.cooldownUntil = 0; // drop a stale cooldown so a fresh failure isn't delayed by the last era
+    }
+    st.dead = live.state === 'dead' ? st.dead + 1 : 0;
+    st.hung = live.state === 'hung' ? st.hung + 1 : 0;
+    // 'exhausted' = the worker's bridge self-heal budget is spent AND the link is still down
+    // (a reconnect that already succeeded clears the trigger — no point restarting a live link).
+    st.exhausted = (live.state === 'ready' && !!live.restartRecommended && !live.connected) ? st.exhausted + 1 : 0;
+    const reason =
+      st.dead >= (opts.deadTicks ?? SUPERVISOR_DEFAULTS.deadTicks) ? 'dead'
+        : st.hung >= (opts.hungTicks ?? SUPERVISOR_DEFAULTS.hungTicks) ? 'hung'
+          : st.exhausted >= (opts.exhaustedTicks ?? SUPERVISOR_DEFAULTS.exhaustedTicks) ? 'exhausted' : null;
+    if (!reason || now() < st.cooldownUntil) continue;
+    let acted = false;
+    try { acted = await supervisedRestart(id, reason, opts); }
+    catch (e) { reportSwallowed('im-supervisor.restart', e); console.error(`[CC Viewer] IM supervisor restart of '${id}' failed:`, e?.message || e); }
+    if (acted) {
+      st.restarts++;
+      st.cooldownUntil = now() + (opts.backoffMs ?? SUPERVISOR_DEFAULTS.backoffMs)[Math.min(st.restarts - 1, SUPERVISOR_DEFAULTS.backoffMs.length - 1)];
+      st.dead = st.hung = st.exhausted = st.healthy = 0;
+      actions.push({ id, reason });
+    }
+  }
+  return actions;
+}
+
+export function startImSupervisor(opts = {}) {
+  if (supervisorTimer) return;
+  supervisorStopping = false;
+  const tickMs = opts.tickMs ?? SUPERVISOR_DEFAULTS.tickMs;
+  let tickBusy = false; // setInterval does not await — never overlap two passes
+  supervisorTimer = setInterval(() => {
+    if (tickBusy) return;
+    tickBusy = true;
+    supervisorTickOnce(opts).catch((e) => reportSwallowed('im-supervisor.tick', e))
+      .finally(() => { tickBusy = false; });
+  }, tickMs);
+  if (typeof supervisorTimer.unref === 'function') supervisorTimer.unref();
+}
+
+export function stopImSupervisor() {
+  supervisorStopping = true; // in-flight ticks/restarts stand down before spawning
+  if (supervisorTimer) { clearInterval(supervisorTimer); supervisorTimer = null; }
+}
+
+/** Test seam: stop the timer and drop all supervisor/op state. */
+export function __resetImSupervisorForTests() {
+  stopImSupervisor();
+  supervisorStopping = false;
+  supervisorState.clear();
+  opChains.clear();
+  opInFlight.clear();
+}
