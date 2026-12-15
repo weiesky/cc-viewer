@@ -27,10 +27,12 @@
 //   a per-instance scratch object (token cache, send client) cleared on reset.
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { LOG_DIR } from '../../../findcc.js';
 import { t } from '../../i18n.js';
 import { reportSwallowed } from '../error-report.js';
 import { upsertSender } from './im-senders.js';
+import { readLastInbound, writeLastInbound } from './im-last-inbound.js';
 
 // ─── tunables (shared across platforms; per-platform rate caps come from adapter.rateLimit) ───
 const SEEN_MAX = 500;
@@ -41,6 +43,7 @@ const PENDING_TIMEOUT_MS = process.env.CCV_IM_PLATFORM ? 2 * 60_000 : 10 * 60_00
 const IDLE_POLL_INTERVAL_MS = 5_000;     // check every 5s if streaming stopped
 const IDLE_POLL_THRESHOLD = 3;           // 3 consecutive idle ticks (15s) → synthetic turn_end
 const CONNECT_TIMEOUT_MS = 15_000;       // bound adapter.connect() so a hung start can't block others
+const HEAL_DISCONNECT_TIMEOUT_MS = 5_000; // bound old-client teardown during a transport heal
 const STOP_WORDS = new Set(['/stop', 'stop', '停止', 'esc', '/esc']);
 // ─── 逐字流式（钉钉 AI 卡片）推送节流：每帧计费，故节流 + 帧上限 ───
 // 推送轮询间隔。300ms：数秒级回复约展示 10 帧打字机效果；过大→短/秒回回复在首 tick 前就 finalize、
@@ -53,6 +56,18 @@ const STREAM_MAX_CHARS = 20_000;         // 卡片内容字符上限，超出截
 // Poll interval for adapters that expose connectionProbe() instead of lifecycle events
 // (dingtalk-stream replaces its internal ws on every reconnect, so no listener survives).
 let CONN_POLL_MS = 5_000;
+
+// ─── opt-in transport self-heal (adapters with `selfHeal: true`) ───
+// Tick-based (no wall clock) so mock-timer tests need no Date mocking and macOS sleep jumps
+// can't fire heals early. failTicks×CONN_POLL_MS is deliberately longer than a healthy SDK
+// reconnect (~10s) so the core never fights the SDK's own recovery; the attempts budget with
+// tick backoff bounds flapping, and exhaustion surfaces to the process supervisor via status.
+const SELF_HEAL_DEFAULTS = { failTicks: 6, backoffTicks: [2, 6, 12], stableTicks: 24, maxAttempts: 3 };
+let SELF_HEAL = { ...SELF_HEAL_DEFAULTS, backoffTicks: [...SELF_HEAL_DEFAULTS.backoffTicks] };
+
+function freshHealState() {
+  return { failTicks: 0, attempts: 0, cooldownTicks: 0, connectedTicks: 0, exhausted: false };
+}
 
 // ─── registry + core-global single-flight ───
 const instances = new Map();             // platformId → instance
@@ -78,6 +93,7 @@ function newInstance(adapter) {
     lastError: null,
     bridgeDeps: null,
     boundConversation: null,
+    lastInbound: null,                     // { senderId, conversationId, target } of the last AUTHORIZED inbound (manual-inject source)
     lastRepliedTurnTs: null,
     maxQueueOverride: null,
     seenMsgIds: [],
@@ -86,6 +102,8 @@ function newInstance(adapter) {
     store: {},                           // adapter scratch (token cache, send client)
     ackCardPromise: null,                 // Promise<handle|null> for the in-flight ack card
     streamTimer: null,                    // 逐字流式推送定时器（AI 卡片）；绑当前注入 slot 生命周期
+    healingGen: 0,                       // generation owning the in-flight healTransport (0 = idle)
+    heal: freshHealState(),               // opt-in self-heal budget (see adapter.selfHeal)
   };
 }
 
@@ -111,6 +129,12 @@ function newInstance(adapter) {
  * @property {(client:*)=>('connected'|'reconnecting'|'disconnected')} [connectionProbe]
  *           For SDKs without usable lifecycle events: derive the live connection state from the
  *           client's fields. When present, the core polls it every CONN_POLL_MS while running.
+ * @property {boolean} [selfHeal]  Opt in to core-managed transport self-heal: when connectionState
+ *           stays non-'connected' for the core's failTicks polls (a probe may report 'reconnecting'
+ *           for a stale link), the core disconnects and reconnects the adapter client (keeping
+ *           queue/binding/dedup state), with tick backoff and a max-attempts cap; on exhaustion
+ *           getBridgeStatus() exposes selfHeal.exhausted so a supervisor can restart the process.
+ *           Works with or without connectionProbe (event-driven adapters read connectionState).
  * @property {(client:*, ctx:{fetch,store})=>Promise<void>} [disconnect]  Tear down the client (best-effort).
  * @property {(ackCtx:*, client:*)=>void} [ack]  Ack an inbound msg (platforms that redeliver if not acked).
  * @property {(cfg:Object, target:Object, content:string, ctx:{fetch,store})=>Promise<void>} sendOne  Send one chunk.
@@ -366,6 +390,136 @@ function setConnectionState(inst, gen, state, err) {
   audit(inst, 'connection', { state, ...(errStr ? { error: errStr } : {}) });
 }
 
+// ─── self-heal ───
+// The hooks bundle every adapter connect gets. onInbound is gen-guarded: a stale client (e.g.
+// dingtalk-stream's resurrectable reconnect timer) must never deliver into a newer start — the
+// ack path uses the CURRENT inst.client, so dropping stale deliveries before acking matters.
+function hooksFor(inst, gen) {
+  return {
+    onInbound: (normalized, ackCtx) => {
+      if (gen === inst.startGen) handleInbound(inst, normalized, ackCtx);
+    },
+    onConnectionChange: (state, err) => setConnectionState(inst, gen, state, err),
+  };
+}
+
+function armConnPoll(inst, gen) {
+  if (inst.connPollTimer) { clearInterval(inst.connPollTimer); inst.connPollTimer = null; }
+  if (typeof inst.adapter.connectionProbe !== 'function' && !inst.adapter.selfHeal) return;
+  inst.connPollTimer = setInterval(() => connTick(inst, gen), CONN_POLL_MS);
+  if (typeof inst.connPollTimer.unref === 'function') inst.connPollTimer.unref();
+}
+
+function connTick(inst, gen) {
+  if (gen !== inst.startGen || !inst.running) return;
+  if (typeof inst.adapter.connectionProbe === 'function') {
+    try { setConnectionState(inst, gen, inst.adapter.connectionProbe(inst.client), null); }
+    catch (e) { reportSwallowed('im-bridge.connectionProbe', e); }
+  }
+  if (inst.adapter.selfHeal) evalSelfHeal(inst, gen);
+}
+
+function evalSelfHeal(inst, gen) {
+  const h = inst.heal;
+  if (inst.healingGen !== 0) return; // a heal owns this generation
+  if (inst.connectionState === 'connected') {
+    h.failTicks = 0;
+    if (++h.connectedTicks >= SELF_HEAL.stableTicks && h.attempts > 0) {
+      audit(inst, 'selfheal-recovered', { attempts: h.attempts });
+      h.attempts = 0;
+      h.exhausted = false;
+      h.connectedTicks = 0;
+      h.cooldownTicks = 0; // drop a stale cooldown so a fresh failure isn't delayed by the last era
+    }
+    return;
+  }
+  h.connectedTicks = 0;
+  // failTicks only accrues outside a cooldown, so the backoff ADDS to the failTicks window
+  // instead of being swallowed by it (attempt spacing = failTicks + backoffTicks[attempt]).
+  if (h.cooldownTicks > 0) { h.cooldownTicks--; return; }
+  h.failTicks++;
+  if (h.failTicks < SELF_HEAL.failTicks) return;
+  if (h.exhausted || h.attempts >= SELF_HEAL.maxAttempts) {
+    if (!h.exhausted) {
+      h.exhausted = true;
+      audit(inst, 'selfheal-exhausted', { attempts: h.attempts });
+    }
+    return;
+  }
+  healTransport(inst, gen, inst.connectionState).catch((e) => reportSwallowed('im-bridge.selfheal', e));
+}
+
+// Transport-only restart: swap just the adapter client, preserving the bound conversation,
+// queue, dedup window and any in-flight injection (its reply travels over the HTTP App API,
+// not the stream) — everything reloadBridge would throw away via stopBridge.
+// States: idle → healing (orphan old client via myGen = ++startGen, bounded disconnect,
+// bounded connect) → superseded/connected/error → idle. healingGen is gen-scoped: a stale
+// heal's finally can never clear a NEWER heal's flag (the `gen` param is only meaningful at
+// entry; after myGen is minted all checks go against it).
+async function healTransport(inst, gen, state) {
+  if (gen !== inst.startGen || !inst.running || inst.healingGen !== 0) return;
+  const myGen = inst.startGen + 1;
+  inst.healingGen = myGen;
+  let h = inst.heal;
+  try {
+    const attempt = ++h.attempts;
+    h.failTicks = 0;
+    h.connectedTicks = 0;
+    h.cooldownTicks = SELF_HEAL.failTicks + SELF_HEAL.backoffTicks[Math.min(attempt - 1, SELF_HEAL.backoffTicks.length - 1)];
+    audit(inst, 'selfheal-attempt', { attempt, state });
+    if (inst.connPollTimer) { clearInterval(inst.connPollTimer); inst.connPollTimer = null; }
+    const oldClient = inst.client;
+    inst.client = null;
+    inst.startGen = myGen; // orphan the old client's hooks before tearing it down
+    inst.connectionState = 'reconnecting';
+    inst.connected = false;
+    try {
+      await Promise.race([
+        Promise.resolve(inst.adapter.disconnect?.(oldClient, ctxFor(inst))),
+        new Promise((resolve) => { const tm = setTimeout(resolve, HEAL_DISCONNECT_TIMEOUT_MS); if (typeof tm.unref === 'function') tm.unref(); }),
+      ]);
+    } catch (e) { reportSwallowed('im-bridge.selfheal.disconnect', e); }
+    // A stop/reload that landed during the disconnect await must win — never connect after it.
+    if (myGen !== inst.startGen || !inst.running) return;
+    // Re-read inst.heal: stopBridge may have swapped in a fresh state object mid-heal.
+    h = inst.heal;
+    try {
+      const cfg = inst.bridgeDeps?.getConfig?.();
+      if (!cfg || !inst.adapter.hasCreds(cfg)) {
+        audit(inst, 'selfheal-skip', { reason: 'no-creds' });
+        h.exhausted = true;
+        return;
+      }
+      const client = await Promise.race([
+        inst.adapter.connect(cfg, hooksFor(inst, myGen), ctxFor(inst)),
+        new Promise((_, reject) => { const tm = setTimeout(() => reject(new Error('connect timeout')), CONNECT_TIMEOUT_MS); if (typeof tm.unref === 'function') tm.unref(); }),
+      ]);
+      if (myGen !== inst.startGen) {
+        // stopBridge / another heal superseded this one mid-connect — don't resurrect.
+        try { await inst.adapter.disconnect?.(client, ctxFor(inst)); } catch { /* best-effort */ }
+        return;
+      }
+      inst.client = client;
+      inst.connected = true;
+      inst.connectionState = 'connected';
+      inst.lastError = null;
+      audit(inst, 'selfheal-connected', { attempt });
+    } catch (e) {
+      if (myGen === inst.startGen) {
+        inst.lastError = String(e?.message || e);
+        inst.connected = false;
+        inst.connectionState = 'disconnected';
+        audit(inst, 'selfheal-error', { attempt, error: inst.lastError });
+      }
+    }
+  } finally {
+    if (inst.healingGen === myGen) { // only the owning heal clears its own flag
+      inst.healingGen = 0;
+      if (inst.running) armConnPoll(inst, inst.startGen);
+    }
+  }
+}
+
 // ─── small helpers ───
 function audit(inst, event, data) {
   try {
@@ -523,17 +677,19 @@ async function sendReply(inst, target, text, footer = '') {
 }
 
 // ─── inbound ───
+// Returns an outcome string so injectManual() can tell a rejected/queued synthetic apart from a
+// real acceptance (a manual inject must not report ok while a "not authorized" reply goes out).
 function handleInbound(inst, normalized, ackCtx) {
   // ACK first: some platforms (DingTalk) redeliver if not acked within ~5-15s.
   try { inst.adapter.ack?.(ackCtx, inst.client); } catch { /* best-effort; dedup catches a redelivery */ }
-  try { handleInboundInner(inst, normalized); }
-  catch (e) { audit(inst, 'inbound-error', { error: String(e?.message || e) }); }
+  try { return handleInboundInner(inst, normalized); }
+  catch (e) { audit(inst, 'inbound-error', { error: String(e?.message || e) }); return 'error'; }
 }
 
 function handleInboundInner(inst, normalized) {
-  if (!normalized) return;
+  if (!normalized) return 'empty';
   const msgId = normalized.msgId;
-  if (remember(inst, msgId)) return; // redelivery
+  if (remember(inst, msgId)) return 'dedup'; // redelivery
 
   const text = sanitizeInbound(normalized.text ?? '').trim();
   const conversationId = normalized.conversationId;
@@ -546,23 +702,43 @@ function handleInboundInner(inst, normalized) {
   if (allowList.length > 0) {
     if (!allowList.includes(senderId)) {
       audit(inst, 'reject-sender', { senderId, conversationId });
-      void sendReply(inst, target, tr(inst, 'notAuthorized'));
-      return;
+      // A synthetic (manual) inject that fails access control must NOT send a real "not
+      // authorized" reply into the chat — it only reports the rejection back to the composer.
+      if (!normalized.synthetic) void sendReply(inst, target, tr(inst, 'notAuthorized'));
+      return 'rejected';
     }
   } else if (!inst.boundConversation) {
-    inst.boundConversation = { conversationId };
-    audit(inst, 'bind', { conversationId });
+    // A synthetic (manual) message is a self-check of an EXISTING route, not a new conversation:
+    // it must not bind the bridge to its (possibly override) conversation, or a later real inbound
+    // from the actual chat would be rejected as notBound. Skip the bind side effect for synthetic.
+    if (!normalized.synthetic) {
+      inst.boundConversation = { conversationId };
+      audit(inst, 'bind', { conversationId });
+    }
   } else if (conversationId !== inst.boundConversation.conversationId) {
     audit(inst, 'reject-conversation', { conversationId });
-    void sendReply(inst, target, tr(inst, 'notBound'));
-    return;
+    if (!normalized.synthetic) void sendReply(inst, target, tr(inst, 'notBound'));
+    return 'rejected';
   }
 
   audit(inst, 'in', { msgId, senderId, conversationId, len: text.length });
+  // Remember the last AUTHORIZED inbound's routing so injectManual() can synthesize a message
+  // that reuses the REAL target (adapter-opaque: robotCode/conversationType/senderStaffId for
+  // DingTalk) and sender — never invented, never from a rejected sender/conversation. Recorded
+  // even for empty text (image/voice/file) since the routing is still valid. A SYNTHETIC message
+  // (a manual inject) must NOT overwrite the real routing — otherwise a self-check override would
+  // permanently re-target later injects (and re-bind the bridge) until the next real inbound.
+  if (!normalized.synthetic) {
+    inst.lastInbound = { senderId, conversationId, target: target ? { ...target } : null };
+    // Persist the routing so injectManual() can fall back to it after a worker restart with no
+    // real inbound yet (e.g. DingTalk server-side not delivering) — best-effort, never blocks.
+    try { writeLastInbound(inst.adapter.id, inst.lastInbound); }
+    catch (e) { reportSwallowed('im-bridge.lastInbound-write', e); }
+  }
   // 后台解析并持久化发送者身份（姓名/头像）供「对话记录」展示。fire-and-forget：
   // 绝不 await（解析可能要打 contact API），不阻塞/不影响下面的消息注入。
   void resolveAndPersistSender(inst, senderId, normalized);
-  if (!text) return; // non-text messages (image/voice/file) are ignored in v1
+  if (!text) return 'accepted'; // non-text messages (image/voice/file) are ignored in v1
 
   if (isStopCommand(text)) {
     // The harness (Pi) interrupts via interrupt(). This interrupts the current turn, NOT the session.
@@ -581,20 +757,23 @@ function handleInboundInner(inst, normalized) {
     clearActiveInjection();
     void sendReply(inst, target, tr(inst, 'interrupted'));
     drainAll();
-    return;
+    return 'stop';
   }
 
   if (inst.queue.length >= queueCap(inst)) {
     audit(inst, 'queue-full', { conversationId, queued: inst.queue.length });
-    void sendReply(inst, target, tr(inst, 'queueFull', { max: String(queueCap(inst)) }));
-    return;
+    if (!normalized.synthetic) void sendReply(inst, target, tr(inst, 'queueFull', { max: String(queueCap(inst)) }));
+    return 'queue_full';
   }
   inst.queue.push({ ...target, senderId, content: text });
   if (activeInjection || inst.bridgeDeps.isStreaming()) {
     const ahead = inst.queue.length - 1;
     void sendReply(inst, target, tr(inst, 'busyQueued', { ahead: String(ahead), max: String(queueCap(inst)) }));
+    drainQueue(inst);
+    return 'queued';
   }
   drainQueue(inst);
+  return 'accepted';
 }
 
 function drainQueue(inst) {
@@ -774,10 +953,7 @@ export async function startBridge(id, deps) {
   // no-op, and bumping there would orphan the live adapter's listeners (state frozen forever).
   const gen = ++inst.startGen;
   try {
-    const hooks = {
-      onInbound: (normalized, ackCtx) => handleInbound(inst, normalized, ackCtx),
-      onConnectionChange: (state, err) => setConnectionState(inst, gen, state, err),
-    };
+    const hooks = hooksFor(inst, gen);
     // Bound the connect so a hung adapter (e.g. Feishu WSClient.start() on a misconfigured app)
     // becomes a lastError instead of blocking the whole startup chain.
     const client = await Promise.race([
@@ -796,13 +972,9 @@ export async function startBridge(id, deps) {
     inst.connected = true;
     inst.connectionState = 'connected';
     inst.lastError = null;
-    if (typeof inst.adapter.connectionProbe === 'function') {
-      inst.connPollTimer = setInterval(() => {
-        try { setConnectionState(inst, gen, inst.adapter.connectionProbe(inst.client), null); }
-        catch { /* best-effort: a probe throw must not kill the interval */ }
-      }, CONN_POLL_MS);
-      if (typeof inst.connPollTimer.unref === 'function') inst.connPollTimer.unref();
-    }
+    inst.healingGen = 0;
+    inst.heal = freshHealState();
+    armConnPoll(inst, gen);
     audit(inst, 'start', inst.adapter.statusFields ? inst.adapter.statusFields(cfg) : {});
   } catch (e) {
     if (gen !== inst.startGen) return; // superseded by stop/reload — don't overwrite their state
@@ -810,6 +982,14 @@ export async function startBridge(id, deps) {
     inst.connected = false;
     inst.connectionState = 'disconnected';
     audit(inst, 'start-error', { error: inst.lastError });
+    // A failed FIRST connect must not wedge the bridge forever: for self-heal adapters the
+    // instance stays alive and the poll is armed so evalSelfHeal retries the transport with
+    // backoff (probe-less adapters read the connectionState set above) — instead of waiting
+    // for a human restart.
+    if (inst.adapter.selfHeal) {
+      inst.running = true;
+      armConnPoll(inst, gen);
+    }
   }
 }
 
@@ -831,6 +1011,9 @@ export async function stopBridge(id) {
   inst.connected = false;
   inst.connectionState = 'disconnected';
   inst.boundConversation = null;
+  inst.lastInbound = null;
+  inst.healingGen = 0;
+  inst.heal = freshHealState();
   if (activeInjection && activeInjection.platformId === id) clearActiveInjection();
   inst.queue.length = 0;
 }
@@ -860,8 +1043,67 @@ export function getBridgeStatus(id) {
     lastError: inst.lastError,
     boundConversationId: inst.boundConversation?.conversationId || null,
   };
+  // Surfaced for the process supervisor: an exhausted self-heal budget means only a process
+  // restart can bring the link back. Only opted-in adapters carry the field.
+  if (inst.adapter.selfHeal) {
+    base.selfHeal = { attempts: inst.heal.attempts, exhausted: !!inst.heal.exhausted };
+  }
   const cfg = inst.bridgeDeps?.getConfig?.();
   return inst.adapter.statusFields ? { ...base, ...inst.adapter.statusFields(cfg) } : base;
+}
+
+// ─── manual inject (「对话记录」composer) ───
+/** Feed a SYNTHETIC inbound through the real pipeline (ack [no-op with null ctx] → dedup →
+ *  access control → queue → drainQueue → sendPrompt → turn_end → reply). Returns the outcome
+ *  string ('accepted'|'queued'|'stop'|'dedup'|'rejected'|'queue_full'|'empty'|'error'), or false
+ *  when the instance is absent / not running / has no bridge deps. */
+export function injectInbound(id, normalized, ackCtx = null) {
+  const inst = instances.get(id);
+  if (!inst || !inst.running || !inst.bridgeDeps) return false;
+  return handleInbound(inst, normalized, ackCtx);
+}
+
+/** 「对话记录」composer: synthesize an inbound from the last AUTHORIZED real inbound (so the
+ *  access-control check, the origin marker's sender lookup and the real reply send all behave
+ *  exactly as if the user had messaged from their phone). An explicit `override` ({target,
+ *  conversationId, senderId}) bypasses the lastInbound requirement — the self-check path for
+ *  validating the harness when the platform hasn't pushed any message yet (e.g. DingTalk
+ *  server-side not delivering). Returns { ok, msgId|error } — ok:false when access control
+ *  rejects it (so a rejected inject never reports success nor sends a "not authorized" reply). */
+export function injectManual(id, text, override = null) {
+  const inst = instances.get(id);
+  if (!inst || !inst.running || !inst.bridgeDeps) return { ok: false, error: 'not_running' };
+  const content = typeof text === 'string' ? text : '';
+  if (!content.trim()) return { ok: false, error: 'empty' };
+  // In-memory last inbound wins; otherwise fall back to the persisted routing (survives a worker
+  // restart with no real inbound yet) — still the same conversation, not a side channel.
+  const last = inst.lastInbound || readLastInbound(id);
+  const target = override?.target || last?.target || null;
+  if (!target) return { ok: false, error: 'no_target' };
+  // An explicit override target is authoritative: the access-control identity
+  // (conversationId/senderId) must be derived from THAT target — never from the previous
+  // `last` routing — otherwise a target-only override would validate the OLD conversation
+  // while the reply is really sent to the override recipient (allowlist bypass / misroute).
+  const useOverride = !!override?.target;
+  const conversationId = useOverride
+    ? (override.conversationId || target.conversationId || null)
+    : (last?.conversationId || target.conversationId || null);
+  const senderId = useOverride
+    ? (override.senderId || target.senderStaffId || null)
+    : (last?.senderId || target.senderStaffId || null);
+  const msgId = `manual-${Date.now()}-${randomUUID()}`;
+  const outcome = injectInbound(id, {
+    text: content,
+    conversationId,
+    senderId,
+    msgId,
+    target: { ...target },
+    synthetic: true, // do not re-record/re-persist the routing from a synthetic message
+  }, null);
+  if (outcome === 'rejected') return { ok: false, error: 'rejected' };
+  if (outcome === 'queue_full') return { ok: false, error: 'queue_full' };
+  if (outcome === 'error' || outcome === false) return { ok: false, error: 'error' };
+  return { ok: true, msgId };
 }
 
 /** Validate credentials without opening a Stream connection (the Test button). */
@@ -894,6 +1136,10 @@ export function __setStreamTickMsForTests(ms) { STREAM_TICK_MS = (ms == null ? 3
 
 export function __setConnPollMsForTests(ms) { CONN_POLL_MS = (ms == null ? 5_000 : ms); }
 
+export function __setSelfHealForTests(t) {
+  SELF_HEAL = t ? { ...SELF_HEAL_DEFAULTS, ...t } : { ...SELF_HEAL_DEFAULTS, backoffTicks: [...SELF_HEAL_DEFAULTS.backoffTicks] };
+}
+
 export function __setMaxQueueForTests(id, n) {
   const inst = instances.get(id);
   if (inst) inst.maxQueueOverride = n;
@@ -907,11 +1153,13 @@ export function __resetForTests(id) {
   inst.connectionState = 'disconnected';
   inst.startGen++; // orphan any listeners still bound to a previous start
   if (inst.connPollTimer) { clearInterval(inst.connPollTimer); inst.connPollTimer = null; }
-  inst.bridgeDeps = null; inst.boundConversation = null; inst.lastRepliedTurnTs = null;
+  inst.bridgeDeps = null; inst.boundConversation = null; inst.lastInbound = null; inst.lastRepliedTurnTs = null;
   inst.maxQueueOverride = null;
   inst.seenMsgIds.length = 0; inst.queue.length = 0; inst.sendTimes.length = 0;
   inst.store = {};
   inst.ackCardPromise = null;
+  inst.healingGen = 0;
+  inst.heal = freshHealState();
   if (inst.streamTimer) { clearInterval(inst.streamTimer); inst.streamTimer = null; }
   if (activeInjection && activeInjection.platformId === id) clearActiveInjection();
 }

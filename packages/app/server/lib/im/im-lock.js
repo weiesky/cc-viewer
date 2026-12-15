@@ -115,8 +115,9 @@ export function clearImLock(id) {
 
 /**
  * 默认 HTTP 身份探测：loopback GET worker 自身的 /api/im/<id>/status。
- * 返回 { ok, connected, pid } 或 null（无人应答 / 形状不符 / 超时）。
- * 仅在 worker 已回填 port 后使用。
+ * 返回 { ok, connected, connectionState, lastError, restartRecommended, pid } 或 null
+ * （无人应答 / 形状不符 / 超时）。仅在 worker 已回填 port 后使用。
+ * restartRecommended = worker 的桥自愈预算已耗尽（connection.selfHeal.exhausted）。
  */
 export function defaultProbe(id, port, { timeoutMs = 400 } = {}) {
   return new Promise((resolveP) => {
@@ -142,6 +143,8 @@ export function defaultProbe(id, port, { timeoutMs = 400 } = {}) {
                   connectionState: j.connection?.connectionState
                     ?? (j.connection?.connected ? 'connected' : 'disconnected'),
                   lastError: j.connection?.lastError ?? null,
+                  // Worker's own bridge self-heal budget is spent — only a process restart helps.
+                  restartRecommended: !!j.connection?.selfHeal?.exhausted,
                   pid: j.pid,
                 });
               } else finish(null);
@@ -157,7 +160,7 @@ export function defaultProbe(id, port, { timeoutMs = 400 } = {}) {
 
 /**
  * 三态活性判定。
- * @returns {Promise<{ state:'dead'|'booting'|'ready'|'hung', lock:object|null, connected?:boolean }>}
+ * @returns {Promise<{ state:'dead'|'booting'|'ready'|'hung', lock:object|null, connected?:boolean, connectionState?:string, lastError?:string|null, restartRecommended?:boolean }>}
  *   dead    —— 无锁文件（可安全 spawn）
  *   booting —— 已建锁、未回填 port、startedAt 在启动窗内且 pid 存活（视为活，勿重拉）
  *   ready   —— 已回填 port 且 HTTP 身份探测通过（真正在线）
@@ -192,6 +195,7 @@ export async function getImLiveness(id, opts = {}) {
       connected: !!res.connected,
       connectionState: res.connectionState ?? (res.connected ? 'connected' : 'disconnected'),
       lastError: res.lastError ?? null,
+      restartRecommended: !!res.restartRecommended,
     };
   }
   return { state: pidAlive(lock.pid) ? 'hung' : 'dead', lock };

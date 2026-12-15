@@ -2,7 +2,7 @@
 // suite (dingtalk-bridge.test.js) drives the happy paths through im-bridge-core;
 // this file calls the adapter methods directly with a fake ctx to hit the error
 // arms and the ack-card create/deliver/update branches the bridge never exercises.
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +10,9 @@ import { tmpdir } from 'node:os';
 
 process.env.CCV_LOG_DIR = mkdtempSync(join(tmpdir(), 'ccv-dtadapter-'));
 
-const { default: adapter, __setClientFactory } = await import('../server/lib/adapters/dingtalk-adapter.js');
+const { default: adapter, __setClientFactory, __setLivenessTimingForTests } = await import('../server/lib/adapters/dingtalk-adapter.js');
+
+after(() => __setLivenessTimingForTests(null));
 
 // A ctx carrying a recording fetch + a store (the token cache lives on store.tokenCache).
 function makeCtx(fetchImpl) {
@@ -400,12 +402,16 @@ describe('connect / ack via fake client factory', () => {
     await assert.doesNotReject(() => adapter.disconnect(null));
   });
 
-  it('connect passes keepAlive: true to the client factory (silent-drop detection)', async () => {
+  it('connect passes keepAlive: false to the client factory (SDK heartbeat leak disabled)', async () => {
     let seenOpts = null;
     __setClientFactory((opts) => { seenOpts = opts; return { registerCallbackListener() {}, connect() {} }; });
     await adapter.connect({ appKey: 'ak', appSecret: 'sec' }, { onInbound: () => {} });
-    assert.equal(seenOpts.keepAlive, true);
+    assert.equal(seenOpts.keepAlive, false);
     assert.equal(seenOpts.clientId, 'ak');
+  });
+
+  it('opts in to core-managed transport self-heal', () => {
+    assert.equal(adapter.selfHeal, true);
   });
 });
 
@@ -415,6 +421,192 @@ describe('connectionProbe (dingtalk-stream has no lifecycle events — the core 
     assert.equal(adapter.connectionProbe({ userDisconnect: true, connected: true }), 'disconnected');
     assert.equal(adapter.connectionProbe({ userDisconnect: false, connected: true }), 'connected');
     assert.equal(adapter.connectionProbe({ userDisconnect: false, connected: false }), 'reconnecting');
+  });
+});
+
+// Liveness: adapter-owned WS ping + pong/frame aliveness (replaces the SDK's leaky keepAlive).
+// The probe doubles as the ping scheduler (driven by the core's connPoll); timing is shrunk via
+// the test seam so no fake timers are needed.
+describe('connectionProbe liveness (active ping / stale detection)', () => {
+  function fakeSocket() {
+    const handlers = {};
+    return {
+      readyState: 1, // OPEN
+      pings: 0,
+      on(ev, fn) { (handlers[ev] ||= []).push(fn); },
+      ping() { this.pings++; },
+      emit(ev) { for (const fn of handlers[ev] || []) fn(); },
+    };
+  }
+
+  beforeEach(() => __setLivenessTimingForTests({ pingMs: 10, staleMs: 400 }));
+
+  it('pings immediately on the first probe of a fresh socket, then not again before pingMs', async () => {
+    const socket = fakeSocket();
+    const client = { userDisconnect: false, connected: true, socket };
+    assert.equal(adapter.connectionProbe(client), 'connected'); // hooks + first ping right away
+    assert.equal(socket.pings, 1, 'a fresh socket is pinged immediately (early half-open detection)');
+    adapter.connectionProbe(client);
+    adapter.connectionProbe(client);
+    assert.equal(socket.pings, 1, 'no second ping before pingMs elapses');
+    await new Promise((r) => setTimeout(r, 25)); // past pingMs
+    adapter.connectionProbe(client);
+    assert.equal(socket.pings, 2, 'the ping scheduler fires again past pingMs');
+    socket.emit('pong');
+    assert.equal(adapter.connectionProbe(client), 'connected');
+  });
+
+  it('reports reconnecting when no pong/frame arrives past staleMs', async () => {
+    const socket = fakeSocket();
+    const client = { userDisconnect: false, connected: true, socket };
+    adapter.connectionProbe(client);
+    await new Promise((r) => setTimeout(r, 450)); // past staleMs, silence
+    assert.equal(adapter.connectionProbe(client), 'reconnecting');
+  });
+
+  it('re-hooks pong and refreshes aliveness when the SDK swaps client.socket', async () => {
+    const s1 = fakeSocket();
+    const client = { userDisconnect: false, connected: true, socket: s1 };
+    adapter.connectionProbe(client);
+    await new Promise((r) => setTimeout(r, 450)); // s1 would be stale by now…
+    client.socket = fakeSocket(); // …but the SDK reconnected: a fresh socket appears
+    assert.equal(adapter.connectionProbe(client), 'connected', 'a new socket resets the aliveness window');
+    const s2 = client.socket;
+    s1.emit('pong'); // a pong on the OLD socket must not refresh liveness
+    await new Promise((r) => setTimeout(r, 450));
+    assert.equal(adapter.connectionProbe(client), 'reconnecting');
+    s2.emit('pong');
+    assert.equal(adapter.connectionProbe(client), 'connected');
+  });
+
+  it('sustained socket churn (server closes each link right after open) is reported as reconnecting', () => {
+    // Regression for the silent-close zombie: the SDK reconnects within ~1s and swaps
+    // client.socket; each swap used to reset the stale clock so the probe reported
+    // 'connected' forever and healTransport never fired. Churn must now flip it.
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 400, maxSwaps: 3, swapWindowMs: 300 });
+    const mk = () => fakeSocket();
+    const client = { userDisconnect: false, connected: true, socket: mk() };
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      client.socket = mk(); // simulate the SDK's rapid reconnect cycle
+      seen.push(adapter.connectionProbe(client));
+    }
+    assert.deepEqual(seen.slice(0, 3), ['connected', 'connected', 'connected'], 'occasional swaps are forgiven');
+    assert.ok(seen.slice(3).every((s) => s === 'reconnecting'), 'sustained churn must report reconnecting');
+    // recovery: a stable socket with a pong clears the churn signal
+    client.socket = fakeSocket();
+    adapter.connectionProbe(client);
+    client.socket.emit('pong');
+    assert.equal(adapter.connectionProbe(client), 'connected');
+  });
+
+  it('churn latch: sustained churn is NOT forgiven across the swap-window boundary (P2)', async () => {
+    // Regression: before the latch, the first maxSwaps of EVERY new window refreshed lastAliveAt
+    // (a 'connected' tick), so sustained churn never accrued enough consecutive reconnecting ticks
+    // to fire healTransport. Cross a window boundary mid-churn and confirm it keeps reporting
+    // reconnecting; then confirm a stable socket clears the latch.
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 400, maxSwaps: 2, swapWindowMs: 300 });
+    const client = { userDisconnect: false, connected: true, socket: fakeSocket() };
+    // Window 1: exceed maxSwaps (3 swaps > cap 2) → churned.
+    client.socket = fakeSocket(); assert.equal(adapter.connectionProbe(client), 'connected'); // 1
+    client.socket = fakeSocket(); assert.equal(adapter.connectionProbe(client), 'connected'); // 2 (forgiven)
+    client.socket = fakeSocket(); assert.equal(adapter.connectionProbe(client), 'reconnecting'); // 3 → churn latched
+    // Cross the window boundary while still churning: must NOT be forgiven.
+    await new Promise((r) => setTimeout(r, 320));
+    client.socket = fakeSocket();
+    assert.equal(adapter.connectionProbe(client), 'reconnecting', 'churn must persist across the window boundary');
+    // Recovery: a socket that survives a full window clears the latch and reports connected.
+    const stable = fakeSocket();
+    client.socket = stable;
+    adapter.connectionProbe(client);
+    await new Promise((r) => setTimeout(r, 320));
+    stable.emit('pong'); // proof of life on the surviving socket
+    assert.equal(adapter.connectionProbe(client), 'connected', 'a stable socket clears the churn latch');
+  });
+
+  it('an occasional single socket swap is forgiven (healthy reconnect), not churn', async () => {
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 400, maxSwaps: 3, swapWindowMs: 300 });
+    const client = { userDisconnect: false, connected: true, socket: fakeSocket() };
+    assert.equal(adapter.connectionProbe(client), 'connected');
+    await new Promise((r) => setTimeout(r, 320)); // let the swap window lapse
+    client.socket = fakeSocket(); // one swap after the window → counter resets, still forgiven
+    assert.equal(adapter.connectionProbe(client), 'connected');
+  });
+
+  it('inbound application frames (onDownStream) also refresh aliveness', async () => {
+    const socket = fakeSocket();
+    const client = {
+      userDisconnect: false, connected: true, socket,
+      onDownStream(data) { return `orig:${data}`; },
+    };
+    const hooks = { onInbound() {} };
+    __setClientFactory(() => client);
+    await adapter.connect({ appKey: 'ak', appSecret: 'sec' }, hooks);
+    assert.equal(typeof client.onDownStream, 'function');
+    assert.equal(client.onDownStream('x'), 'orig:x', 'the wrapper forwards to the original');
+    adapter.connectionProbe(client); // hook the socket so aliveness is pong/frame-driven from here
+    await new Promise((r) => setTimeout(r, 200));
+    client.onDownStream('frame'); // mid-window traffic
+    await new Promise((r) => setTimeout(r, 250)); // total 450ms > staleMs, but the frame refreshed
+    assert.equal(adapter.connectionProbe(client), 'connected');
+    await adapter.disconnect(client);
+  });
+
+  it('never pings a non-OPEN socket (the exact throw that killed workers)', () => {
+    const socket = fakeSocket();
+    socket.readyState = 0; // CONNECTING — ws ping() throws here
+    let pingCalls = 0;
+    socket.ping = () => { pingCalls++; throw new Error('WebSocket is not open: readyState 0 (CONNECTING)'); };
+    const client = { userDisconnect: false, connected: true, socket };
+    assert.equal(adapter.connectionProbe(client), 'reconnecting', 'a non-OPEN socket is not connected');
+    assert.equal(pingCalls, 0, 'ping must never be attempted on a non-OPEN socket');
+  });
+
+  it('a socket already CLOSED/CLOSING is reconnecting regardless of the stale clock', () => {
+    // The silent-close zombie: the OS reports the socket dead but the SDK never fires close
+    // (half-open), so client.connected stays true and lastAliveAt is fresh from connect.
+    // readyState is the authoritative link signal — it must override the fresh clock.
+    __setLivenessTimingForTests({ pingMs: 20, staleMs: 60_000, maxSwaps: 99, swapWindowMs: 60_000 });
+    const closed = fakeSocket();
+    closed.readyState = 3; // CLOSED
+    const client = { userDisconnect: false, connected: true, socket: closed };
+    assert.equal(adapter.connectionProbe(client), 'reconnecting', 'CLOSED socket must not read as connected');
+    closed.readyState = 2; // CLOSING
+    const client2 = { userDisconnect: false, connected: true, socket: closed };
+    assert.equal(adapter.connectionProbe(client2), 'reconnecting', 'CLOSING socket must not read as connected');
+  });
+
+  it('never pings while connected:false (the SDK is reconnecting itself)', async () => {
+    const socket = fakeSocket();
+    const client = { userDisconnect: false, connected: false, socket };
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(adapter.connectionProbe(client), 'reconnecting');
+    assert.equal(socket.pings, 0);
+  });
+});
+
+describe('disconnect neutralizes the resurrectable SDK client', () => {
+  it('flips autoReconnect off, terminates the live socket, no-ops the reconnect entry points', async () => {
+    const terminated = [];
+    const client = {
+      config: { autoReconnect: true },
+      userDisconnect: false,
+      socket: { readyState: 1, terminate() { terminated.push(this); }, on() {} },
+      disconnect() { this.userDisconnect = true; },
+      connect() { throw new Error('must be overwritten'); },
+      _connect() { throw new Error('must be overwritten'); },
+    };
+    await adapter.disconnect(client);
+    assert.equal(client.config.autoReconnect, false);
+    assert.equal(terminated.length, 1, 'the live socket must be terminated');
+    await assert.doesNotReject(() => client.connect(), 'post-disconnect connect is a no-op');
+    await assert.doesNotReject(() => client._connect(), 'post-disconnect _connect is a no-op');
+  });
+
+  it('tolerates bare clients (no config/socket/methods) without throwing', async () => {
+    await assert.doesNotReject(() => adapter.disconnect({}));
+    await assert.doesNotReject(() => adapter.disconnect({ disconnect() { throw new Error('boom'); } }));
+    await assert.doesNotReject(() => adapter.disconnect(null));
   });
 });
 

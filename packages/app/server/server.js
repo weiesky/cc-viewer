@@ -938,10 +938,12 @@ const deps = {
     getBridgeStatus: (id) => imCore.getBridgeStatus(id),   // worker-side: real in-process adapter status
     getProcessStatus: (id) => imProcMgr.getImProcessStatus(id), // main-side: detached worker status (async)
     isRunning: (id) => imProcMgr.isImRunning(id),           // main-side: in-memory runtime start state
-    startProcess: (id) => imProcMgr.spawnImProcess(id),
-    stopProcess: (id) => imProcMgr.stopImProcess(id),
-    restartProcess: async (id) => { await imProcMgr.stopImProcess(id); return imProcMgr.spawnImProcess(id); },
+    startProcess: (id) => imProcMgr.startImProcessOp(id),   // serialized + clears the stop tombstone
+    stopProcess: (id) => imProcMgr.stopImProcessOp(id),     // serialized + writes the stop tombstone
+    restartProcess: async (id) => imProcMgr.restartImProcess(id),
     testConnection: (id, cfg) => imCore.testConnection(id, cfg),
+    injectManual: (id, text, override) => imCore.injectManual(id, text, override), // worker-side: synthesize an inbound in-process
+    forwardInject: (id, port, payload) => imProcMgr.forwardImInject(id, port, payload), // main-side: relay to the worker's loopback
   },
   // DingTalk back-compat alias (legacy /api/dingtalk/* routes). Same manager-backed semantics.
   dingtalk: {
@@ -949,9 +951,9 @@ const deps = {
     getBridgeStatus: () => imCore.getBridgeStatus('dingtalk'),
     getProcessStatus: () => imProcMgr.getImProcessStatus('dingtalk'),
     isRunning: () => imProcMgr.isImRunning('dingtalk'),
-    startProcess: () => imProcMgr.spawnImProcess('dingtalk'),
-    stopProcess: () => imProcMgr.stopImProcess('dingtalk'),
-    restartProcess: async () => { await imProcMgr.stopImProcess('dingtalk'); return imProcMgr.spawnImProcess('dingtalk'); },
+    startProcess: () => imProcMgr.startImProcessOp('dingtalk'),
+    stopProcess: () => imProcMgr.stopImProcessOp('dingtalk'),
+    restartProcess: async () => imProcMgr.restartImProcess('dingtalk'),
     testConnection: (cfg) => imCore.testConnection('dingtalk', cfg),
   },
   ACCESS_TOKEN,
@@ -1735,6 +1737,9 @@ async function _doStart() {
             // 杜绝"旧在进程连接 + 新 detached worker"同时连同一机器人导致丢/重消息。
             try { await imCore.stopAll(); } catch { /* no in-process instances */ }
             imProcMgr.reconcileImProcesses().catch((e) => console.error('[CC Viewer] IM reconcile failed:', e?.message || e));
+            // Resident supervisor: restart workers that die / hang / exhaust bridge self-heal.
+            // Idempotent; unref'd timer so it never holds the event loop open.
+            imProcMgr.startImSupervisor();
           }
           // L2: 裸续接检测(transcript 在写但请求未经 ccv → 提示注入丢失)。仅 CLI 模式
           // (面板场景);检测失败只退化为不提示,绝不影响启动。
@@ -4372,6 +4377,11 @@ async function _doStop() {
     let _teardownTimer = null;
     await Promise.race([
       (async () => {
+        imProcMgr.stopImSupervisor();
+        // Stop managed IM workers with the main process: a detached worker would otherwise
+        // keep running without any supervisor (and with the stop tombstones written, no other
+        // process's supervisor will resurrect them).
+        try { await imProcMgr.stopAllImProcesses(); } catch { }
         try { await imCore.stopAll(); } catch { }
         // Service plugin teardown shares the 3s budget with IM/hooks: SIGTERM every child synchronously,
         // then deactivate + destroy connections in parallel, SIGKILL after the deadline (see plugin-runtime P0-5).

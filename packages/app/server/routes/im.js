@@ -31,12 +31,15 @@ import { imDir } from '../lib/im/im-lock.js';
 import { resolvePrefLang } from '../lib/im/im-lang.js';
 import { listSkills, moveSkill, deleteSkill } from '../lib/skills-api.js';
 import { isAdminReq } from '../lib/is-admin.js';
+import { isSameOriginBrowserRequest } from '../lib/same-origin.js';
+import { reportSwallowed } from '../lib/error-report.js';
 import { importSkillTo } from './skills.js';
 import { LOG_DIR } from '../../findcc.js';
 import { join, basename } from 'node:path';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
-const IM_RE = /^\/api\/im\/([a-z0-9_-]+)\/(status|config|test|process|logs|senders|append-system|skills|skills\/toggle|skills\/delete|skills\/import)$/;
+const MAX_INJECT_CHARS = 8000;
+const IM_RE = /^\/api\/im\/([a-z0-9_-]+)\/(status|config|test|process|logs|senders|append-system|skills|skills\/toggle|skills\/delete|skills\/import|inject)$/;
 
 /** Resolve a known platform id from the URL, or null (→ 404) for an unknown one. */
 function platformOf(url) {
@@ -88,12 +91,17 @@ function warnIfEmptyAllowlist(id, cfg) {
 }
 
 function readBody(req, deps, cb) {
-  let body = '';
+  // Collect Buffers and decode ONCE at the end: per-chunk `body += chunk` decodes each
+  // chunk independently, which silently corrupts a multi-byte UTF-8 char split across a
+  // chunk boundary into U+FFFD (the inject payload is free-form CJK text).
+  const chunks = [];
+  let len = 0;
   req.on('data', (chunk) => {
-    body += chunk;
-    if (body.length > deps.MAX_POST_BODY) req.destroy();
+    chunks.push(chunk);
+    len += chunk.length;
+    if (len > deps.MAX_POST_BODY) req.destroy();
   });
-  req.on('end', () => cb(body));
+  req.on('end', () => cb(Buffer.concat(chunks).toString('utf-8')));
 }
 
 async function imStatus(req, res, parsedUrl, isLocal, deps) {
@@ -303,6 +311,57 @@ function imProcessPost(req, res, parsedUrl, isLocal, deps) {
   });
 }
 
+// POST /api/im/:platform/inject  { text } — 「对话记录」composer: inject a SYNTHETIC inbound that
+// rides the real pipeline (the reply is REALLY sent to the platform conversation), so it carries
+// the prompt-injection guard (admin + same-origin, remote-prompt.js precedent). MAIN forwards to
+// the worker's loopback server (its in-process bridge owns lastInbound target + queue); a WORKER
+// injects in-process. Machine error codes only — the UI maps them to ui.imRecord.inject* strings.
+function imInjectPost(req, res, parsedUrl, isLocal, deps) {
+  const id = platformOf(parsedUrl.pathname);
+  if (!id) { notFound(res); return; }
+  if (!isAdminReq(req, isLocal) || !isSameOriginBrowserRequest(req, parsedUrl)) { loopbackOnly(res); return; }
+  readBody(req, deps, async (body) => {
+    let incoming;
+    try { incoming = body ? JSON.parse(body) : {}; }
+    catch { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' })); return; }
+    const text = incoming && typeof incoming.text === 'string' ? incoming.text : '';
+    if (!text.trim()) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'empty' })); return; }
+    if (text.length > MAX_INJECT_CHARS) { res.writeHead(413, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'too_long' })); return; }
+    // Optional self-check override: lets the caller drive the harness end-to-end even when the
+    // platform hasn't pushed any real inbound yet (no lastInbound). Still the same pipeline.
+    // Whitelist-validate the shape: a malformed target (non-plain-object, non-string ids,
+    // prototype keys) would otherwise drive a real outbound to an unintended recipient.
+    const isPlainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const isStrOrUndef = (v) => v === undefined || v === null || typeof v === 'string';
+    let override = null;
+    if (incoming && (incoming.target || incoming.conversationId || incoming.senderId)) {
+      const t = incoming.target;
+      const badTarget = t != null && (!isPlainObj(t) || !isStrOrUndef(t.conversationId) || !isStrOrUndef(t.senderStaffId)
+        || Object.keys(t).some((k) => k === '__proto__' || k === 'constructor' || k === 'prototype'));
+      const badIds = !isStrOrUndef(incoming.conversationId) || !isStrOrUndef(incoming.senderId);
+      if (badTarget || badIds) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'bad_override' })); return; }
+      override = { target: t || null, conversationId: incoming.conversationId || null, senderId: incoming.senderId || null };
+    }
+    try {
+      if (deps.im.isWorker) {
+        const r = await deps.im.injectManual(id, text, override);
+        if (!r || !r.ok) { res.writeHead(409, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: (r && r.error) || 'not_running' })); return; }
+        res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true, msgId: r.msgId })); return;
+      }
+      const st = await deps.im.getProcessStatus(id);
+      if (!st || st.state !== 'ready' || !st.port) {
+        res.writeHead(503, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'worker_not_ready', state: st?.state || 'unknown' })); return;
+      }
+      const out = await deps.im.forwardInject(id, st.port, { text, ...(override ? { target: override.target, conversationId: override.conversationId, senderId: override.senderId } : {}) });
+      res.writeHead(out?.status || 502, JSON_HEADERS);
+      res.end(JSON.stringify(out?.body || { ok: false, error: 'worker_unreachable' }));
+    } catch (e) {
+      reportSwallowed('im.inject', e);
+      res.writeHead(500, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: String(e?.message || e) }));
+    }
+  });
+}
+
 function imLogs(req, res, parsedUrl, isLocal, deps) {
   const id = platformOf(parsedUrl.pathname);
   if (!id) { notFound(res); return; }
@@ -463,4 +522,5 @@ export const imRoutes = [
   { predicate: imPredicate('skills/toggle', 'POST'), handler: imSkillsToggle },
   { predicate: imPredicate('skills/delete', 'POST'), handler: imSkillsDelete },
   { predicate: imPredicate('skills/import', 'POST'), handler: imSkillsImport },
+  { predicate: imPredicate('inject', 'POST'), handler: imInjectPost },
 ];

@@ -12,7 +12,8 @@ const { Text } = Typography;
 
 // File extension to language mapping
 const EXT_LANG = {
-  js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
+  js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
+  ts: 'typescript', tsx: 'typescript',
   py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java',
   c: 'c', cpp: 'cpp', h: 'c', hpp: 'cpp',
   css: 'css', scss: 'css', less: 'css',

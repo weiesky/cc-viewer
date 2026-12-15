@@ -20,7 +20,7 @@ describe('getFileType', () => {
   });
 
   it('code family', () => {
-    for (const f of ['a.js', 'a.jsx', 'a.ts', 'a.tsx', 'a.py', 'a.go', 'a.rs', 'a.rb',
+    for (const f of ['a.js', 'a.jsx', 'a.mjs', 'a.cjs', 'a.ts', 'a.tsx', 'a.py', 'a.go', 'a.rs', 'a.rb',
       'A.java', 'a.c', 'a.cpp', 'a.h', 'a.php', 'a.sql', 'a.vue', 'a.svelte',
       'a.kt', 'a.swift', 'a.lua', 'a.r', 'a.sh', 'a.bash', 'a.zsh']) {
       assert.equal(getFileType(f, 'file'), 'code', f);

@@ -52,6 +52,8 @@ hljs.registerLanguage('sql', sql);
 const LANG_MAP = {
   js: 'javascript',
   jsx: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
   ts: 'typescript',
   tsx: 'typescript',
   py: 'python',

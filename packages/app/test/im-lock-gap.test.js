@@ -104,7 +104,7 @@ describe('im-lock gap', () => {
       };
       const r = await defaultProbe('any', port);
       // No connectionState in the body (old worker) → derived from connected.
-      assert.deepEqual(r, { ok: true, connected: true, connectionState: 'connected', lastError: null, pid: 4242 });
+      assert.deepEqual(r, { ok: true, connected: true, connectionState: 'connected', lastError: null, restartRecommended: false, pid: 4242 });
     });
 
     it('carries connectionState/lastError through from a tri-state worker', async () => {
@@ -113,7 +113,7 @@ describe('im-lock gap', () => {
         res.end(JSON.stringify({ connection: { connected: false, connectionState: 'reconnecting', lastError: 'net down' }, pid: 4242 }));
       };
       const r = await defaultProbe('any', port);
-      assert.deepEqual(r, { ok: true, connected: false, connectionState: 'reconnecting', lastError: 'net down', pid: 4242 });
+      assert.deepEqual(r, { ok: true, connected: false, connectionState: 'reconnecting', lastError: 'net down', restartRecommended: false, pid: 4242 });
     });
 
     it('old-worker fallback: connected:false without connectionState derives disconnected', async () => {
@@ -124,6 +124,16 @@ describe('im-lock gap', () => {
       const r = await defaultProbe('any', port);
       assert.equal(r.connectionState, 'disconnected');
       assert.equal(r.lastError, null);
+    });
+
+    it('maps connection.selfHeal.exhausted → restartRecommended: true', async () => {
+      handlers.fn = (req, res) => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ connection: { connected: false, connectionState: 'reconnecting', selfHeal: { attempts: 3, exhausted: true } }, pid: 4242 }));
+      };
+      const r = await defaultProbe('any', port);
+      assert.equal(r.restartRecommended, true);
+      assert.equal(r.connected, false);
     });
 
     it('accepts the "enabled boolean" shape and reports connected:false when no connection', async () => {

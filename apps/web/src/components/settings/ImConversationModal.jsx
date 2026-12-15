@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { Drawer, Button, Empty, Tooltip, Tag, Popconfirm, message } from 'antd';
+import { Drawer, Button, Empty, Tooltip, Tag, Popconfirm, message, Input } from 'antd';
 import Loading from '../common/Loading';
 import { ReloadOutlined, SettingOutlined } from '@ant-design/icons';
 import ChatMessage from '../chat/ChatMessage';
@@ -8,6 +8,7 @@ import { classifyUserContent, isSystemText, isMainAgent, extractDisplayText } fr
 import { mergeMainAgentSessions } from '../../utils/sessionMerge';
 import { reconstructEntries } from '@ccv/core/delta-reconstructor';
 import { apiUrl } from '../../utils/apiUrl';
+import { lastReplyBlocks, isMergeBlockedForImHistory, injectErrorKey } from '../../utils/imLastReply';
 import { IM_PLATFORMS } from './imPlatforms';
 import { t } from '../../i18n';
 import { imTr } from '../../utils/imTr';
@@ -25,7 +26,14 @@ const START_POLL_INTERVAL_MS = 1000;
 function buildSessionsFromEntries(entries) {
   let sessions = [];
   for (const entry of entries) {
-    if (isMainAgent(entry) && entry.body && Array.isArray(entry.body.messages) && !entry._slimmed) {
+    // Batch merge guard (isMergeBlockedForImHistory wraps AppBase's isMergeBlockedEntry):
+    // a trailing in-flight DELTA placeholder (bare slice, response:null) must NOT reach
+    // the merge — it would replace session.messages with the slice and null
+    // session.response, collapsing the whole transcript on every mid-turn im_log_update
+    // reload. A known-full in-flight CHECKPOINT placeholder (full replayed state) is
+    // admitted so a new session's first turn stays visible mid-turn.
+    if (isMainAgent(entry) && entry.body && Array.isArray(entry.body.messages) && !entry._slimmed
+      && !isMergeBlockedForImHistory(entry)) {
       sessions = mergeMainAgentSessions(sessions, entry);
     }
   }
@@ -39,10 +47,9 @@ function renderSessions(sessions, senderMap, imAgent) {
   const out = [];
   sessions.forEach((session, si) => {
     const messages = Array.isArray(session.messages) ? session.messages : [];
-    if (messages.length === 0) return;
-    const maps = cachedBuildToolResultMap(messages);
+    const maps = messages.length > 0 ? cachedBuildToolResultMap(messages) : null;
     const kp = `s${si}`;
-    messages.forEach((msg, mi) => {
+    if (messages.length > 0) messages.forEach((msg, mi) => {
       if (!msg) return;
       const ts = msg._timestamp || null;
       const content = msg.content;
@@ -92,13 +99,53 @@ function renderSessions(sessions, senderMap, imAgent) {
               timestamp={ts}
               displayTs={msg._generatedTs}
               collapseToolResults
+              expandThinking
+              showThinkingSummaries
               isHistoryLog
               imAgent={imAgent}
             />
           );
         }
+      } else if (msg.role === 'system') {
+        // Mid-conversation system notes (deferred-tools / agent-type reminders, ...).
+        // Extract verbatim like ChatView (string as-is, array → join text blocks);
+        // do NOT route through isSystemText/extractDisplayText — they would swallow it.
+        let sysText = '';
+        if (typeof content === 'string') {
+          sysText = content;
+        } else if (Array.isArray(content)) {
+          sysText = content.filter((b) => b?.type === 'text' && b.text).map((b) => b.text).join('\n\n');
+        }
+        if (sysText.trim()) {
+          out.push(<ChatMessage key={`${kp}-sys-${mi}`} role="system" text={sysText} timestamp={ts} isHistoryLog />);
+        }
       }
     });
+    // Last session only: append the final reply whose text/thinking live solely on
+    // session.response.body.content (the v2 conversation store never records the
+    // terminal end_turn reply — it is only in responses.jsonl). Always rendered
+    // (no dedup): the response is never part of this session's messages, and an
+    // in-flight next request carries response:null, so it cannot already be visible.
+    // Placed AFTER the messages loop so the reply reads after its thinking/tool steps;
+    // the empty-messages case is covered too (the loop above is guarded, not returned).
+    if (si === sessions.length - 1) {
+      const blocks = lastReplyBlocks(session);
+      if (blocks.length > 0) {
+        out.push(
+          <ChatMessage
+            key={`${kp}-lastreply`}
+            role="assistant"
+            content={blocks}
+            timestamp={session.entryTimestamp || null}
+            collapseToolResults
+            expandThinking
+            showThinkingSummaries
+            isHistoryLog
+            imAgent={imAgent}
+          />
+        );
+      }
+    }
   });
   return out;
 }
@@ -201,6 +248,42 @@ export default function ImConversationModal({ open, onClose, platform, onOpenCon
   // 停止中标记：按平台无关的单布尔即可——停止是即时操作，且「停止中切平台」时 finally 用
   // mountedRef 守卫复位，不会像 start 那样留下永久 loading（停止无轮询等待阶段）。
   const [stopping, setStopping] = useState(false);
+
+  // ── Manual inject (dev/validation): the text enters as a SYNTHETIC inbound from the bound
+  //    conversation and the reply is REALLY sent to the platform. Server guards admin + same-origin;
+  //    here we gate on the bridge being connected and process info being present (local client).
+  const [draft, setDraft] = useState('');
+  const [injecting, setInjecting] = useState(false);
+  useEffect(() => { setDraft(''); }, [platform]);
+  const online = imConn?.connected === true;
+  const canInject = online && !injecting && draft.trim().length > 0;
+  const sendInject = async () => {
+    const target = platform;
+    const text = draft.trim();
+    if (!text || injecting || !target) return;
+    setInjecting(true);
+    try {
+      const r = await fetch(apiUrl(`/api/im/${encodeURIComponent(target)}/inject`), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+      });
+      let body = null;
+      try { body = await r.json(); } catch (e) { reportSwallowed('fetch.im-inject', e); }
+      if (!r.ok || body?.ok === false) {
+        message.error(imTr(injectErrorKey(body?.error || ''), null, 'Inject failed'));
+        return;
+      }
+      if (mountedRef.current && platformRef.current === target) {
+        setDraft('');
+        setReloadKey((k) => k + 1); // optimistic refresh; im_log_update SSE refreshes again when the turn lands
+      }
+      message.success(imTr('ui.imRecord.injectSent', null, 'Injected'));
+    } catch (e) {
+      reportSwallowed('fetch.im-inject', e);
+      message.error(imTr('ui.imRecord.injectFailed', null, 'Inject failed'));
+    } finally {
+      if (mountedRef.current) setInjecting(false);
+    }
+  };
 
   // 「停止」按钮（disabled 语义）：POST /config {enabled:false, applyProcess:true} —— 停进程
   // 并写盘 enabled:false，重启后 reconcileImProcesses 不再拉起（区别于 /process {action:'stop'}
@@ -437,7 +520,8 @@ export default function ImConversationModal({ open, onClose, platform, onOpenCon
       destroyOnHidden
       title={title}
       // header 高度由 global.css 的 `.ccvSideDrawer .ant-drawer-header` 统一压到 40px(对齐主窗口顶栏)。
-      styles={{ body: { padding: 0, overflow: 'hidden', background: 'var(--bg-elevated)' }, header: { background: 'var(--bg-elevated)' } }}
+      // body is a flex column: scroll area (flex:1) + bottom inject composer (flex:0), not height:100% single column.
+      styles={{ body: { padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg-elevated)' }, header: { background: 'var(--bg-elevated)' } }}
     >
       <div className={styles.scrollBody} ref={bodyRef} onScroll={handleScroll} onClick={(e) => {
         // 本弹窗 portal 在 ChatView 的 messageListWrap 委托之外：本地文件链接在这里无法
@@ -461,6 +545,28 @@ export default function ImConversationModal({ open, onClose, platform, onOpenCon
           <Empty description={t('ui.imRecord.empty')} />
         )}
       </div>
+      {imProc ? (
+        <div className={styles.composer}>
+          <Input.TextArea
+            className={styles.composerInput}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter sends, Shift+Enter newline; isComposing/keyCode 229 guard for IME candidate commit.
+              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); void sendInject(); }
+            }}
+            autoSize={{ minRows: 1, maxRows: 6 }}
+            disabled={!online || injecting}
+            placeholder={online
+              ? imTr('ui.imRecord.injectPlaceholder', null, 'Inject as the platform user (reply is really sent to the chat)…')
+              : imTr('ui.imRecord.injectOffline', null, 'Bridge not connected — cannot inject')}
+            spellCheck={false}
+          />
+          <Button type="primary" size="small" loading={injecting} disabled={!canInject} onClick={sendInject}>
+            {imTr('ui.imRecord.injectSend', null, 'Send')}
+          </Button>
+        </div>
+      ) : null}
     </Drawer>
   );
 }

@@ -18,11 +18,11 @@ function basename(name) {
 
 const EXT_CATEGORY = {
   // code
-  js: 'code', jsx: 'code', ts: 'code', tsx: 'code', py: 'code', go: 'code',
-  rs: 'code', rb: 'code', java: 'code', c: 'code', cpp: 'code', cc: 'code',
-  cxx: 'code', h: 'code', hpp: 'code', php: 'code', sql: 'code', vue: 'code',
-  svelte: 'code', kt: 'code', swift: 'code', lua: 'code', r: 'code',
-  sh: 'code', bash: 'code', zsh: 'code',
+  js: 'code', jsx: 'code', mjs: 'code', cjs: 'code', ts: 'code', tsx: 'code',
+  py: 'code', go: 'code', rs: 'code', rb: 'code', java: 'code', c: 'code',
+  cpp: 'code', cc: 'code', cxx: 'code', h: 'code', hpp: 'code', php: 'code',
+  sql: 'code', vue: 'code', svelte: 'code', kt: 'code', swift: 'code',
+  lua: 'code', r: 'code', sh: 'code', bash: 'code', zsh: 'code',
   // markup / styles
   html: 'markup', htm: 'markup', xml: 'markup',
   css: 'markup', scss: 'markup', sass: 'markup', less: 'markup',
