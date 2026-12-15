@@ -1,0 +1,304 @@
+packages/app/server/lib/im/im-bridge-core.js
+  s_4ccd5a825b7e3c::t_3883feb4745658 680-681,685-686,690,692,705-708,720-721,741,760,765-766
+  s_4ccd5a825b7e3c::t_4f1b85534a1c29 772-773,776
+  s_4ccd5a825b7e3c::t_039eb71597e4f9 35
+  s_4ccd5a825b7e3c::t_5bad5691931863 30,96,725-727,1014,1055-1056,1060-1062,1064-1067,1074-1077,1094,1096,1099,1102,1106-1108,1156
+  s_4ccd5a825b7e3c::t_86582a6465538e 1068-1070,1073,1081-1082,1097-1098,1100
+  s_4ccd5a825b7e3c::t_12988dae324535 1101
+  s_4ccd5a825b7e3c::t_4528511e2481aa 1057-1059,1063,1071-1072,1095
+  s_4ccd5a825b7e3c::t_f9933aa45a54b4 1103-1105
+  s_4ccd5a825b7e3c::t_20f21978ca1eee 728-737
+  s_5a5bbcdd5e543f::t_efc44c084c7e9b 1083-1093
+  s_4ccd5a825b7e3c::t_65d66943dd68a9 711-717
+  s_4ccd5a825b7e3c::t_7680d5d2c6f652 1078-1080
+packages/app/test/im-forward-inject.test.js
+  s_4ccd5a825b7e3c::t_c96758dc300e9d 1-74,76-77,80,108-109
+  s_4ccd5a825b7e3c::t_5f852fff98dced 75,78-79,81-107
+.changeset/im-manual-inject.md
+  s_4ccd5a825b7e3c::t_1fc61d07d7a0de 1-5
+packages/app/server/lib/interceptor-core.js
+  s_4ccd5a825b7e3c::t_5bad5691931863 93-111
+scripts/tarball-baseline.json
+  s_4ccd5a825b7e3c::t_79145ac98af227 1764
+packages/app/server/interceptor.js
+  s_4ccd5a825b7e3c::t_5bad5691931863 17-18,47-56,1388-1395,1500,1864-1866
+  s_4ccd5a825b7e3c::t_668840cf249569 1396-1397
+packages/app/test/im-worker-v2-log.test.js
+  s_4ccd5a825b7e3c::t_60614a7b7150fd 3,14-167
+  s_5a5bbcdd5e543f::t_4785ff4480efe9 1-2,4-13
+packages/app/test/interceptor-core-mainagent.test.js
+  s_4ccd5a825b7e3c::t_5bad5691931863 13,15,131-181
+  s_4ccd5a825b7e3c::t_b3b486e1503a88 182
+packages/app/server/server.js
+  s_4ccd5a825b7e3c::t_4ae0708f605051 945
+  s_4ccd5a825b7e3c::t_5bad5691931863 946
+.changeset/im-last-inbound-persist.md
+  s_4ccd5a825b7e3c::t_bc599e28dbf2cd 1-5
+packages/app/test/api-im-inject.test.js
+  s_4ccd5a825b7e3c::t_397bb9581adc0c 30,32-35
+  s_4ccd5a825b7e3c::t_0cde058ea797fd 105-119
+  s_4ccd5a825b7e3c::t_cbe7f758e3e7cd 1-29,31,36-104,120-126
+packages/app/test/im-last-inbound.test.js
+  s_4ccd5a825b7e3c::t_bf45d7ba36da2d 3
+  s_4ccd5a825b7e3c::t_de6d7eed5a9310 1-2,4-36,38-62
+  s_4ccd5a825b7e3c::t_bf6f3cfe8575ca 37
+packages/app/server/routes/im.js
+  s_4ccd5a825b7e3c::t_c49bb5a3dda992 347,355
+  s_5a5bbcdd5e543f::t_447cd7732d927f 330-344
+  s_4ccd5a825b7e3c::t_5bad5691931863 34-35,41-42,314-329,345-346,348-354,356-364,525
+  s_5a5bbcdd5e543f::t_92b38a9d51dac2 94-98,100-102,104
+packages/app/server/lib/adapters/dingtalk-adapter.js
+  s_5a5bbcdd5e543f::t_b9524957d0b4fe 26,29
+  s_5a5bbcdd5e543f::t_bd2c100fc57deb 255-259,268-269,278
+  s_5a5bbcdd5e543f::t_09af68c94bbf28 260-267
+  s_4ccd5a825b7e3c::t_5bad5691931863 22,251-254,270,274-276,279,286-291
+  s_5a5bbcdd5e543f::t_2b2403448741d3 281-284
+packages/app/test/im-supervisor.test.js
+  s_5a5bbcdd5e543f::t_1dabcd9efdb8ff 251-261,272
+  s_5a5bbcdd5e543f::t_84733e4a2a28e4 265,267-268
+  s_5a5bbcdd5e543f::t_41c712432f50d6 262-264,266,269-271,273-276
+  s_5a5bbcdd5e543f::t_07e8c36a30aeda 233-250,277-278
+packages/app/test/dingtalk-adapter-deep.test.js
+  s_5a5bbcdd5e543f::t_b680f1da965be6 503-526
+  s_4ccd5a825b7e3c::t_c6dc5c17da929a 577-578
+  s_4ccd5a825b7e3c::t_5bad5691931863 482-502,527-535,561,565-576
+packages/app/server/lib/im/im-process-manager.js
+  s_5a5bbcdd5e543f::t_994671a8a2833f 292
+  s_5a5bbcdd5e543f::t_56e0259b5619e6 28-35,38-39,42,44-52
+  s_4ccd5a825b7e3c::t_978bd5b8bde82a 244,254-262,267-268,270-272,274,277
+  s_4ccd5a825b7e3c::t_8880301adc4325 279-280
+  s_4ccd5a825b7e3c::t_5bad5691931863 12,232-243,245-253,263-265,269,273,275-276,278
+  s_5a5bbcdd5e543f::t_9550cf3945dcd5 446
+  s_4ccd5a825b7e3c::t_081587f4dd7009 266
+  s_5a5bbcdd5e543f::t_17a807617ec357 208-213
+  s_5a5bbcdd5e543f::t_a72c38672f52f0 379-384,387-388
+  s_5a5bbcdd5e543f::t_fd859eede116e9 417
+packages/app/test/im-bridge-inject.test.js
+  s_4ccd5a825b7e3c::t_555267c91e77e2 144-145
+  s_4ccd5a825b7e3c::t_1130bca4f11513 173-176
+  s_4ccd5a825b7e3c::t_34341d734a7fb4 179,182-199,203-205,224-232,283-285,287
+  s_4ccd5a825b7e3c::t_1043c159ab52e6 57
+  s_4ccd5a825b7e3c::t_cf187f7f934037 233-245,269-282
+  s_4ccd5a825b7e3c::t_8da9225211040d 171
+  s_4ccd5a825b7e3c::t_fd1316b90a62b8 200-202
+  s_4ccd5a825b7e3c::t_4820f590c8765c 1-10,12-56,58-61,69-93,96-100,103-105,110-116,118-119,121-129,132-134,136-137,139-143,146-158,161-166,168-170,177-178,180-181,286,288-292
+  s_5a5bbcdd5e543f::t_f9f070a54da588 265
+  s_4ccd5a825b7e3c::t_1aad6819e3498c 138
+  s_4ccd5a825b7e3c::t_7fdb7e292334a5 11
+  s_4ccd5a825b7e3c::t_f89945b739f9e4 206-208,210-214,217-223
+  s_5a5bbcdd5e543f::t_680409d399a4ab 246-264,266-268
+  s_4ccd5a825b7e3c::t_19c1abe28e5268 62-68
+  s_4ccd5a825b7e3c::t_443653961ff970 130-131
+  s_4ccd5a825b7e3c::t_51c820d3fd34d8 209,215-216
+  s_4ccd5a825b7e3c::t_48064e9d7d63a6 135
+  s_4ccd5a825b7e3c::t_de2d7ee29483b8 159-160
+  s_4ccd5a825b7e3c::t_7727ce3aef4d2c 167,172
+  s_4ccd5a825b7e3c::t_c1d2fac9767712 94-95
+  s_4ccd5a825b7e3c::t_68451b4295ccd5 117,120
+  s_4ccd5a825b7e3c::t_06f42bff0d1069 101-102,106-109
+.changeset/im-review-hardening.md
+  s_5a5bbcdd5e543f::t_de7b44ce6fc02a 1-5
+packages/app/server/lib/im/im-last-inbound.js
+  s_4ccd5a825b7e3c::t_bbeb2b3b88bb03 1-2,4-6,8-15,24,35,51,55
+  s_5a5bbcdd5e543f::t_3cf2ec9d7bb69e 3
+  s_4ccd5a825b7e3c::t_fcb74227161df1 16
+  s_4ccd5a825b7e3c::t_924fd320321b1d 7,17-23,25-34,36-50,52-54,56-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f31781a204bd0640faedbf67bd71294496410d0e",
+  "prompts": {},
+  "sessions": {
+    "s_4ccd5a825b7e3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "11fd3967-0b3d-41d8-9298-b2bae557f4f1",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    },
+    "s_5a5bbcdd5e543f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0892f386-8f70-4286-94a2-444f904407e3",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_00a7e1fd4a38de": 18,
+    "t_039eb71597e4f9": 29,
+    "t_06f42bff0d1069": 18,
+    "t_0728bf89ed3b96": 3,
+    "t_07a9cd4b7d3b9a": 18,
+    "t_07e8c36a30aeda": 4,
+    "t_081587f4dd7009": 30,
+    "t_09af68c94bbf28": 4,
+    "t_0cde058ea797fd": 29,
+    "t_1043c159ab52e6": 29,
+    "t_1130bca4f11513": 18,
+    "t_12988dae324535": 30,
+    "t_16ee004e9b6846": 13,
+    "t_17309437479cc0": 18,
+    "t_17a807617ec357": 4,
+    "t_185429d60b4a4f": 3,
+    "t_18ac5e409ce68d": 18,
+    "t_19c1abe28e5268": 18,
+    "t_1aad6819e3498c": 18,
+    "t_1b62b3c1bff6f0": 2,
+    "t_1cc4ee81225ed4": 3,
+    "t_1dabcd9efdb8ff": 4,
+    "t_1fc61d07d7a0de": 18,
+    "t_20f21978ca1eee": 30,
+    "t_257bde7a76ee6b": 3,
+    "t_25da8e908adc1f": 13,
+    "t_2b2403448741d3": 4,
+    "t_2cd544a9ac53cc": 4,
+    "t_2d591d856cf4de": 18,
+    "t_2dec04e32fd9d4": 13,
+    "t_34341d734a7fb4": 29,
+    "t_37b7f168e91cd7": 18,
+    "t_3883feb4745658": 30,
+    "t_394b14a5ce3f94": 2,
+    "t_397bb9581adc0c": 18,
+    "t_3cf2ec9d7bb69e": 4,
+    "t_3d3cf9732a064c": 18,
+    "t_3ee69c3ef851c8": 18,
+    "t_4021549b6d151a": 18,
+    "t_41c712432f50d6": 4,
+    "t_42038acba60b37": 4,
+    "t_42fc2c36a75bdf": 18,
+    "t_43354ea7a91918": 4,
+    "t_443653961ff970": 18,
+    "t_447cd7732d927f": 4,
+    "t_449312fb2a79c1": 18,
+    "t_4528511e2481aa": 30,
+    "t_467fbdd85e4088": 2,
+    "t_4785ff4480efe9": 4,
+    "t_48064e9d7d63a6": 18,
+    "t_4820f590c8765c": 18,
+    "t_48d1c86cc409f0": 4,
+    "t_4ae0708f605051": 26,
+    "t_4f1b85534a1c29": 30,
+    "t_51c820d3fd34d8": 30,
+    "t_53c9315a8ab337": 2,
+    "t_555267c91e77e2": 18,
+    "t_56e0259b5619e6": 4,
+    "t_570a42cbd2eac5": 2,
+    "t_57512798085c33": 2,
+    "t_5bad5691931863": 18,
+    "t_5cc5079ae13706": 13,
+    "t_5f852fff98dced": 30,
+    "t_5fc66641a19aa0": 13,
+    "t_5fe88c81548334": 2,
+    "t_605b15d4e63813": 18,
+    "t_60614a7b7150fd": 18,
+    "t_638067a071faec": 2,
+    "t_64d552c9c48763": 13,
+    "t_65d66943dd68a9": 30,
+    "t_668840cf249569": 18,
+    "t_680409d399a4ab": 4,
+    "t_681c3af94d88bc": 3,
+    "t_68451b4295ccd5": 18,
+    "t_6a712e03cdc922": 3,
+    "t_6b3516b9ed8519": 2,
+    "t_6d3755aaf0f982": 2,
+    "t_713877e2e933bd": 2,
+    "t_722f3d8a427728": 18,
+    "t_7680d5d2c6f652": 29,
+    "t_7727ce3aef4d2c": 18,
+    "t_7786b726fa206e": 18,
+    "t_77881b254f4fd1": 4,
+    "t_77bacdf24a0670": 2,
+    "t_79145ac98af227": 29,
+    "t_79a847a529530a": 29,
+    "t_7a47546ff58290": 2,
+    "t_7b2918e80c0b15": 3,
+    "t_7bf654d64e9aab": 2,
+    "t_7d9200c3abdafc": 18,
+    "t_7e583997e6063a": 3,
+    "t_7fdb7e292334a5": 29,
+    "t_8050db296fe250": 4,
+    "t_81f684966ea75a": 2,
+    "t_82592592490611": 3,
+    "t_8277fae076fa6c": 18,
+    "t_84733e4a2a28e4": 4,
+    "t_86582a6465538e": 26,
+    "t_87bdf39ab5f43f": 18,
+    "t_8880301adc4325": 18,
+    "t_8b28013fb186b6": 13,
+    "t_8c7eb863fc535f": 18,
+    "t_8da9225211040d": 18,
+    "t_924fd320321b1d": 29,
+    "t_92b38a9d51dac2": 4,
+    "t_9362c887eeb236": 13,
+    "t_9414275a49affa": 2,
+    "t_9550cf3945dcd5": 4,
+    "t_96e2a1baeef874": 4,
+    "t_97228ad1b035e8": 13,
+    "t_9762c267237cd2": 3,
+    "t_978bd5b8bde82a": 30,
+    "t_994671a8a2833f": 4,
+    "t_9cba42f8657ab1": 29,
+    "t_a4ed295dba0d57": 4,
+    "t_a4f5532aaa11fe": 3,
+    "t_a58d78a2253816": 2,
+    "t_a653ce35a31386": 29,
+    "t_a6a76d0942adca": 3,
+    "t_a72c38672f52f0": 4,
+    "t_ad3bce49bc2ce3": 2,
+    "t_b1b8889f82525c": 4,
+    "t_b3b486e1503a88": 18,
+    "t_b6376a82fb85c7": 4,
+    "t_b680f1da965be6": 4,
+    "t_b7172de7d2974d": 2,
+    "t_b7589d21f72870": 3,
+    "t_b9524957d0b4fe": 4,
+    "t_bbeb2b3b88bb03": 30,
+    "t_bbf1a09f6bc9f2": 3,
+    "t_bc40afcdfdc939": 18,
+    "t_bc599e28dbf2cd": 29,
+    "t_bd2c100fc57deb": 4,
+    "t_bda88c77910e31": 18,
+    "t_bf45d7ba36da2d": 29,
+    "t_bf6f3cfe8575ca": 29,
+    "t_c1a911918abbc4": 13,
+    "t_c1d2fac9767712": 18,
+    "t_c374aa725581b4": 3,
+    "t_c4166213fe7b35": 18,
+    "t_c49bb5a3dda992": 26,
+    "t_c6dc5c17da929a": 13,
+    "t_c96758dc300e9d": 18,
+    "t_cbe7f758e3e7cd": 18,
+    "t_cf187f7f934037": 30,
+    "t_d4c39834de906f": 18,
+    "t_d5efe739399163": 4,
+    "t_d708dcd4a9fdac": 3,
+    "t_d84332e3e8f102": 18,
+    "t_d9e338d6fc7961": 4,
+    "t_de2d7ee29483b8": 18,
+    "t_de6d7eed5a9310": 29,
+    "t_de7b44ce6fc02a": 4,
+    "t_dfb593fddf7a3d": 2,
+    "t_e22100582218f3": 18,
+    "t_e75e0306fd937b": 2,
+    "t_e7a6949915a752": 3,
+    "t_e8c9705ee89171": 18,
+    "t_ea4ce16843aa21": 30,
+    "t_ef71d0e700506e": 3,
+    "t_efc44c084c7e9b": 4,
+    "t_efcea23d7b2353": 4,
+    "t_f2d796396b0f8a": 13,
+    "t_f72976bb59c70c": 3,
+    "t_f7cdf6311a9493": 4,
+    "t_f89945b739f9e4": 30,
+    "t_f9933aa45a54b4": 30,
+    "t_f9f070a54da588": 4,
+    "t_fcb74227161df1": 29,
+    "t_fd1316b90a62b8": 29,
+    "t_fd859eede116e9": 4,
+    "t_ffbd08edf78f69": 18
+  }
+}
