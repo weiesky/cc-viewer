@@ -57,6 +57,8 @@ function readMdxFeatureFlag() {
 const LANG_MAP = {
   js: javascript,
   jsx: javascript,
+  mjs: javascript,
+  cjs: javascript,
   ts: javascript,
   tsx: javascript,
   py: python,
@@ -294,24 +296,25 @@ const editorTheme = EditorView.theme({
   },
 }, { dark: typeof document !== 'undefined' ? document.documentElement.getAttribute('data-theme') !== 'light' : true });
 
-// 语法高亮配色 — 使用 CSS 变量
+// 语法高亮配色 — 调色板即 global.css 里的 --code-* 变量（暗色 = VS Code Dark+，
+// 亮色 = GitHub Light）；此处 var() 第二参只是变量缺失时的防御兜底。
 const highlightStyle = HighlightStyle.define([
-  { tag: t.keyword, color: 'var(--code-keyword, #ff7b72)' },
-  { tag: [t.name, t.deleted, t.character, t.propertyName, t.macroName], color: 'var(--code-name, #ffa657)' },
-  { tag: [t.function(t.variableName), t.labelName], color: 'var(--code-function, #d2a8ff)' },
-  { tag: [t.color, t.constant(t.name), t.standard(t.name)], color: 'var(--code-constant, #79c0ff)' },
-  { tag: [t.definition(t.name), t.separator], color: 'var(--text-primary, #e0e0e0)' },
-  { tag: [t.typeName, t.className, t.number, t.changed, t.annotation, t.modifier, t.self, t.namespace], color: 'var(--code-name, #ffa657)' },
-  { tag: [t.operator, t.operatorKeyword, t.url, t.escape, t.regexp, t.link, t.special(t.string)], color: 'var(--code-constant, #79c0ff)' },
-  { tag: [t.meta, t.comment], color: 'var(--code-comment, #8b949e)', fontStyle: 'italic' },
+  { tag: t.keyword, color: 'var(--code-keyword)' },
+  { tag: [t.name, t.deleted, t.character, t.propertyName, t.macroName], color: 'var(--code-name)' },
+  { tag: [t.function(t.variableName), t.labelName], color: 'var(--code-function)' },
+  { tag: [t.color, t.constant(t.name), t.standard(t.name)], color: 'var(--code-number)' },
+  { tag: [t.definition(t.name), t.separator], color: 'var(--code-text)' },
+  { tag: [t.typeName, t.className, t.changed, t.annotation, t.modifier, t.self, t.namespace], color: 'var(--code-type)' },
+  { tag: [t.operator, t.operatorKeyword, t.url, t.escape, t.regexp, t.link, t.special(t.string)], color: 'var(--code-text)' },
+  { tag: [t.meta, t.comment], color: 'var(--code-comment)', fontStyle: 'italic' },
   { tag: t.strong, fontWeight: 'bold' },
   { tag: t.emphasis, fontStyle: 'italic' },
   { tag: t.strikethrough, textDecoration: 'line-through' },
-  { tag: t.link, color: 'var(--code-constant, #79c0ff)', textDecoration: 'underline' },
-  { tag: t.heading, fontWeight: 'bold', color: 'var(--code-name, #ffa657)' },
-  { tag: [t.atom, t.bool, t.special(t.variableName)], color: 'var(--code-constant, #79c0ff)' },
-  { tag: [t.processingInstruction, t.string, t.inserted], color: 'var(--code-string, #a5d6ff)' },
-  { tag: t.invalid, color: 'var(--code-error, #f85149)' },
+  { tag: t.link, color: 'var(--code-keyword)', textDecoration: 'underline' },
+  { tag: t.heading, fontWeight: 'bold', color: 'var(--code-keyword)' },
+  { tag: [t.atom, t.bool, t.special(t.variableName)], color: 'var(--code-keyword)' },
+  { tag: [t.processingInstruction, t.string, t.inserted], color: 'var(--code-string)' },
+  { tag: t.invalid, color: 'var(--code-error)' },
 ]);
 
 const syntaxTheme = syntaxHighlighting(highlightStyle);

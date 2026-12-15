@@ -16,7 +16,8 @@ import { getFileType, getExt } from './fileTypes';
 // (dark/light) in global.css, so no runtime theme check is needed (see
 // teammateAvatars.js — "运行时不做主题判定").
 const EXT_COLORS = {
-  js: 'var(--file-icon-js)', jsx: 'var(--file-icon-jsx)', ts: 'var(--file-icon-ts)', tsx: 'var(--file-icon-tsx)',
+  js: 'var(--file-icon-js)', jsx: 'var(--file-icon-jsx)', mjs: 'var(--file-icon-js)', cjs: 'var(--file-icon-js)',
+  ts: 'var(--file-icon-ts)', tsx: 'var(--file-icon-tsx)',
   py: 'var(--file-icon-py)', go: 'var(--file-icon-go)', rs: 'var(--file-icon-rs)', rb: 'var(--file-icon-rb)',
   java: 'var(--file-icon-java)', c: 'var(--file-icon-c)', cpp: 'var(--file-icon-cpp)', h: 'var(--file-icon-h)',
   sh: 'var(--file-icon-sh)', bash: 'var(--file-icon-sh)', zsh: 'var(--file-icon-sh)',

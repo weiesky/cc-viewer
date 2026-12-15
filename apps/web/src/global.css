@@ -101,14 +101,19 @@
      (NOT --color-warning/-success) chosen to clear the dataviz skill's
      CVD/lightness-band checks against primary in both themes. */
   --color-chart-series-2: #cf6c48;
-  --code-keyword: #f87171;
-  --code-string: #7dd3fc;
-  --code-comment: #888;
-  --code-number: #7dd3fc;
-  --code-text: #e5e5e5;
+  /* Syntax palette: VS Code Dark+ (consumed by FileContentView highlightStyle
+     via the --code-* vars; hexes are the palette, not fallbacks). */
+  --code-keyword: #569cd6;
+  --code-string: #ce9178;
+  --code-comment: #6a9955;
+  --code-number: #b5cea8;
+  --code-text: #d4d4d4;
+  --code-name: #9cdcfe;
+  --code-function: #dcdcaa;
+  --code-type: #4ec9b0;
+  --code-error: #f44747;
   --code-inline-color: #aeafff;
   --code-inline-bg: #14141F;
-  --code-error: #e06c75;
   /* Purple */
   --color-purple-bg: rgba(139, 92, 246, 0.18);
   --color-purple-border: rgba(139, 92, 246, 0.3);
@@ -283,14 +288,18 @@
   --color-code-orange: #953800;
   /* Chart categorical series (identity, not status) — see dark-theme block for rationale. */
   --color-chart-series-2: #953800;
-  --code-keyword: #0000FF;
-  --code-string: #A31515;
-  --code-comment: #6A9955;
-  --code-number: #098658;
-  --code-text: #383838;
+  /* Syntax palette: GitHub Light (see dark-theme block for the consumer note). */
+  --code-keyword: #cf222e;
+  --code-string: #0a3069;
+  --code-comment: #6e7781;
+  --code-number: #0550ae;
+  --code-text: #24292f;
+  --code-name: #953800;
+  --code-function: #8250df;
+  --code-type: #953800;
+  --code-error: #82071e;
   --code-inline-color: #0969DA;
   --code-inline-bg: #EFF1F3;
-  --code-error: #CF222E;
   /* Purple */
   --color-purple-bg: rgba(130, 80, 223, 0.1);
   --color-purple-border: rgba(130, 80, 223, 0.2);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix(web): **.mjs/.cjs 按 JavaScript 渲染 + 代码配色切换为 VS Code Dark+ / GitHub Light** — 文件详情此前把 `.mjs`/`.cjs` 当纯文本（无语法高亮），现已归入 JavaScript（文件图标、整文件 diff、工具输出高亮映射同步补齐）。语法高亮调色板暗色主题改为 VS Code Dark+、亮色主题改为 GitHub Light，色值集中在 `global.css` 的 `--code-*` 变量（新增 `--code-name/--code-function/--code-type`),`FileContentView` 的 HighlightStyle 按调色板槽位对齐。Coverage: `file-types.test.js`。
+
 ## 1.9.51
 
 - fix(web): **分屏 diff 不再逐行截断 + 两栏横向/纵向联动** — 之前分屏每行是独立的横向滚动容器（逐行截断、行下带灰色滚动条、左右各滚各的）；现左右两栏各是一个「整份文件」的连续横向滚动容器，长行溢出所在栏而不再逐行截断；两栏横向与纵向滚动按 1:1（钳制）联动，echo 检测改为按值识别的 WeakMap（取代会被异步 echo 绕过的定时布尔守卫）。「展开 N 行」bar 改为独立覆盖层：贯穿左右、跟随行垂直位置但忽略横向滚动，且修掉覆盖层自我裁剪导致第一屏之外的 bar 不可见的问题；hover bar 滚轮转发到左栏；行号 gutter 以 sticky + 分隔边固定。Coverage: `git-diff-view-mode-persist.test.js`。
