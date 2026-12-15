@@ -1,0 +1,56 @@
+apps/web/src/global.css
+  s_4ccd5a825b7e3c::t_1577dc018db3a8 291-300
+  s_4ccd5a825b7e3c::t_ccc4b0ba7d175d 104-114
+apps/web/src/utils/fileTypes.js
+  s_4ccd5a825b7e3c::t_c18dd7b4c9ef64 21-25
+apps/web/src/components/viewers/ToolResultView.jsx
+  s_4ccd5a825b7e3c::t_099b41bfa3343f 15-16
+apps/web/src/utils/fileIcons.jsx
+  s_4ccd5a825b7e3c::t_a43141c0597d4d 19-20
+.changeset/mjs-cjs-as-js.md
+  s_4ccd5a825b7e3c::t_5b7b623bfe0c38 5
+  s_4ccd5a825b7e3c::t_ca21eafae21d8f 1-4
+history.md
+  s_4ccd5a825b7e3c::t_9c019dc8b364d1 3-6
+apps/web/src/components/git/FullFileDiffView.jsx
+  s_4ccd5a825b7e3c::t_33a7265c2f34e0 55-56
+apps/web/test/file-types.test.js
+  s_4ccd5a825b7e3c::t_7d6be6f27588b9 23
+apps/web/src/components/files/FileContentView.jsx
+  s_4ccd5a825b7e3c::t_c2f01763a37012 299-300,302-306,308-309,313-317
+  s_4ccd5a825b7e3c::t_9574f72f693985 60-61
+  s_4ccd5a825b7e3c::t_dfac25bc0f798c 307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "da51917b643e9b5aa476c074a7d94b4611077562",
+  "prompts": {},
+  "sessions": {
+    "s_4ccd5a825b7e3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "11fd3967-0b3d-41d8-9298-b2bae557f4f1",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_099b41bfa3343f": 2,
+    "t_1577dc018db3a8": 4,
+    "t_33a7265c2f34e0": 2,
+    "t_42f92abb6cfe39": 4,
+    "t_5b7b623bfe0c38": 4,
+    "t_7d6be6f27588b9": 2,
+    "t_9574f72f693985": 2,
+    "t_9c019dc8b364d1": 4,
+    "t_a43141c0597d4d": 2,
+    "t_c18dd7b4c9ef64": 2,
+    "t_c2f01763a37012": 4,
+    "t_ca21eafae21d8f": 2,
+    "t_ccc4b0ba7d175d": 4,
+    "t_dfac25bc0f798c": 4,
+    "t_e242b5937072df": 4
+  }
+}
