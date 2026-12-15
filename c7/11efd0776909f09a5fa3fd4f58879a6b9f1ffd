@@ -1,0 +1,190 @@
+packages/app/server/server.js
+  s_4ccd5a825b7e3c::t_f39439c84739f6 941-942,952-953
+  s_4ccd5a825b7e3c::t_ba649a30dbf412 954
+  s_4ccd5a825b7e3c::t_ef572ebe5a4688 1738-1740
+  s_4ccd5a825b7e3c::t_3915e420ab6a98 943
+  s_4ccd5a825b7e3c::t_50ae455c8e4bf8 4378
+  s_4ccd5a825b7e3c::t_65532ed5978018 4379-4382
+packages/app/test/im-lock-gap.test.js
+  s_4ccd5a825b7e3c::t_cc9dc948d45295 107
+  s_4ccd5a825b7e3c::t_b8aa54ec5fe49e 116
+  s_4ccd5a825b7e3c::t_a6743430a19262 129-138
+packages/app/server/lib/im/im-bridge-core.js
+  s_4ccd5a825b7e3c::t_4684708866bba3 130
+  s_4ccd5a825b7e3c::t_a7905b3cb42a45 129,131-134
+  s_4ccd5a825b7e3c::t_1623d125ff2ce3 421,428,434-435,437,439,446,452-455,457-460,462-469,471-510,513-516,518
+  s_4ccd5a825b7e3c::t_b6e980e4034c24 1056-1059
+  s_4ccd5a825b7e3c::t_03a5bebb0229ca 429
+  s_4ccd5a825b7e3c::t_9bba41f9300d49 103
+  s_4ccd5a825b7e3c::t_806efa80152108 44
+  s_4ccd5a825b7e3c::t_ffcf2867994934 470
+  s_4ccd5a825b7e3c::t_5dd547b6fdabb7 957-964
+  s_4ccd5a825b7e3c::t_c5d423d5d6e366 987
+  s_4ccd5a825b7e3c::t_41409ddbfc608f 58-69
+  s_4ccd5a825b7e3c::t_410995e74708df 1017-1021
+  s_4ccd5a825b7e3c::t_d43a5e62e02bfb 1079
+  s_4ccd5a825b7e3c::t_be42e6eb0961a7 928,948-949
+  s_4ccd5a825b7e3c::t_792de3ff132347 390-420,422-427,430-433,436,438,440-445,447-451,456,461,511-512,517,519
+  s_4ccd5a825b7e3c::t_dd3d5bb69b7825 102,947,986,1078
+packages/app/test/im-selfheal.test.js
+  s_4ccd5a825b7e3c::t_fb8bd49e92fa58 148-151,153,155-158,163-166
+  s_4ccd5a825b7e3c::t_91ec606fb2cce7 91-92
+  s_4ccd5a825b7e3c::t_881cdafa20f7ce 251
+  s_4ccd5a825b7e3c::t_e6e57cb6d6e925 272-291
+  s_4ccd5a825b7e3c::t_1cf80b55c14ccc 315-318
+  s_4ccd5a825b7e3c::t_06ab8d90ba162f 301-314,319,321-325
+  s_4ccd5a825b7e3c::t_35c8dd58e7ddc6 320
+  s_4ccd5a825b7e3c::t_41440c6eb89d48 238,240-245,247
+  s_4ccd5a825b7e3c::t_9076ea9272e648 26
+  s_4ccd5a825b7e3c::t_869f39035ba1a8 1-25,27-90,93-143,145-147,152,154,159-162,167-201,203-223,225-237,239,246,248-250,252-271,292-300,326-336
+  s_4ccd5a825b7e3c::t_9afac6212efe7f 144
+  s_4ccd5a825b7e3c::t_3b678b459f3cb0 202
+  s_4ccd5a825b7e3c::t_dea0cd7717a6b8 224
+packages/app/server/lib/adapters/dingtalk-adapter.js
+  s_4ccd5a825b7e3c::t_3816e9f3fb4d8a 240-242
+  s_4ccd5a825b7e3c::t_2aa34d6f78597f 274-275
+  s_4ccd5a825b7e3c::t_5673ab51bf3019 24
+  s_4ccd5a825b7e3c::t_1f65600152c188 8,14-23,25-44
+  s_4ccd5a825b7e3c::t_11bf22c39e5fb0 209,216-218,230,236-239,245-262,266-273,276-280
+  s_4ccd5a825b7e3c::t_f47c6751660356 45
+packages/app/server/lib/im/im-process-manager.js
+  s_4ccd5a825b7e3c::t_e0ace294a48432 371
+  s_4ccd5a825b7e3c::t_1b73213216d6be 333-339
+  s_4ccd5a825b7e3c::t_d08087453dfed9 186,204-205
+  s_4ccd5a825b7e3c::t_3509f463f326f5 378
+  s_4ccd5a825b7e3c::t_5d6ef8a7263ecf 231-250,252,254-255,257-260,278,284,287,289-304,323-324,326-327,329,331-332,340,344-348,353,357-359,361,363,367,375-376,381,384-387,390-392,396,398-406,413,415,417-420,426,433
+  s_4ccd5a825b7e3c::t_8839176a6f855f 281-283,307-316
+  s_4ccd5a825b7e3c::t_51d714929a22c2 251,253
+  s_4ccd5a825b7e3c::t_e7f96a0594b20c 12
+  s_4ccd5a825b7e3c::t_611e14760949c9 8-10,19
+  s_4ccd5a825b7e3c::t_85c85bdd5ba369 230,256,261-277,279-280,285-286,288,305-306,317-322,325,328,330,341-343,349,351,354-356,360,362,364-366,368-370,372-374,377,379-380,382-383,388-389,393-395,397,407-412,414,416,421-425,427-432,434-437
+  s_4ccd5a825b7e3c::t_31eb0360196651 350,352
+packages/app/test/im-supervisor.test.js
+  s_4ccd5a825b7e3c::t_f1903aa84de652 1-69,71,81-100,119,121-122,127,131,147-150,152-153,155,157-161,165-170,174,177-184,187,204-224,230-232
+  s_4ccd5a825b7e3c::t_aa7d5ea20dda9c 173
+  s_4ccd5a825b7e3c::t_304c98dfa28898 171-172,175-176
+  s_4ccd5a825b7e3c::t_4b4060718fdba1 225-229
+  s_4ccd5a825b7e3c::t_8d5d732c53b295 70,72-80
+  s_4ccd5a825b7e3c::t_abe94b5051de37 101-117
+  s_4ccd5a825b7e3c::t_f3cb4707a8f150 118,120,123-126,128-130,132-146
+  s_4ccd5a825b7e3c::t_1596504f89bda4 151,154,156,162-164
+  s_4ccd5a825b7e3c::t_b749a852876f5d 185-186,188-203
+.changeset/im-self-heal.md
+  s_4ccd5a825b7e3c::t_cb74136a39797a 1-4
+  s_4ccd5a825b7e3c::t_6eefb8fb8db0d6 5
+packages/app/test/dingtalk-adapter-deep.test.js
+  s_4ccd5a825b7e3c::t_f494fcd9145ba8 405,409,412-414
+  s_4ccd5a825b7e3c::t_bebed4c4681811 415,427-441,443,445-446,449,456-462,464-470,472-475,477-492,495,497-503,506,509-513,515-544
+  s_4ccd5a825b7e3c::t_abdbfc39099e8f 442,444,447-448,450-455,463,471,476,493-494,496,504-505,507-508,514
+  s_4ccd5a825b7e3c::t_c45da9ca8fbddb 5,13-15
+packages/app/server/lib/im/im-lock.js
+  s_4ccd5a825b7e3c::t_357359d81f73d2 198
+  s_4ccd5a825b7e3c::t_e07927c6239d9a 163
+  s_4ccd5a825b7e3c::t_86b609de785c9b 118-120
+  s_4ccd5a825b7e3c::t_cc186ad08fd44b 146-147
+history.md
+  s_4ccd5a825b7e3c::t_8fae5d659fbfdc 5
+  s_4ccd5a825b7e3c::t_20f47409e54727 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c711efd0776909f09a5fa3fd4f58879a6b9f1ffd",
+  "prompts": {},
+  "sessions": {
+    "s_4ccd5a825b7e3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "11fd3967-0b3d-41d8-9298-b2bae557f4f1",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_03a5bebb0229ca": 10,
+    "t_06ab8d90ba162f": 10,
+    "t_11bf22c39e5fb0": 7,
+    "t_1596504f89bda4": 10,
+    "t_1623d125ff2ce3": 10,
+    "t_1b73213216d6be": 10,
+    "t_1cf80b55c14ccc": 10,
+    "t_1f65600152c188": 7,
+    "t_20f47409e54727": 7,
+    "t_2aa34d6f78597f": 10,
+    "t_304c98dfa28898": 10,
+    "t_31eb0360196651": 10,
+    "t_3509f463f326f5": 10,
+    "t_357359d81f73d2": 7,
+    "t_35c8dd58e7ddc6": 10,
+    "t_3816e9f3fb4d8a": 10,
+    "t_3915e420ab6a98": 7,
+    "t_3b678b459f3cb0": 7,
+    "t_410995e74708df": 7,
+    "t_41409ddbfc608f": 7,
+    "t_41440c6eb89d48": 10,
+    "t_4684708866bba3": 10,
+    "t_46a1118ae49b14": 7,
+    "t_4b4060718fdba1": 7,
+    "t_4f34be61423dfe": 10,
+    "t_50ae455c8e4bf8": 7,
+    "t_51d714929a22c2": 10,
+    "t_5673ab51bf3019": 10,
+    "t_5cac6bed023ecb": 10,
+    "t_5d6ef8a7263ecf": 10,
+    "t_5dd547b6fdabb7": 10,
+    "t_611e14760949c9": 7,
+    "t_63d60e2898ca71": 10,
+    "t_65532ed5978018": 10,
+    "t_6eefb8fb8db0d6": 10,
+    "t_769e94421e9567": 10,
+    "t_792de3ff132347": 7,
+    "t_806efa80152108": 7,
+    "t_83a03fc4da5dc7": 10,
+    "t_85c85bdd5ba369": 7,
+    "t_869f39035ba1a8": 7,
+    "t_86b609de785c9b": 10,
+    "t_881cdafa20f7ce": 10,
+    "t_8839176a6f855f": 10,
+    "t_8d5d732c53b295": 10,
+    "t_8fae5d659fbfdc": 10,
+    "t_9076ea9272e648": 10,
+    "t_91ec606fb2cce7": 10,
+    "t_94477bcf80ece8": 10,
+    "t_9afac6212efe7f": 10,
+    "t_9bba41f9300d49": 7,
+    "t_a6743430a19262": 10,
+    "t_a7905b3cb42a45": 7,
+    "t_aa7d5ea20dda9c": 7,
+    "t_abdbfc39099e8f": 10,
+    "t_abe94b5051de37": 10,
+    "t_b6e980e4034c24": 7,
+    "t_b749a852876f5d": 7,
+    "t_b8aa54ec5fe49e": 7,
+    "t_ba649a30dbf412": 7,
+    "t_be42e6eb0961a7": 7,
+    "t_bebed4c4681811": 7,
+    "t_c285c84acbb2bc": 7,
+    "t_c45da9ca8fbddb": 7,
+    "t_c5d423d5d6e366": 7,
+    "t_cb74136a39797a": 7,
+    "t_cc186ad08fd44b": 7,
+    "t_cc9dc948d45295": 7,
+    "t_d08087453dfed9": 10,
+    "t_d43a5e62e02bfb": 7,
+    "t_db8a4a4b70b5fe": 7,
+    "t_dd3d5bb69b7825": 10,
+    "t_dea0cd7717a6b8": 7,
+    "t_e07927c6239d9a": 10,
+    "t_e0ace294a48432": 10,
+    "t_e6e57cb6d6e925": 10,
+    "t_e7f96a0594b20c": 10,
+    "t_ef572ebe5a4688": 7,
+    "t_f1903aa84de652": 7,
+    "t_f39439c84739f6": 10,
+    "t_f3cb4707a8f150": 10,
+    "t_f494fcd9145ba8": 7,
+    "t_fb8bd49e92fa58": 10,
+    "t_ffcf2867994934": 10
+  }
+}
