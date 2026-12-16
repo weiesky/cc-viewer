@@ -17,8 +17,9 @@ import { describe, it, before, after } from 'node:test';
 import { describeCli } from './_helpers/cli-tier.mjs';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, rmSync, mkdirSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 
 // ── 必须在任何会拉起 findcc.js 的 import 之前设置 ──
@@ -205,6 +206,23 @@ describeCli('server.js HTTP prelude + static serving + exports', { concurrency: 
       assert.equal(res.status, 404);
       assert.ok(res.headers['content-type'].includes('text/plain'));
       assert.ok(/stale chunk|refresh/i.test(res.body), `unexpected body: ${res.body}`);
+    });
+
+    it('GET /assets/<file>.mjs is served with a JavaScript MIME (pdf.js module worker)', async (t) => {
+      // pdf.js v6 spawns its module Worker (pdf.worker.min-*.mjs / pdf.renderer.min-*.mjs,
+      // emitted under /assets/ by the lazy PdfPreview chunk) via `new Worker(url,
+      // {type:'module'})`; the browser strict MIME check rejects application/octet-stream.
+      // This guards the `.mjs` entry in server.js MIME_TYPES. Runs against the real dist/,
+      // so it needs `pnpm run build` first; skip when dist has no .mjs yet.
+      const assetsDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'assets');
+      let mjsFile;
+      try { mjsFile = readdirSync(assetsDir).find((f) => f.endsWith('.mjs')); } catch { mjsFile = undefined; }
+      if (!mjsFile) return t.skip('no .mjs asset in dist/ (run pnpm run build first)');
+      const res = await raw(port, `/assets/${mjsFile}`);
+      assert.equal(res.status, 200);
+      assert.ok(res.headers['content-type'].includes('javascript'),
+        `.mjs must be a JS MIME for module workers, got ${res.headers['content-type']}`);
+      assert.equal(res.headers['cache-control'], 'public, max-age=31536000, immutable');
     });
 
     it('GET unknown non-API path falls through to SPA index.html', async () => {

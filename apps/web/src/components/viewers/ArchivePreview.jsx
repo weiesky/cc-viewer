@@ -269,10 +269,10 @@ export default function ArchivePreview({ filePath, displayPath, onClose, project
   return (
     <div className={styles.viewer}>
       <header className={styles.header}>
-        <button type="button" className={styles.iconButton} onClick={onClose} title={t('ui.backToChat')} aria-label={t('ui.backToChat')}>←</button>
+        <button type="button" className={styles.backBtn} onClick={onClose} title={t('ui.backToChat')} aria-label={t('ui.backToChat')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
         <span className={styles.filePath} title={displayPath || filePath} dir="ltr">{displayPath || filePath}</span>
         <a className={styles.download} href={downloadUrl} title={t('ui.archive.download')} aria-label={t('ui.archive.download')}><DownloadOutlined /></a>
-        <button type="button" className={styles.iconButton} onClick={onClose} title={t('ui.backToChat')} aria-label={t('ui.backToChat')}>×</button>
+        <button type="button" className={styles.closeBtn} onClick={onClose} title={t('ui.backToChat')} aria-label={t('ui.backToChat')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </header>
       {state.status === 'unsupported' ? (
         <div className={styles.state} role="status"><h2>{t('ui.archive.unsupportedTitle')}</h2><p>{t(`ui.archive.unsupported.${['7z', 'rar', 'xz', 'bz2'].includes(state.format || kind.format) ? state.format || kind.format : 'unknown'}`)}</p><a className={styles.downloadButton} href={downloadUrl}><DownloadOutlined />{t('ui.archive.download')}</a></div>

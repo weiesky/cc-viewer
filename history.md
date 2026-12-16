@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(web+server): **PDF 文件直接预览** — 点击 .pdf 从「下载占位页」改为内嵌 pdf.js 预览：React.lazy 独立 chunk 按需加载（首屏零成本），主线程 + 离屏渲染双 worker，IntersectionObserver 视口懒渲染（离屏即释放 canvas 位图防 OOM），支持缩放/适应宽度/翻页与加载进度；随包携带 CJK CMap、standard-14 字体与 wasm 图像解码器（CCITT/JBIG2/JPEG2000/ICC），中文 PDF 与扫描件正常渲染；加密/损坏/超 10MB 的 PDF 显示明确提示并回退下载。服务端为 .mjs/.wasm/.bcmap/.pfb 资产补 MIME，使 pdf.js 的 module worker 与解码器通过浏览器校验。Coverage: `pdf-preview.test.js`, `pdf-preview-liveness.test.js`, `preview-kind.test.js`, `preview-wiring.test.js`, `server-http-extra.test.js`。
+
 - fix(server+web): **IM 评审硬化（supervisor / teardown / 注入校验 / 断线检测）** — ① supervisor 改用稳定的 managed-set，状态轮询不再清空监管，死掉的 worker 能被正常重启；② 实例退出（Electron 关 tab / 第二个 ccv）只停自己 spawn 的 worker，不再 SIGTERM 共享的 adopted worker、也不误写用户停止墓碑；③ 对话记录在途占位的 `response:null` 不再抹掉上一轮最终回复；④ 手动注入 override 做白名单校验，仅传 target 的 override 改为按 override 自身会话/发送者校验（不再用陈旧 last 误过 allowlist），注入路由改为整段一次 UTF-8 解码（不再切碎多字节字符）；⑤ 钉钉 socket-churn 检测跨窗口 latch，持续抖动能真正触达 self-heal。Coverage: `im-supervisor.test.js`, `im-conversation-merge-guard.test.js`, `im-bridge-inject.test.js`, `dingtalk-adapter-deep.test.js`。
 
 - fix(web): **IM 对话记录其他日志不展示修复（在途占位冲垮对话 / 系统消息 / 空 thinking）** — ① 弹窗加批量护栏（`isMergeBlockedForImHistory`，包 AppBase 的 `isMergeBlockedEntry`）：拦掉会把整段对话与最终回复冲掉的在途「delta 切片」占位，但放行「已知全量」的 checkpoint 占位（新会话首轮在途不再空白、abort 后不冻结）；② `renderSessions` 新增 `role:'system'` 分支，deferred-tools/agent-types 等系统提醒渲染为折叠备注行（此前整条被丢）；③ assistant 气泡统一传 `expandThinking` + `showThinkingSummaries`，空 thinking 不再在只读抽屉里渲染出会改全局设置的「Enable thinking summaries」可点按钮。Coverage: `im-conversation-merge-guard.test.js`, `im-conversation-composer.test.js`。

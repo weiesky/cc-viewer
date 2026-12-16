@@ -343,6 +343,14 @@ const SubtitlePreview = lazy(() =>
   ),
 );
 
+const PdfPreview = lazy(() =>
+  import('../viewers/PdfPreview').catch((err) =>
+    handleStaleChunk('PdfPreview', err, {
+      onReload: () => message.warning(i18n('ui.chunkOutdatedReloading')),
+    }),
+  ),
+);
+
 function FileContentViewImpl({
   filePath,
   onClose,
@@ -1122,6 +1130,15 @@ export default function FileContentView(props) {
     return (
       <Suspense fallback={<div className={styles.fileContentView}><div className={styles.loading}>{i18n('ui.loading')}</div></div>}>
         <SubtitlePreview key={props.filePath} {...props} />
+      </Suspense>
+    );
+  }
+  // PDF preview is read-only by nature (binary), so unlike subtitle it needs no
+  // editorSession guard: an $EDITOR session previews inline instead of a download placeholder.
+  if (kind === 'pdf') {
+    return (
+      <Suspense fallback={<div className={styles.fileContentView}><div className={styles.loading}>{i18n('ui.loading')}</div></div>}>
+        <PdfPreview key={props.filePath} {...props} />
       </Suspense>
     );
   }

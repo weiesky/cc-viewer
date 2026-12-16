@@ -41,8 +41,29 @@
 .fileIcon { font-size: 36px; color: var(--text-muted); }
 .size { font-size: 12px; }
 .downloadButton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border-primary); border-radius: 6px; background: var(--bg-elevated); color: var(--text-primary); cursor: pointer; text-decoration: none; font-size: 13px; }
-.iconButton:focus-visible, .download:focus-visible, .downloadButton:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.iconButton:focus-visible, .backBtn:focus-visible, .closeBtn:focus-visible, .download:focus-visible, .downloadButton:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 @media (max-width: 640px) {
   .header { padding-inline: 8px; }
   .state { padding: 18px; }
+}
+
+/* Standard chevron back / X close buttons, matching FileContentView's .backBtn/.closeBtn. */
+.backBtn, .closeBtn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
+}
+.backBtn:hover, .closeBtn:hover {
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
 }

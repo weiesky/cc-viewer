@@ -23,6 +23,14 @@ describe('download-only preview wiring', () => {
     assert.ok(dispatcher.includes('<SubtitlePreview'));
     // Subtitle preview is read-only; an $EDITOR session must keep the editable editor.
     assert.ok(dispatcher.includes("kind === 'subtitle' && !props.editorSession"));
+    // PDF opens the inline PdfPreview (read-only by nature, no editorSession guard),
+    // and its branch must run BEFORE the download-only fallback.
+    assert.ok(dispatcher.includes("kind === 'pdf'"));
+    assert.ok(dispatcher.includes('<PdfPreview'));
+    assert.ok(
+      dispatcher.indexOf("kind === 'pdf'") < dispatcher.indexOf('isDownloadOnlyPreview(kind)'),
+      'pdf branch must precede the isDownloadOnlyPreview fallback',
+    );
     assert.ok(dispatcher.includes('isDownloadOnlyPreview(kind)'));
     assert.ok(dispatcher.includes('<UnsupportedFilePreview'));
     assert.ok(!dispatcher.includes('useState'));

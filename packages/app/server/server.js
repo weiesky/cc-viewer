@@ -593,6 +593,10 @@ setSlowUpstreamListener(({ type, requestId, cwd, instanceKey, waitingMs, model }
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  // .mjs must be a JS MIME: pdf.js v6 loads its module Worker (pdf.worker.min.mjs /
+  // pdf.renderer.min.mjs emitted under /assets/) with `new Worker(url, {type:'module'})`,
+  // which the browser's strict MIME check rejects as application/octet-stream.
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -600,6 +604,13 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  // pdf.js auxiliary assets served from /assets/pdfjs/ (copied verbatim from pdfjs-dist):
+  // .wasm decoders (JBIG2/OpenJPEG/ICC) need a wasm MIME for WebAssembly.instantiateStreaming
+  // fallbacks; .bcmap (packed CMaps) and .pfb (standard-14 fonts) are fetched as bytes, but a
+  // correct MIME keeps them from falling into the octet-stream default.
+  '.wasm': 'application/wasm',
+  '.bcmap': 'application/octet-stream',
+  '.pfb': 'application/octet-stream',
 };
 
 // S6b: v2 live feed — the live channel when the v2 writer is active. ONE feed

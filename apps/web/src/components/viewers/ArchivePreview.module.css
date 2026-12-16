@@ -57,7 +57,7 @@
 .treeSash:hover { background: var(--border-secondary); }
 .row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding-block: 4px; padding-inline-end: 8px; cursor: pointer; font-size: 12px; }
 .row:hover, .selected { background: var(--bg-elevated); }
-.row:focus-visible, .iconButton:focus-visible, .download:focus-visible, .downloadButton:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.row:focus-visible, .iconButton:focus-visible, .backBtn:focus-visible, .closeBtn:focus-visible, .backBtn:focus-visible, .closeBtn:focus-visible, .download:focus-visible, .downloadButton:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .chevron { width: 10px; flex-shrink: 0; }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .size { flex-shrink: 0; color: var(--text-muted); font-size: 11px; }
@@ -87,4 +87,25 @@
   .row { min-height: 36px; }
   .summary { gap: 8px; padding-inline: 10px; }
   .detailHeader { padding-inline: 10px; }
+}
+
+/* Standard chevron back / X close buttons, matching FileContentView's .backBtn/.closeBtn. */
+.backBtn, .closeBtn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
+}
+.backBtn:hover, .closeBtn:hover {
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
 }
