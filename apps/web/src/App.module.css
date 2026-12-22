@@ -21,7 +21,7 @@
 }
 
 /* Electron always has a native tab strip, even for the first project. */
-.layout:has(> .header [data-project-tabs]),
+.layout[data-web-tabs],
 .layout[data-electron-tab] {
   --workspace-shadow-color: rgb(0 0 0 / 12%);
   --workspace-divider: transparent;
@@ -104,7 +104,7 @@
   }
 }
 
-:global([data-theme="light"]) .layout:has(> .header [data-project-tabs]),
+:global([data-theme="light"]) .layout[data-web-tabs],
 :global([data-theme="light"]) .layout[data-electron-tab] {
   --bg-input-strip: var(--bg-container);
 }

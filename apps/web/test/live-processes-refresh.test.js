@@ -23,6 +23,8 @@ const APPBASE_SRC = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '../src/AppBase.jsx'), 'utf8');
 const APP_SRC = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '../src/App.jsx'), 'utf8');
+const APP_CSS = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '../src/App.module.css'), 'utf8');
 const APPHEADER_SRC = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), '../src/components/dashboard/AppHeader.jsx'), 'utf8');
 
@@ -215,6 +217,17 @@ describe('AppHeader.jsx source anchors (refactor guard)', () => {
     assert.match(APPHEADER_SRC, /project: currentProject, closable: false/);
     assert.match(APPHEADER_SRC, /const isWebWorkspace = .*?!isLocalLog.*?window\.tabBridge/);
     assert.doesNotMatch(APPHEADER_SRC, /HeaderActiveChips/);
+  });
+
+  it('marks the workspace for the lifetime of the tab strip without scanning editor descendants', () => {
+    assert.match(APP_SRC, /<Layout\s[^>]*data-workspace-root/);
+    assert.match(APPHEADER_SRC, /closest\('\[data-workspace-root\]'\)/);
+    assert.match(APPHEADER_SRC, /setAttribute\('data-web-tabs', ''\)/);
+    assert.match(APPHEADER_SRC, /return \(\) => root\.removeAttribute\('data-web-tabs'\)/);
+    assert.match(APP_CSS, /\.layout\[data-web-tabs\]/);
+    assert.match(APP_CSS, /\.layout\[data-electron-tab\]/);
+    // A root :has() query makes every Lexical indentation read expensive in long chats.
+    assert.doesNotMatch(APP_CSS, /:has\([^{}]*\[data-project-tabs\]/);
   });
 
   it('includes the token in the poll useEffect dep array', () => {

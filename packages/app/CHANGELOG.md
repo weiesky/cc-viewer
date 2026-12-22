@@ -1,5 +1,11 @@
 # cc-viewer
 
+## 1.9.54
+
+### Patch Changes
+
+- 900bfad: Fix long pauses when opening and scrolling Markdown files with many code blocks in a tabbed workspace. Keep the full conversation and rich text editor available.
+
 ## 1.9.53
 
 ### Patch Changes

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(web): Avoid workspace-wide style recalculation when opening and scrolling Markdown files with many code blocks in long conversations.
+
 - feat(server+web): Configure automatic compaction in the settings gear by percentage (default 90%) or token count (K). The server enforces the threshold for Claude Code SDK and PTY sessions. Resume interrupted work only after confirmed forced compaction. Manual and reminder-based compactions do not auto-resume.
 
 - fix(web+electron): Keep the selected project visible when resizing or closing background tabs, preserve the network divider in narrow windows, and keep the first tab clear of the rounded workspace edge. Respect reduced motion for status indicators.
