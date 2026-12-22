@@ -2,11 +2,13 @@
 
 ## Unreleased
 
+- feat(server+web): Configure automatic compaction in the settings gear by percentage (default 90%) or token count (K). The server enforces the threshold for Claude Code SDK and PTY sessions. Resume interrupted work only after confirmed forced compaction. Manual and reminder-based compactions do not auto-resume.
+
 - fix(web+electron): Keep the selected project visible when resizing or closing background tabs, preserve the network divider in narrow windows, and keep the first tab clear of the rounded workspace edge. Respect reduced motion for status indicators.
 
 - fix(electron): Align the desktop menu and its dropdown with the left navigation rail. Reserve space for macOS window controls to the right of the menu.
 
-- feat(web+electron): Use browser-style process tabs and a continuous chat surface with inset, rounded side panels and network request list, framed document previews and a floating role filter from the first tab in Electron and when multiple processes are open on the web. Keep the active tab in view and the new workspace button accessible when the strip scrolls.
+- feat(web+electron): Use browser-style process tabs and a continuous chat surface with inset, rounded side panels and network request list, framed document previews and a floating role filter from the first live project in both Electron and the web app. Keep the active tab in view and the new workspace button accessible when the strip scrolls.
 
 - feat(web+server): **PDF 文件直接预览** — 点击 .pdf 从「下载占位页」改为内嵌 pdf.js 预览：React.lazy 独立 chunk 按需加载（首屏零成本），主线程 + 离屏渲染双 worker，IntersectionObserver 视口懒渲染（离屏即释放 canvas 位图防 OOM），支持缩放/适应宽度/翻页与加载进度；随包携带 CJK CMap、standard-14 字体与 wasm 图像解码器（CCITT/JBIG2/JPEG2000/ICC），中文 PDF 与扫描件正常渲染；加密/损坏/超 10MB 的 PDF 显示明确提示并回退下载。服务端为 .mjs/.wasm/.bcmap/.pfb 资产补 MIME，使 pdf.js 的 module worker 与解码器通过浏览器校验。Coverage: `pdf-preview.test.js`, `pdf-preview-liveness.test.js`, `preview-kind.test.js`, `preview-wiring.test.js`, `server-http-extra.test.js`。
 

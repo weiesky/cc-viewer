@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Button, Collapse, Modal, Tabs } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { classifyUserContent, isMainAgent, extractDisplayText } from '@ccv/core/contentFilter';
+import { isCcvControlPrompt } from '../../utils/ccvMarkers';
 import { parseImOrigin } from '../../utils/imOrigin';
 import { parsePromptSegments } from '../../utils/promptSegments';
 import { segmentUserTextWithImages } from '../../utils/userImageRefs';
@@ -24,12 +25,16 @@ function extractUserTexts(messages) {
     if (msg.role !== 'user') continue;
     if (typeof msg.content === 'string') {
       const text = extractDisplayText(parseImOrigin(msg.content).text);
-      if (!text) continue;
+      if (!text || isCcvControlPrompt(text)) continue;
       if (/Implement the following plan:/i.test(text)) continue;
       userMsgs.push(text);
       fullTexts.push(text);
     } else if (Array.isArray(msg.content)) {
-      const { commands, textBlocks } = classifyUserContent(msg.content);
+      // Both the deduplication key and the full context/export must skip
+      // synthetic blocks without dropping adjacent user text or mutating the wire.
+      const content = msg.content.filter(b =>
+        b.type !== 'text' || !isCcvControlPrompt(extractDisplayText(parseImOrigin(b.text).text)));
+      const { commands, textBlocks } = classifyUserContent(content);
       // 取最后一个 slash command（与之前行为一致）
       if (commands.length > 0) {
         slashCmd = commands[commands.length - 1];
@@ -41,7 +46,7 @@ function extractUserTexts(messages) {
         userParts.push(b.text.trim());
       }
       // 收集完整文本用于 context 视图
-      const allParts = msg.content
+      const allParts = content
         .filter(b => b.type === 'text' && b.text?.trim())
         .map(b => b.text.trim());
       if (userParts.length > 0) {

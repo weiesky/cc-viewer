@@ -1,5 +1,5 @@
 import { getSlashCommandLabel } from './slashCommandLabels.js';
-import { isCcvRetryPrompt } from './ccvMarkers.js';
+import { isCcvControlPrompt } from './ccvMarkers.js';
 import { classifyUserContent, extractDisplayText, isUltraplanText } from '@ccv/core/contentFilter';
 import { extractQueuedPromptWireMessage, queuedPromptDisplayText } from '@ccv/core/queued-prompt';
 import { IMAGE_REF_PLACEHOLDER, replaceUserImageRefs } from './userImageRefs.js';
@@ -72,7 +72,7 @@ function cleanPromptText(raw) {
 // Returns null when the prompt should be skipped (empty after cleaning / duplicate).
 function acceptPromptText(raw, seen) {
   const cleaned = cleanPromptText(raw);
-  if (!cleaned) return null;
+  if (!cleaned || isCcvControlPrompt(cleaned)) return null;
   const text = getSlashCommandLabel(cleaned) || cleaned;
   const key = text.substring(0, 100);
   if (seen.has(key)) return null;
@@ -208,8 +208,8 @@ function extractUserPromptTexts(content) {
     for (const cmd of commands) out.push({ text: cmd, ultraplan: false });
     for (const block of textBlocks) {
       const text = (block && block.text) || '';
-      // Synthetic [cc-viewer:retry] continue prompt — hidden by ChatView, not a user bubble.
-      if (isCcvRetryPrompt(text)) continue;
+      // Synthetic continue prompt — hidden by ChatView, not a user bubble.
+      if (isCcvControlPrompt(text)) continue;
       // Plan-approval prompt renders with role 'plan-prompt', which the nav never collects.
       if (/Implement the following plan:/i.test(text)) continue;
       out.push({ text, ultraplan: ultraplan === true });
@@ -218,7 +218,7 @@ function extractUserPromptTexts(content) {
   }
   if (typeof content === 'string') {
     const text = extractDisplayText(content);
-    if (!text || isCcvRetryPrompt(text)) return out;
+    if (!text || isCcvControlPrompt(text)) return out;
     if (/Implement the following plan:/i.test(text)) return out;
     out.push({ text, ultraplan: isUltraplanText(content) });
   }
@@ -236,7 +236,7 @@ function extractUserPromptTexts(content) {
 //
 // Extraction mirrors the bubbles ChatView renders (renderSessionMessages):
 //   - user messages via extractUserPromptTexts (classifyUserContent / extractDisplayText /
-//     isCcvRetryPrompt / isUltraplanText);
+//     isCcvControlPrompt / isUltraplanText);
 //   - system messages carrying the queued-prompt wire envelope (rendered as user bubbles);
 //   - assistant content blocks yielding ExitPlanMode / AskUserQuestion cards (NAV_TOOL_KIND);
 //   - session._ccvQueuedPrompts display records, interleaved at their afterIndex positions

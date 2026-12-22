@@ -82,7 +82,7 @@ async function buildChatView() {
         if (path.startsWith('.') || path.startsWith('/') || path.startsWith('node:')) return null;
         if (path === 'react' || path === 'react-dom' || path === 'react-dom/client' || path.startsWith('react/')) return null;
         if (path === './optimisticQueueMessage' && args.importer.endsWith('ChatView.jsx')) return null;
-        if (path === '@ccv/core/contentFilter' || path === '@ccv/core/queued-prompt') return null;
+        if (path === '@ccv/core/context-compaction' || path === '@ccv/core/contentFilter' || path === '@ccv/core/queued-prompt') return null;
         return { path, namespace: 'stub' };
       });
       build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: stub, loader: 'js' }));

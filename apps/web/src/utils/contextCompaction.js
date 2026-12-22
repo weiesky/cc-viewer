@@ -13,13 +13,16 @@
  */
 import { sumUsageContextTokens } from '@ccv/core/context-rules';
 
+import { DEFAULT_COMPACTION_ITEM, MAX_COMPACTION_TOKENS_K, forceThresholdTokens } from '@ccv/core/context-compaction';
+export { DEFAULT_COMPACTION_ITEM, buildCompactCommand } from '@ccv/core/context-compaction';
+
 export const COMPACTION_DEFAULTS = Object.freeze({
   percentDefault: 80,
   minPercent: 1,
   maxPercent: 100,
   // Token thresholds are entered and stored in K units (multiplied by 1000 when evaluated).
   minTokensK: 1,
-  maxTokensK: 10000,
+  maxTokensK: MAX_COMPACTION_TOKENS_K,
   // Hysteresis: in percent mode, snooze/cooldown is released only when the reading drops below (threshold - 5 percentage points);
   // in tokens mode, only when it drops below 95% of the threshold.
   hysteresisPercentPoints: 5,
@@ -51,30 +54,9 @@ const MODES = new Set(['percent', 'tokens']);
 export const BUILTIN_COMPACTION_IDS = Object.freeze(['default']);
 const BUILTIN_ID_SET = new Set(BUILTIN_COMPACTION_IDS);
 
-// Built-in default compaction rule (non-deletable, but fully editable). normalizeCompactionConfig merges by builtinId after normalization —
-// whenever 'default' is missing from the list, it is inserted at the front (so brand-new users and users who deleted it
-// both get it), guaranteeing "context compaction" works out of the box and the 900K forced compaction always has a usable script.
-export const DEFAULT_COMPACTION_ITEM = Object.freeze({
-  builtinId: 'default',
-  // title is intentionally left empty: the display layer uses t('ui.contextCompaction.builtinDefaultTitle') for i18n on built-in items,
-  // so Chinese text is not persisted to preferences.json (otherwise non-Chinese-locale users would see a Chinese rule name).
-  title: '',
-  script: 'Hand off the current work:\n' +
-    '- Keep the latest 20 original user prompts in full at the top; index any earlier prompts.\n' +
-    '- Preserve key findings and reports.\n' +
-    '- Omit unimportant intermediate queries.\n' +
-    '- For lengthy content, include a summary and a local file reference to the full text.\n' +
-    '- Prioritize the active task. If unfinished, clearly state its progress and next steps.',
-  threshold: Object.freeze({ mode: 'percent', value: 70 }),
-  enabled: true,
-  executionTiming: 'user',
-});
-
-// 900K streaming forced compaction (hard-coded, not configurable): when tokens reach this value, interrupt the current session immediately and inject the default script.
-export const FORCE_COMPACT_THRESHOLD_TOKENS = 900 * 1000;
-// Interval (ms) for evaluating forced compaction during streaming.
+// Legacy public API for callers outside ChatView. The server never polls or re-arms on elapsed time.
+export const FORCE_COMPACT_THRESHOLD_TOKENS = forceThresholdTokens(null, 1000000);
 export const FORCE_COMPACT_CHECK_INTERVAL_MS = 2000;
-// Forced compaction cooldown: after one interrupt+inject, no second forced trigger for this many milliseconds (prevents chained triggers while an interrupt is in progress).
 export const FORCE_COMPACT_COOLDOWN_MS = 60 * 1000;
 
 // Execution timing (one per command): user = user chooses (show a bubble and wait for a click);
@@ -97,7 +79,7 @@ function _normalizeItem(raw) {
   // Built-in rules (builtinId allowlist): NOT read-only — the user may edit title/script/threshold/
   // enabled/timing; only deletion is forbidden. Normalize like any rule and KEEP the builtinId
   // marker so the UI can lock the delete path. If the script was cleared, fall back to the built-in
-  // script so the 900K forced compaction always has a usable script (never fires empty).
+  // script so forced compaction always has a usable script (never fires empty).
   const isBuiltin = BUILTIN_ID_SET.has(raw.builtinId);
   let script = typeof raw.script === 'string' ? raw.script.trim() : '';
   if (!script) {
@@ -127,7 +109,7 @@ function _normalizeItem(raw) {
  * Built-in rule merge (DEFAULT_COMPACTION_ITEM, builtinId:'default'):
  *   after normalization, if 'default' is missing from the list, unconditionally insert one at the front — whether
  *   disk holds undefined/[]/ or already has custom rules. This way brand-new users get it out of the box and users
- *   who deleted everything regain it on the next hydration, and the 900K forced compaction always has a usable
+ *   who deleted everything regain it on the next hydration, and forced compaction always has a usable
  *   script. Duplicate builtinIds are deduped to one; built-ins take priority over maxItems truncation.
  */
 export function normalizeCompactionConfig(raw) {
@@ -166,7 +148,7 @@ export function buildContextCompactionPayload(items) {
       const isBuiltin = BUILTIN_ID_SET.has(i?.builtinId);
       let script = typeof i.script === 'string' ? i.script.trim().slice(0, COMPACTION_DEFAULTS.maxScriptLen) : '';
       // Built-in rules persist the user's edits (not a locked canonical form), but a cleared script
-      // falls back to the built-in one so the 900K forced compaction never fires empty.
+      // falls back to the built-in one so forced compaction never fires empty.
       if (!script && isBuiltin) script = DEFAULT_COMPACTION_ITEM.script;
       const o = {
         ...(isBuiltin ? { builtinId: i.builtinId } : {}),
@@ -184,17 +166,6 @@ export function buildContextCompactionPayload(items) {
       return o;
     }).filter((o) => o.script),
   };
-}
-
-/**
- * Assemble the /compact command. Any leading `/compact` tokens already present in the script are stripped first, avoiding `/compact /compact`.
- * Returns a single command starting with `/compact` (newlines inside the script are preserved and injected as a whole via bracketed-paste).
- */
-export function buildCompactCommand(script) {
-  let s = typeof script === 'string' ? script.trim() : '';
-  // Strip leading `/compact` (repeatable, optional whitespace).
-  s = s.replace(/^(\s*\/compact\b)+/, '').replace(/^\s+/, '');
-  return s ? `/compact ${s}` : '/compact';
 }
 
 /**
@@ -259,7 +230,7 @@ function _finish(raw, max, source, ts) {
 }
 
 /**
- * Dedicated reading for 900K streaming forced compaction: only looks at sources that "can update mid-stream"; returns the latest tokens or null.
+ * Dedicated reading for legacy streaming forced compaction: only looks at sources that "can update mid-stream"; returns the latest tokens or null.
  *
  * Key difference from normalizeUsageReading — it does not look at the sdkUsage snapshot. The SDK snapshot is only pushed at turn end,
  * so mid-stream it is stale and would mask mid-stream updates of the same-source context_window (dual-Explore conclusion). Streaming
@@ -284,20 +255,9 @@ export function forceCompactTokens({ contextWindow, mainAgentUsage } = {}) {
   return null;
 }
 
-/**
- * "Post-compaction latch" decision for 900K forced compaction (pure function). After force triggers, enter the latch to prevent
- * stale pre-compaction high readings from re-interrupting during the next round / a long compaction. Only a "genuine drop" in
- * the reading clears the latch and re-arms:
- *   - the reading falls below the threshold (compaction took effect, or the window/session switched); or
- *   - a new reading appears (key changed) and its tokens are clearly below the trigger baseline (the reading is moving and has fallen back).
- * Returns true = still latched (do not trigger); false = cleared (evaluation may trigger).
- */
+// Compatibility helper for older consumers. Only an actual below-threshold reading re-arms.
 export function isForceCompactLatched(latch, reading, thresholdTokens) {
-  if (!latch) return false;
-  if (!reading) return true; // no reading during latch: stay latched, do not blindly re-trigger
-  if (reading.tokens < thresholdTokens) return false; // below threshold → clear
-  if (latch.key && reading.key && reading.key !== latch.key && reading.tokens < latch.tokens * 0.98) return false;
-  return true;
+  return !!latch && !(reading?.tokens > 0 && reading.tokens < thresholdTokens);
 }
 
 /**

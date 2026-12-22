@@ -57,7 +57,7 @@ async function buildChatView() {
         if (path.startsWith('.') || path.startsWith('/') || path.startsWith('node:')) return null;
         if (path === 'react' || path === 'react-dom' || path === 'react-dom/client' || path.startsWith('react/')) return null;
         if (path === './optimisticQueueMessage' && args.importer.endsWith('ChatView.jsx')) return null;
-        if (path === '@ccv/core/contentFilter' || path === '@ccv/core/queued-prompt') return null;
+        if (path === '@ccv/core/context-compaction' || path === '@ccv/core/contentFilter' || path === '@ccv/core/queued-prompt') return null;
         return { path, namespace: 'stub' };
       });
       build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: stub, loader: 'js' }));
@@ -138,6 +138,17 @@ afterEach(() => {
 });
 
 describe('ChatView send-now optimistic conversation behavior', () => {
+  it('keeps real prompts and hides forced continuations in both user content shapes', () => {
+    const { view } = makeView();
+    const hidden = '[cc-viewer:compact-continue] resume';
+    updateSessions(view, [{ messages: [
+      { role: 'user', content: 'work' },
+      { role: 'user', content: hidden },
+      { role: 'user', content: [{ type: 'text', text: hidden }] },
+    ], response: null }]);
+    assert.deepEqual(userTexts(view.state.allItems), ['work']);
+  });
+
   it('renders immediately, reconciles real text, and restores queue on pre-push failure', () => {
     const { view, events } = makeView();
     view.setState({ queuedMessages: [{ id: 'q1', text: 'follow up', status: 'queued', ts: 1 }] });

@@ -21,6 +21,15 @@ const ULTRA_B = '<system-reminder>\n[SCOPED INSTRUCTION] second scoped round\n</
 const WIRE_QUEUED = 'The user sent a new message while you were working:\nsteer now\n\nIMPORTANT: After completing your current task, you MUST address the user\'s message above. Do not ignore it.';
 
 describe('buildFullPromptIndex', () => {
+  it('hides compact continuations in user and queued history, including messages outside the render window', () => {
+    const marker = '[cc-viewer:compact-continue]';
+    const data = session(user('task', 't1'), user(marker + ' resume', 't2'),
+      userBlocks([text(marker + ' continue')], 't3'), system(WIRE_QUEUED.replace('steer now', marker + ' next'), 't4'));
+    data._ccvQueuedPrompts = [{ content: marker + ' restored', afterIndex: 0, _timestamp: 't5' }];
+    assert.deepEqual(buildFullPromptIndex([data]).map(item => item.display), ['task']);
+  });
+
+
   it('returns [] for missing/empty sessions (and tolerates non-array input)', () => {
     assert.deepEqual(buildFullPromptIndex(), []);
     assert.deepEqual(buildFullPromptIndex(null), []);

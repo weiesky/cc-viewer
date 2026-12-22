@@ -9,6 +9,7 @@
 // password-bearing file or losing a fork update.
 import { join, dirname } from 'node:path';
 import { mutateJson, readJsonSafe, writeJsonAtomic } from './json-store.js';
+import { isValidForceThreshold, normalizeForceThreshold } from '@ccv/core/context-compaction';
 import { mergeApprovalModalPrefs } from '@ccv/core/approval-modal-prefs';
 import { reconcileVoicePackPrefs } from './voice-pack-manager.js';
 import { LOG_DIR } from '../../findcc.js';
@@ -47,7 +48,10 @@ export async function mutatePrefs(mutator, file = getPrefsFile()) {
  */
 export function applyPrefsPatch(target, patch, { logDir = null } = {}) {
   if (!patch || typeof patch !== 'object') return target;
-  const { approvalModal: incAM, ...rest } = patch;
+  const { approvalModal: incAM, forceCompactionThreshold, ...rest } = patch;
+  if (isValidForceThreshold(forceCompactionThreshold)) {
+    target.forceCompactionThreshold = normalizeForceThreshold(forceCompactionThreshold);
+  }
   Object.assign(target, rest);
   if (incAM && typeof incAM === 'object') {
     target.approvalModal = mergeApprovalModalPrefs(target.approvalModal, incAM, {

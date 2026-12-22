@@ -11,12 +11,16 @@
 // writes go through prefs-store.mutatePrefs (locked + atomic). Admin operations on an
 // arbitrary project are loopback-gated server-side regardless of the client UI.
 import { basename } from 'node:path';
+import { normalizeForceThreshold, isValidForceThreshold } from '@ccv/core/context-compaction';
+import { listSdkSessionInstances } from '../lib/sdk-session-index.js';
+import { projectKeyForCwd } from '../lib/system-prompt-snapshots.js';
+import { listLivePtys } from '../pty-manager.js';
 import { LOG_DIR } from '../../findcc.js';
 import { reconcileVoicePackPrefs as vpReconcile } from '../lib/voice-pack-manager.js';
 import { mutatePrefs, applyPrefsPatch, readPrefsRaw } from '../lib/prefs-store.js';
 import { isAdminReq } from '../lib/is-admin.js';
 import {
-  getCurrentProjectKey, hasActiveProject, snapshotForFork, stripSensitive,
+  getCurrentProjectKey, hasActiveProject, hasFork, resolveScoped, snapshotForFork, stripSensitive,
 } from '../lib/project-prefs.js';
 
 function sendJson(res, code, obj) {
@@ -131,7 +135,53 @@ function listHandler(req, res, parsedUrl, isLocal, deps) {
   sendJson(res, 200, { projects });
 }
 
+// Unlike general UI preferences, this setting is enforced by the worker
+// owning the viewed session. Never accept a client-provided filesystem path
+// or fall back from a stale instance to another project with the same name.
+function thresholdTarget(params) {
+  const instance = params.get('instance');
+  const project = params.get('project');
+  const bound = getCurrentProjectKey();
+  if (!instance && !project) return hasActiveProject() ? bound : null;
+  const candidates = new Set();
+  for (const row of [...listSdkSessionInstances(), ...listLivePtys()]) {
+    if (instance && row.instanceKey !== instance) continue;
+    if (!row.cwd || (project && projectKeyForCwd(row.cwd) !== project)) continue;
+    candidates.add(row.cwd);
+  }
+  if (!instance && hasActiveProject() && projectKeyForCwd(bound) === project) candidates.add(bound);
+  return candidates.size === 1 ? [...candidates][0] : null;
+}
+
+async function thresholdHandler(req, res, parsedUrl, isLocal, deps) {
+  const key = thresholdTarget(parsedUrl.searchParams);
+  if (!key) return sendJson(res, 409, { error: 'unknown-or-ambiguous-project' });
+  if (key !== getCurrentProjectKey() && !isAdminReq(req, isLocal)) {
+    return sendJson(res, 403, { error: 'forbidden' });
+  }
+  const file = deps.getPrefsFile();
+  if (req.method === 'GET') {
+    const prefs = readPrefsRaw(file);
+    const projectScoped = hasFork(prefs, key);
+    const effective = projectScoped ? resolveScoped(prefs, prefs.prefsByProject[key]) : prefs;
+    return sendJson(res, 200, { projectScoped, forceCompactionThreshold: normalizeForceThreshold(effective.forceCompactionThreshold) });
+  }
+  let body;
+  try { body = await readBody(req, deps); } catch { return sendJson(res, 400, { error: 'bad-json' }); }
+  if (!isValidForceThreshold(body?.forceCompactionThreshold)) return sendJson(res, 400, { error: 'bad-threshold' });
+  // A fork may have been added or removed while the dialog was open.
+  const saved = await mutatePrefs(prefs => {
+    if (thresholdTarget(parsedUrl.searchParams) !== key || hasFork(prefs, key) !== body.projectScoped) return false;
+    const target = body.projectScoped ? prefs.prefsByProject[key] : prefs;
+    applyPrefsPatch(target, { forceCompactionThreshold: body.forceCompactionThreshold });
+    return true;
+  }, file);
+  return saved ? sendJson(res, 200, { ok: true }) : sendJson(res, 409, { error: 'scope-changed' });
+}
+
 export const projectPrefsRoutes = [
+  { method: 'GET', match: 'exact', path: '/api/project-prefs/compaction', handler: thresholdHandler },
+  { method: 'POST', match: 'exact', path: '/api/project-prefs/compaction', handler: thresholdHandler },
   { method: 'GET', match: 'exact', path: '/api/project-prefs', handler: listHandler },
   { method: 'POST', match: 'exact', path: '/api/project-prefs/toggle', handler: toggleHandler },
   { method: 'POST', match: 'exact', path: '/api/project-prefs/update', handler: updateHandler },

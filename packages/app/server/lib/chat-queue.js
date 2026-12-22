@@ -50,6 +50,8 @@ const RESCUE_AFTER_MS = 3000;     // stale-busy rescue: frontend guessed busy wh
 const SCOPE_KEYS = ['project', 'sessionId', 'instanceKey'];
 
 // Injected deps (see initChatQueue). Null until wired; every public entry no-ops safely then.
+const _autoFlows = new Map(); // exact instance -> in-memory command + continuation
+let _detachPtyInput = null;
 let _deps = null;
 let _items = [];            // [{ id, text, ts, anchor }] queued FIFO (dispatching item is NOT here)
 let _restored = [];         // [{ id, text, ts, anchor, restoredUncertain? }] items recovered from disk after a
@@ -71,6 +73,7 @@ let _restartIntent = false; // set by the restart handler before launchRestart: 
  * @param {function} deps.writeToPty — (data:string) => void
  * @param {function} deps.writeToPtySequential — (chunks:string[], onComplete:(ok:boolean)=>void, opts?) => void
  * @param {function} [deps.writeToPtySequentialFor] — anchor-routed variant (strict scheduled tasks)
+ * @param {function} [deps.onPtyInput] — subscribe to competing input by actual PTY instance
  * @param {function} deps.getPtyKind — () => 'claude' | 'shell' | null
  * @param {function} deps.isStreaming — () => boolean (per-API-call streaming flag; flickers between tool calls)
  * @param {function} deps.hasPendingApproval — () => boolean (web-visible ask/perm modal open)
@@ -84,7 +87,9 @@ let _restartIntent = false; // set by the restart handler before launchRestart: 
  *   per-view broadcast upgrade); the message itself carries `scope` when one is known.
  */
 export function initChatQueue(deps) {
+  _detachPtyInput?.();
   _deps = deps;
+  _detachPtyInput = deps?.onPtyInput?.(instanceKey => _cancelAutoFor(instanceKey, 'user-input'));
 }
 
 /** Whether initChatQueue has wired the deps (enqueue() returns null until then). */
@@ -116,8 +121,8 @@ function _persistNow(phase) {
   if (!_deps) return;
   try {
     queueStore.saveQueueStore('pty', null, {
-      items: [..._restored, ..._items],
-      dispatch: _dispatch ? { item: _dispatch.item, phase: phase || (_injecting ? 'writing' : 'selected') } : null,
+      items: [..._restored, ..._items.filter(item => !item.internal)],
+      dispatch: _dispatch && !_dispatch.item.internal ? { item: _dispatch.item, phase: phase || (_injecting ? 'writing' : 'selected') } : null,
     });
   } catch (err) { reportSwallowed('chat-queue.persist', err); }
 }
@@ -212,7 +217,7 @@ function _publicRestoredItem(item) {
 function _liveSnapshot(anchor) {
   const filter = _normalizeScope(anchor);
   const scoped = _hasScope(filter);
-  const include = (item) => !scoped || _matchesScope(item.anchor, filter);
+  const include = (item) => !item.internal && (!scoped || _matchesScope(item.anchor, filter));
   const snapshot = _items.filter(include).map((item) => _publicItem(item, 'queued'));
   if (!_dispatch || !include(_dispatch.item)) return snapshot;
   const before = _items.slice(0, _dispatch.index).filter(include).length;
@@ -263,7 +268,7 @@ function _cwdMatches(itemAnchor, viewCwd) {
  * second argument. A trigger without an id (synthetic `{ anchor }`) contributes only the scope.
  */
 function _broadcast(triggerItem, triggerStatus) {
-  if (!_deps || !_deps.broadcastWs) return;
+  if (triggerItem?.internal || !_deps || !_deps.broadcastWs) return;
   const msg = { type: 'queue-state', items: getSnapshot() };
   const scope = _scopeOf(triggerItem);
   if (scope) msg.scope = scope;
@@ -369,6 +374,7 @@ function _restoreDispatch() {
   if (!_dispatch) return false;
   const { item, index, restored } = _dispatch;
   _dispatch = null;
+  if (item.internal) { _finishAuto(item.flow, 'idle-timeout'); return true; }
   if (restored) {
     delete item._restoredOrigin;
     _restored.push(item);
@@ -395,6 +401,7 @@ function _failDispatch(item, gen, tag) {
   if (gen !== _gen || !_dispatch || _dispatch.item.id !== item.id) return;
   // A restored (restart-survivor) send-now never drops the item on a dead/failed target — it
   // returns to the parked restored list so the user can retry against a live conversation.
+  if (item.internal) { _finishAuto(item.flow, 'write-failed'); return; }
   if (_dispatch.restored) { _restoreDispatch(); return; }
   if (!_targetGone(item)) { _restoreDispatch(); return; }
   _dispatch = null;
@@ -415,6 +422,7 @@ function _failDispatch(item, gen, tag) {
  * A generation bump (clear/stop) invalidates the completion before any of the above.
  */
 function _writeDispatch(item, gen, tag) {
+  if (item.internal && !_currentAuto(item.flow)) return _finishAuto(item.flow, 'stale-target');
   // Route the inject by the enqueueing client's anchor when one was captured,
   // so a message queued while viewing project A never lands in project B's PTY.
   // strictAnchor (scheduled tasks) additionally forbids the drain path's
@@ -433,16 +441,54 @@ function _writeDispatch(item, gen, tag) {
       if (!_dispatch || _dispatch.item.id !== item.id) return;
       if (ok) {
         _dispatch = null;
+        if (item.internal === 'compact') {
+          const flow = item.flow;
+          // Legacy writers may only report completion of the whole sequence.
+          flow.submittedAt ??= Date.now();
+          flow.sent = true;
+          flow.onPhase('compacting');
+          if (flow.confirmed) _afterCompact(flow);
+          return;
+        }
+        if (item.internal === 'continue') return _finishAuto(item.flow);
         _persistNow(); // delivered — dispatch slot cleared
         _broadcast(item, 'dispatching');
         return;
       }
       _failDispatch(item, gen, tag);
-    }, { settleMs: 250 });
+    }, {
+      settleMs: 250,
+      // Existing FIFO prompts precede the continuation. Commands and explicit
+      // send-now writes are competing input and must still notify the listener.
+      queueOwned: !!item.internal || (tag === 'chat-queue.inject' && !item.text.startsWith('/')),
+      ...(item.internal && { canWrite: () => _currentAuto(item.flow) }),
+      ...(item.internal === 'compact' && { onSubmitted: () => { item.flow.submittedAt = Date.now(); } }),
+    });
   } catch (err) {
     _injecting = false;
     _failDispatch(item, gen, tag);
     reportSwallowed(tag, err);
+  }
+}
+
+function _headIdle() {
+  const item = _items[0];
+  if (!item) return false;
+  const flow = _autoFlows.get(item.anchor?.instanceKey);
+  if (!flow) {
+    // Legacy project-only queue items cannot safely bypass a same-project compact.
+    if (!item.anchor?.instanceKey && [..._autoFlows.values()].some(f =>
+      !f.confirmed && _matchesScope(f.anchor, item.anchor))) return false;
+    return _safeToInject();
+  }
+  if (!flow.confirmed || !flow.sent || _injecting) return false;
+  try {
+    if (!_currentAuto(flow)) { _finishAuto(flow, 'stale-target'); return false; }
+    return !_deps.isTurnActiveFor(flow.anchor) && !_deps.isStreamingFor(flow.anchor) &&
+      !_deps.hasPendingApproval?.() && !_deps.hasExternalInjection?.();
+  } catch (err) {
+    reportSwallowed('chat-queue.compact-probe', err);
+    return false;
   }
 }
 
@@ -454,8 +500,7 @@ function _writeDispatch(item, gen, tag) {
  */
 function _injectHead() {
   if (!_deps || _dispatch) return false;
-  if (!_safeToInject()) return false;
-  if (_items.length === 0) return false;
+  if (_items.length === 0 || !_headIdle()) return false;
   const item = _items.shift();
   const gen = _gen;
   _startDispatch(item, 0);
@@ -511,13 +556,18 @@ export function enqueue(text, anchor) {
     return null;
   }
   // The dispatch slot is still an outstanding message: count it against the cap.
-  if (_items.length + (_dispatch ? 1 : 0) >= MAX_ITEMS) {
+  if (_items.filter(item => !item.internal).length + (_dispatch && !_dispatch.item.internal ? 1 : 0) >= MAX_ITEMS) {
     // Negative ack: the frontend cleared the composer optimistically — never fail silently.
     console.warn('[chat-queue] queue full, rejecting message');
     _broadcastRejected('full', null, anchor);
     return null;
   }
   const item = _makeItem(clean, anchor);
+  // A new prompt supersedes the automatic continuation. Let a compact already
+  // in progress finish before draining this prompt, preserving FIFO order.
+  const flow = _autoFlows.get(anchor?.instanceKey);
+  if (flow?.confirmed && flow.sent) _finishAuto(flow, 'user-input');
+  else if (flow) flow.shouldContinue = false;
   _items.push(item);
   _persistNow(); // write-through: the composer already cleared, so this is the only copy
   _clearRescueTimer();
@@ -637,6 +687,9 @@ export function update(id, text, anchor) {
  * Cannot cancel bytes already written to the PTY (best-effort, ~330ms window).
  */
 export function clear(anchor) {
+  for (const flow of _autoFlows.values()) {
+    if (_matchesScope(flow.anchor, anchor)) _finishAuto(flow, 'clear');
+  }
   const filter = _normalizeScope(anchor);
   if (!_hasScope(filter)) {
     // Full clear (legacy callers and stop/start paths).
@@ -713,10 +766,15 @@ export function sendNow(id, anchor) {
     _broadcast(_dispatch.item, 'dispatching');
     return false;
   }
-  const queuedIdx = _items.findIndex((it) => it.id === id);
+  let queuedIdx = _items.findIndex((it) => it.id === id && !it.internal);
   if (queuedIdx >= 0 && !_matchesScope(_items[queuedIdx].anchor, filter)) {
     _broadcast(_items[queuedIdx], 'queued');
     return false;
+  }
+  if (queuedIdx >= 0) {
+    const item = _items[queuedIdx];
+    _cancelAutoFor(item.anchor?.instanceKey || filter.instanceKey, 'send-now');
+    queuedIdx = _items.indexOf(item); // cancelling can remove a hidden continuation
   }
   // `_dispatch` covers any send-now/drain dispatch in flight (including its ESC-delay window);
   // `_injecting` covers an in-flight paste; `_pollTimer` also covers a resume/drain poll.
@@ -756,6 +814,7 @@ export function sendRestoredNow(id, callerAnchor) {
   // Same-basename guard: refuse to send a prompt recovered for workspace A into workspace B's
   // conversation. Compared on the restart-stable absolute cwd; unknown cwd falls back to allow.
   if (!_cwdMatches(candidate.anchor, _viewCwd(callerAnchor))) { _broadcast(_publicRestoredItem(candidate), 'queued'); return false; }
+  _cancelAutoFor(callerAnchor?.instanceKey, 'send-now');
   if (_dispatch || _injecting || _pollTimer) { _broadcast(_publicRestoredItem(candidate), 'queued'); return false; }
   try { if (_deps.hasExternalInjection && _deps.hasExternalInjection()) { _broadcast(_publicRestoredItem(candidate), 'queued'); return false; } }
   catch { return false; }
@@ -832,6 +891,7 @@ function _runSendNow(item, fromIndex) {
   // just poll until it's answered, then inject.
   let pendingApproval = false;
   try { pendingApproval = !!(_deps.hasPendingApproval && _deps.hasPendingApproval()); } catch { pendingApproval = false; }
+  if (item.internal && !streaming) item.flow.shouldContinue = false;
   if (streaming && pendingApproval) {
     _pollUntilSafe(inject, restore, idleProbe);
     return true;
@@ -840,9 +900,10 @@ function _runSendNow(item, fromIndex) {
     // Interrupt the item's own session, not whichever PTY is globally active.
     const writeFocus = (data, tag) => {
       try {
+        if (item.internal && !_currentAuto(item.flow)) { _finishAuto(item.flow, 'stale-target'); return false; }
         if (item.anchor && typeof _deps.writeToPtyFor !== 'function') return false;
         const sent = item.anchor
-          ? _deps.writeToPtyFor(data, { ...item.anchor, strict: true }) !== false
+          ? _deps.writeToPtyFor(data, { ...item.anchor, strict: true, ...(item.internal && { queueOwned: true }) }) !== false
           : _deps.writeToPty(data) !== false;
         if (sent === false) {
           _failDispatch(item, gen, tag);
@@ -860,6 +921,8 @@ function _runSendNow(item, fromIndex) {
       _escTimer = null;
       if (gen !== _gen || !_dispatch || _dispatch.item.id !== item.id) return;
       if (writeFocus('\x1b', 'chat-queue.send-now.esc') === false) return;
+      // ESC does not cause a Stop hook. Release only the interrupted turn.
+      if (item.internal) _deps.clearTurnActiveFor(item.anchor);
       _pollUntilSafe(inject, restore, idleProbe);
     }, STOP_ESC_DELAY_MS);
     if (typeof _escTimer.unref === 'function') _escTimer.unref();
@@ -870,6 +933,73 @@ function _runSendNow(item, fromIndex) {
     _pollUntilSafe(inject, restore, idleProbe);
   }
   return true;
+}
+
+function _currentAuto(flow) {
+  return _autoFlows.get(flow.anchor.instanceKey) === flow && !flow.signal.aborted &&
+    flow.isCurrent() && _deps.isAutoTargetLive(flow.anchor);
+}
+
+function _cancelAutoFor(instanceKey, reason) {
+  const flow = _autoFlows.get(instanceKey);
+  if (flow) _finishAuto(flow, reason);
+}
+
+function _finishAuto(flow, reason) {
+  if (_autoFlows.get(flow.anchor.instanceKey) !== flow) return;
+  _autoFlows.delete(flow.anchor.instanceKey);
+  flow.signal.removeEventListener('abort', flow.abort);
+  _items = _items.filter(item => item.flow !== flow);
+  if (_dispatch?.item.flow === flow) {
+    _clearPollTimer();
+    _clearEscTimer();
+    _dispatch = null;
+  }
+  flow.onFinish(reason ? { ok: false, reason } : { ok: true });
+}
+
+function _afterCompact(flow) {
+  if (!_currentAuto(flow)) return _finishAuto(flow, 'stale-target');
+  if (flow.shouldContinue) {
+    _items.push({ ..._makeItem(flow.continuation, flow.anchor), internal: 'continue', flow });
+    flow.onPhase('continue-queued');
+  } else {
+    _finishAuto(flow);
+  }
+  // Slash commands may never fire Stop. Reuse the idle drain, never send a second ESC.
+  onTurnEnd();
+}
+
+export function onAutoCompactionSessionStart(payload) {
+  if (!payload || payload.agentId || payload.source !== 'compact') return;
+  const flow = _autoFlows.get(payload.instanceKey);
+  if (!flow || flow.confirmed || payload.cwd !== flow.anchor.cwd ||
+      payload.sessionId !== flow.anchor.sessionId || !Number.isFinite(payload.ts)) return;
+  // A matching hook before Return belongs to another compaction. Do not
+  // submit a second /compact or treat that hook as our success.
+  if (flow.submittedAt == null) return _finishAuto(flow, 'unrelated-compact');
+  if (payload.ts < flow.submittedAt) return;
+  if (!_currentAuto(flow)) return _finishAuto(flow, 'stale-target');
+  flow.confirmed = true;
+  _deps.clearTurnActiveFor(flow.anchor);
+  // A fast hook can beat the sequential writer's completion callback.
+  if (flow.sent) _afterCompact(flow);
+}
+
+export function startAutoCompaction(anchor, options) {
+  if (!anchor?.instanceKey || !anchor.sessionId || !anchor.project || !anchor.cwd ||
+      !_deps?.writeToPtySequentialFor || !_deps.writeToPtyFor || !_deps.clearTurnActiveFor ||
+      !_deps.isTurnActiveFor || !_deps.isStreamingFor || !_deps.isAutoTargetLive?.(anchor) ||
+      options.signal.aborted || !options.isCurrent()) return { ok: false, reason: 'invalid-target' };
+  if (_dispatch || _injecting || _pollTimer || _autoFlows.has(anchor.instanceKey) ||
+      _deps.hasExternalInjection?.() || _deps.hasPendingApproval?.()) return { ok: false, reason: 'busy' };
+  const flow = { ...options, anchor: { ...anchor, strictAnchor: true } };
+  flow.abort = () => _finishAuto(flow, 'cancelled');
+  flow.signal.addEventListener('abort', flow.abort, { once: true });
+  _autoFlows.set(anchor.instanceKey, flow);
+  const item = { ..._makeItem(sanitizeInbound(options.command), flow.anchor), internal: 'compact', flow };
+  _runSendNow(item, 0);
+  return { ok: true };
 }
 
 /**
@@ -883,8 +1013,8 @@ export function onTurnEnd() {
   if (_dispatch || _pollTimer) return;
   _clearRescueTimer();
   if (_suppressDrain) return;
-  if (_safeToInject()) { _injectHead(); return; }
-  _pollUntilSafe(() => { if (!_suppressDrain && !_dispatch) _injectHead(); }, () => { /* keep queued; next turn-end retries */ });
+  if (_headIdle()) { _injectHead(); return; }
+  _pollUntilSafe(() => { if (!_suppressDrain && !_dispatch) _injectHead(); }, () => { /* keep queued; next turn-end retries */ }, _headIdle);
 }
 
 /** Park the queue: the next turn-end(s) must not auto-drain (user pressed Stop). */
@@ -904,6 +1034,9 @@ export function onStreamingActivated() {
  *  on a self-restart/update (restartIntent set by the restart handler) the file is KEPT so
  *  the replacement process can restore the parked queue. */
 export function stop() {
+  _detachPtyInput?.();
+  _detachPtyInput = null;
+  for (const flow of _autoFlows.values()) _finishAuto(flow, 'shutdown');
   _clearRescueTimer();
   _clearPollTimer();
   _clearEscTimer();
@@ -1004,6 +1137,9 @@ export function injectResumeCommand(sessionUuid, anchor) {
   if (!_deps) return Promise.resolve({ ok: false, reason: 'no-deps' });
   const uuid = sanitizeInbound(String(sessionUuid == null ? '' : sessionUuid)).trim();
   if (!RESUME_UUID_RE.test(uuid)) return Promise.resolve({ ok: false, reason: 'bad-uuid' });
+  for (const flow of _autoFlows.values()) {
+    if (_matchesScope(flow.anchor, anchor)) _finishAuto(flow, 'switch');
+  }
   return _injectTextWhenIdle(`/resume ${uuid}`, anchor);
 }
 
@@ -1044,6 +1180,7 @@ export function injectCommand(text, anchor) {
     // a parked restored (restart-survivor) bubble must NOT permanently block compaction.
     const qlen = _liveSnapshot(a).length;
     if (qlen > 0) { resolve({ ok: false, reason: 'busy' }); return; }
+    _cancelAutoFor(a.instanceKey, 'manual-compact');
     resolve(_injectTextWhenIdle(clean, a, { strict: true }));
   });
 }

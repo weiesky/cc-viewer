@@ -59,6 +59,7 @@ import { setProxyStatsListener, setSlowUpstreamListener } from './lib/proxy/prox
 import * as imCore from './lib/im/im-bridge-core.js';
 import * as imProcMgr from './lib/im/im-process-manager.js';
 import * as chatQueue from './lib/chat-queue.js';
+import { createAutoCompaction } from './lib/auto-compaction.js';
 import { createCompactInjectGuard } from './lib/compact-inject-guard.js';
 import { reportSwallowed } from './lib/error-report.js';
 import { takeInheritedAccessToken } from './lib/access-token.js';
@@ -877,6 +878,14 @@ const deps = {
   // SessionStart hook notify → conversation-switch signal (in-terminal
   // /resume). The source gate + V2Writer re-bind live in the interceptor.
   onSessionStartNotify: markSessionStart,
+  onCompactionTargetClosed: instanceKey => autoCompaction.cancel({ instanceKey }, 'closed', true),
+  onAutoCompactionSessionStart: payload => {
+    if (isSdkMode || !payload?.instanceKey || payload.agentId) return;
+    if (payload.source === 'compact') chatQueue.onAutoCompactionSessionStart(payload);
+    else if (['clear', 'startup', 'resume'].includes(payload.source)) {
+      autoCompaction.cancel({ instanceKey: payload.instanceKey }, payload.source, true);
+    }
+  },
   // Task checklist (task-bridge.js → /api/task-event): apply to the shared
   // in-memory reducer, then debounce-broadcast a full snapshot over SSE.
   // UserPromptSubmit events reset the list inside the reducer, so the same
@@ -1926,7 +1935,7 @@ function registerUpgradeRoute(httpServer, name, match, handle) {
 async function setupTerminalWebSocket(httpServer) {
   try {
     const { WebSocketServer } = await import('ws');
-    const { writeToPty, writeToPtySequential, writeToPtyFor, writeToPtySequentialFor, resizePty, onPtyData, onPtyExit, getPtyState, getPtyKind, getPtyKindFor, getOutputBuffer, getCurrentWorkspace, spawnShell, findSafeSliceStart, attachPtyFor, listLivePtys } = await import('./pty-manager.js');
+    const { writeToPty, writeToPtySequential, writeToPtyFor, writeToPtySequentialFor, resizePty, onPtyData, onPtyExit, onPtyInput, getPtyState, getPtyKind, getPtyKindFor, getOutputBuffer, getCurrentWorkspace, spawnShell, findSafeSliceStart, attachPtyFor, listLivePtys } = await import('./pty-manager.js');
     const {
       spawnScratch,
       writeScratch,
@@ -1987,6 +1996,29 @@ async function setupTerminalWebSocket(httpServer) {
     // sdk-manager owns its own queue there, so init is skipped entirely.
     if (!isSdkMode) {
       chatQueue.initChatQueue({
+        // A user can type while a busy retry is still outside the PTY queue.
+        onPtyInput: listener => onPtyInput(instanceKey => {
+          if (!instanceKey) return;
+          autoCompaction.cancel({ instanceKey }, 'user-input');
+          listener(instanceKey);
+        }),
+        isAutoTargetLive: anchor => {
+          const target = listLivePtys().find(pty => pty.instanceKey === anchor.instanceKey);
+          if (!target || target.ptyKind !== 'claude' || target.sessionId !== anchor.sessionId ||
+              normalizeSessionCwd(target.cwd) !== normalizeSessionCwd(anchor.cwd) ||
+              projectKeyForCwd(target.cwd) !== anchor.project) return false;
+          const sc = _autoPtyScope(anchor);
+          const key = scopeKeyOf(sc.project, sc.instance);
+          const tag = _turnSessionIdByScope.get(key);
+          // The bound bucket can be shared by twins. Never interrupt a sibling.
+          return !turnStateFor(key).active || !tag || tag === anchor.sessionId;
+        },
+        clearTurnActiveFor: anchor => {
+          const sc = _autoPtyScope(anchor);
+          const tag = _turnSessionIdByScope.get(scopeKeyOf(sc.project, sc.instance));
+          if (!tag || tag === anchor.sessionId) _setTurnActive(false, null, sc, 'interrupted');
+          _clearTurnActiveForSession(anchor.sessionId, 'interrupted');
+        },
         writeToPty,
         writeToPtyFor,
         writeToPtySequential,
@@ -3286,7 +3318,7 @@ async function setupTerminalWebSocket(httpServer) {
             const project = (typeof msg.project === 'string' && msg.project) ? msg.project : null;
             const instanceKey = (typeof msg.instanceKey === 'string' && msg.instanceKey) ? msg.instanceKey : null;
             const anchor = (project || instanceKey) ? { project: project || undefined, instanceKey: instanceKey || undefined } : null;
-            // 900K forced compaction: the only path allowed to inject mid-stream (interrupts the current session). Other sources never inject mid-stream.
+            // Legacy force injection: the only path allowed to inject mid-stream (interrupts the current session). Other sources never inject mid-stream.
             const isForce = msg.force === true;
             if (!reqId || !/^\/compact(\s|$)/.test(text) || text.length > 20000) { reply({ reqId, ok: false, reason: 'bad-text' }); return; }
             if (!anchor) { reply({ reqId, ok: false, reason: 'no-anchor' }); return; }
@@ -3301,7 +3333,7 @@ async function setupTerminalWebSocket(httpServer) {
               if (!gate) { reply({ reqId, ok: false, reason: 'session-inactive' }); return; }
               resolvedInstance = gate.instanceKey || instanceKey;
               // Atomic gate: idle + no turn in flight + no pending approval + empty queue; otherwise reply busy so the frontend retries next turn.
-              // 900K forced compaction skips the idle gate (it exists precisely to interrupt a busy current turn).
+              // Legacy force injection skips the idle gate (it exists precisely to interrupt a busy current turn).
               if (!isForce && !gate.idle) { reply({ reqId, ok: false, reason: 'busy' }); return; }
             } else {
               // PTY mode: target liveness precheck (a dead target is rejected immediately, no polling). Use the module-level
@@ -3346,7 +3378,7 @@ async function setupTerminalWebSocket(httpServer) {
             };
 
             if (isSdkMode) {
-              // 900K forced compaction: enqueue + immediate send-now (once the current turn is interrupted, drain pushes out /compact).
+              // Legacy force injection: enqueue + immediate send-now (once the current turn is interrupted, drain pushes out /compact).
               if (isForce) {
                 if (!_sdkForceSendUserMessage) { finishFail('no-deps'); return; }
                 try {
@@ -3392,7 +3424,7 @@ async function setupTerminalWebSocket(httpServer) {
               }
               finishOk();
             } else {
-              // 900K forced compaction (PTY): enqueue + sendNow — write focus-in+ESC to interrupt the current generation,
+              // Legacy force injection (PTY): enqueue + sendNow — write focus-in+ESC to interrupt the current generation,
               // poll for idle, then bracketed-paste /compact. Never a blind write (on failure requeue; frontend ack failure is retryable).
               if (isForce) {
                 try {
@@ -3420,6 +3452,8 @@ async function setupTerminalWebSocket(httpServer) {
             // no longer emits its own streaming_status.
             if (isSdkMode && _sdkInterruptTurn) {
               const anchor = ((typeof msg.project === 'string' && msg.project) || (typeof msg.instanceKey === 'string' && msg.instanceKey)) ? { project: msg.project, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined } : undefined;
+              const instanceKey = _sdkGetTurnGate?.(anchor)?.instanceKey;
+              if (instanceKey) autoCompaction.cancel({ instanceKey }, 'stop');
               const cancelled = _sdkInterruptTurn(anchor) || [];
               _broadcastApprovalCloses(cancelled, 'Turn interrupted');
             } else {
@@ -3523,12 +3557,23 @@ async function setupTerminalWebSocket(httpServer) {
           } else if (msg.type === 'queue-clear') {
             // Session/workspace switch: drop the parked queue WITHOUT interrupting a running
             // turn. (Stop semantics live elsewhere: PTY queue-suppress, SDK sdk-interrupt.)
-            if (isSdkMode) {
-              if (_sdkClearQueued) { const qAnchor = ((typeof msg.project === 'string' && msg.project) || (typeof msg.instanceKey === 'string' && msg.instanceKey)) ? { project: msg.project, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined } : undefined; try { _sdkClearQueued(qAnchor); } catch (err) { reportSwallowed('server.queue-clear', err); } }
-            } else {
-              const qAnchor = { project: typeof msg.project === 'string' ? msg.project : undefined, sessionId: typeof msg.sessionId === 'string' ? msg.sessionId : undefined, instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined };
-              try { chatQueue.clear(qAnchor.project || qAnchor.sessionId || qAnchor.instanceKey ? qAnchor : undefined); } catch (err) { reportSwallowed('server.queue-clear', err); }
-            }
+            const qAnchor = {
+              project: typeof msg.project === 'string' ? msg.project : undefined,
+              instanceKey: typeof msg.instanceKey === 'string' ? msg.instanceKey : undefined,
+              sessionId: typeof msg.sessionId === 'string' ? msg.sessionId : undefined,
+            };
+            // Also revoke a pending setImmediate / busy retry before it owns a queue slot.
+            try {
+              if (isSdkMode) {
+                const anchor = qAnchor.project || qAnchor.instanceKey ? qAnchor : undefined;
+                const instanceKey = _sdkGetTurnGate?.(anchor)?.instanceKey;
+                if (instanceKey) autoCompaction.cancel({ instanceKey }, 'clear');
+                _sdkClearQueued?.(anchor);
+              } else {
+                autoCompaction.cancel(qAnchor, 'clear');
+                chatQueue.clear(qAnchor.project || qAnchor.sessionId || qAnchor.instanceKey ? qAnchor : undefined);
+              }
+            } catch (err) { reportSwallowed('server.queue-clear', err); }
           } else if (msg.type === 'queue-suppress') {
             // PTY Stop pressed: park the queue — the coming turn-end must not auto-drain it.
             // (SDK mode handles this inside sdk-manager.interruptTurn; no PTY queue exists.)
@@ -3560,6 +3605,9 @@ async function setupTerminalWebSocket(httpServer) {
               // Web Stop = user interrupt: the loop ends NOW (no Stop hook fires on
               // interrupt), so emit the immediate agent_loop_end alongside the clear.
               _setTurnActive(false, null, qScope, 'interrupted');
+              const target = msg.instanceKey ? { instanceKey: msg.instanceKey }
+                : msg.sessionId ? { sessionId: msg.sessionId } : { project: msg.project || _projectName };
+              if (target.instanceKey || target.sessionId || target.project) autoCompaction.cancel(target, 'stop');
               // Plan C follow-through (2026-12): the interrupt's view scope can be
               // PROJECT-LEVEL while Plan C made the twin's START instance-keyed —
               // qScope above then misses the lit bucket, which would stay active until
@@ -4343,6 +4391,7 @@ export function stopViewer() {
 // rising-edge cancel). Shared by _doStop and workspacesStop so both stop
 // paths reap the same set.
 export function resetScopeRuntime() {
+  autoCompaction.stop();
   _lastSdkActive = false;
   _lastCliActiveByScope.clear();
   _turnSessionIdByScope.clear();
@@ -4369,6 +4418,7 @@ async function _doStop() {
   _cancelAllPendingTurnEndBroadcasts();
   // Drop chat-queue timers (rescue / idle poll) so a stop/start cycle never injects a stale
   // queued message into a fresh PTY session.
+  autoCompaction.stop();
   try { chatQueue.stop(); } catch { /* best-effort */ }
   try { stopScheduledTaskScheduler(); } catch { /* best-effort */ }
   _clearTurnActiveHeartbeat();
@@ -4619,7 +4669,7 @@ export function setSdkCancelApproval(fn) { _sdkCancelApproval = fn; }
 let _sdkSendUserMessage = null;
 export function setSdkSendUserMessage(fn) { _sdkSendUserMessage = fn; }
 
-/** Reference to sdk-manager's forceSendUserMessage (set by cli.js after import) — 900K forced compaction. */
+/** Reference to sdk-manager's forceSendUserMessage (set by cli.js after import) — Legacy force injection. */
 let _sdkForceSendUserMessage = null;
 export function setSdkForceSendUserMessage(fn) { _sdkForceSendUserMessage = fn; }
 
@@ -4659,6 +4709,45 @@ export function setSdkGetTurnGate(fn) { _sdkGetTurnGate = fn; }
 
 /** Per-scope dedupe for context-compaction injects (one confirm → one `/compact`). */
 const compactInjectGuard = createCompactInjectGuard();
+let _sdkStartAutoCompaction = null;
+export function setSdkStartAutoCompaction(fn) { _sdkStartAutoCompaction = fn; }
+
+function _autoPtyScope({ project, cwd, instanceKey }) {
+  return normalizeProducerScope({ project, cwd, instance: instanceKey }, _projectName || '', process.env.CCV_PROJECT_DIR || process.cwd());
+}
+
+const autoCompaction = createAutoCompaction({
+  guard: compactInjectGuard,
+  isCurrent: anchor => _v2Writer.currentSidForInstance(anchor.instanceKey) === anchor.sessionId,
+  start(anchor, options) {
+    if (!isSdkMode) return chatQueue.startAutoCompaction(anchor, options);
+    if (!_sdkStartAutoCompaction) return { ok: false, reason: 'sdk-unavailable' };
+    const result = _sdkStartAutoCompaction(anchor, options);
+    if (result.cancelled?.length) _broadcastApprovalCloses(result.cancelled, 'Turn interrupted');
+    return result;
+  },
+  onInjected({ project, instanceKey }) {
+    broadcastWsMessage({ type: 'context-compaction-injected', project, instanceKey, ts: Date.now() });
+  },
+  onFailure({ instanceKey }, reason, flowId) {
+    console.warn('[auto-compaction] %s #%d: %s', instanceKey, flowId, reason);
+  },
+});
+
+if (!process.env.CCV_IM_PLATFORM) {
+  _v2Writer.setOnMainUsage(event => {
+    if (isSdkMode) {
+      event.turnId = _sdkGetTurnGate?.(event)?.turnId;
+      const snap = _sdkGetContextUsageSnapshot?.(event);
+      if (snap?.instanceKey === event.instanceKey && snap.sessionId === event.sessionId &&
+          snap.cwd === event.cwd && snap.usage?.model === event.model) {
+        const size = snap.usage.maxTokens || snap.usage.rawMaxTokens;
+        if (Number.isSafeInteger(size) && size > 0) event.sdkWindow = size;
+      }
+    }
+    autoCompaction.observe(event);
+  });
+}
 
 /** Reference to sdk-manager's getSdkTaskSnapshot (set by cli.js after import). */
 let _sdkGetSdkTaskSnapshot = null;

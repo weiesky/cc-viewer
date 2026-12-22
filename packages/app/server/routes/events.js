@@ -111,6 +111,8 @@ function sessionStartNotify(req, res, parsedUrl, isLocal, deps) {
     }
     try { deps.onSessionStartNotify(payload); }
     catch (err) { reportSwallowed('session-start-notify.dispatch', err); }
+    try { deps.onAutoCompactionSessionStart?.(payload); }
+    catch (err) { reportSwallowed('session-start-notify.auto-compaction', err); }
     // Task-checklist boundary: reset on main-agent startup/clear, skipped for
     // subagent events (payload.agentId). Separate deps callback so it is never
     // swallowed by markSessionStart's source early-return.

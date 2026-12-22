@@ -22,7 +22,7 @@ import { resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap } from
 import { applyAvatarAnimationTargets } from '../../utils/avatarAnimationPostPass';
 import { mergeToolRuns } from '../../utils/toolRunMerge';
 import { buildResponseThinkingIndex, buildSessionThinkingDisplay, filterDisplayedResponseThinking } from '../../utils/responseThinking';
-import { isCcvRetryPrompt } from '../../utils/ccvMarkers';
+import { isCcvControlPrompt } from '../../utils/ccvMarkers';
 import { isSystemText, classifyUserContent, isMainAgent, isTeammate, resolveTeammateNames, extractDisplayText, isUltraplanText } from '@ccv/core/contentFilter';
 import { extractQueuedPromptWireMessage, queuedPromptDisplayText } from '@ccv/core/queued-prompt';
 import { queuedPromptsAfterIndex, queuedPromptsSignature } from './queuedPromptDisplay';
@@ -64,12 +64,6 @@ import ContextCompactionBar from './ContextCompactionBar';
 import CompactionSettingsModal from '../common/CompactionSettingsModal';
 import {
   COMPACTION_DEFAULTS,
-  DEFAULT_COMPACTION_ITEM,
-  FORCE_COMPACT_THRESHOLD_TOKENS,
-  FORCE_COMPACT_CHECK_INTERVAL_MS,
-  FORCE_COMPACT_COOLDOWN_MS,
-  forceCompactTokens,
-  isForceCompactLatched,
   normalizeCompactionConfig,
   buildCompactCommand,
   normalizeUsageReading,
@@ -566,10 +560,6 @@ class ChatView extends React.Component {
     this._compactionCheckpointTimer = null; // settle/reading-wait timer after turn end
     this._compactionBarTimer = null;   // confirm bar 90s timeout
     this._compactionAckTimer = null;   // injection 10s ack timeout
-    // 900K streaming forced compaction: periodically evaluate the context_window reading during streaming; above the threshold, interrupt immediately + inject the default script.
-    this._forceCompactTimer = null;    // streaming evaluation timer
-    this._forceCompactLastFiredAt = 0; // last forced trigger timestamp (no second forced trigger within the cooldown window)
-    this._forceCompactLatch = null;    // post-compaction latch {tokens,key}: do not re-trigger until the reading genuinely drops
     // Last sessionId seen on the VIEWED workspace's sdk-session-state frame — drives the
     // same-workspace /clear/resume tracker reset. Per-view state: a view switch nulls it
     // so the new view's first frame seeds it instead of comparing against another view's.
@@ -1004,12 +994,10 @@ class ChatView extends React.Component {
       // clickable only after this turn ends and the session is idle. The injecting state is finalized by ack/sdk-compact.
       markTurnStart(this._compaction);
       this._clearCompactionCheckpoint();
-      this._startForceCompactWatch(); // 900K streaming force: evaluate context_window while the turn is running
     }
     // Compaction trigger: turn end (falling edge). Evaluate only on a real end — fake falling edges from view switches/attach are
     // caught by _compactionArmed() (attachedSid/isLocalLog/cliMode gates) and the viewKey check.
     if (prevProps.turnActive && !this.props.turnActive) {
-      this._stopForceCompactWatch(); // 900K force: stop as soon as the turn ends (turn-end decisions go through the normal checkpoint)
       this._onCompactionTurnEnd();
     }
     // Sharding (2026-11): a "load earlier history" prepend landed. Under the fold anchor
@@ -1130,12 +1118,7 @@ class ChatView extends React.Component {
       // machine (viewKey change), preventing the old view's anchor/readings from wrongly injecting into the new session.
       this._clearCompactionCheckpoint();
       this._clearCompactionAckTimer();
-      this._stopForceCompactWatch();
       this._compactionSdkUsage = null;
-      // The 900K latch/cooldown belong to the previous workspace/instance too: a latch armed on view A
-      // must not suppress view B's forced compaction (review P2-1 / correctness P3-8).
-      this._forceCompactLatch = null;
-      this._forceCompactLastFiredAt = 0;
       if (this.state.compactionBar) this._closeCompactionBar();
       resetTriggerState(this._compaction, { viewKey: this._compactionViewKey() });
       // The slow-upstream toast belongs to the workspace that emitted it. Destroy
@@ -1733,7 +1716,6 @@ class ChatView extends React.Component {
     this._clearCompactionCheckpoint();
     this._clearCompactionBarTimer();
     this._clearCompactionAckTimer();
-    this._stopForceCompactWatch();
     this._compaction.pendingInject = null;
     // 缓发超时 timer + 残留上传占位的 objectURL 清扫(卸载中 drain/超时回调已各自 _unmounted 守卫)。
     clearTimeout(this._sendDeferTimer);
@@ -2350,8 +2332,10 @@ class ChatView extends React.Component {
     const renderedMessages = [];
     const appendQueuedPrompts = (afterIndex) => {
       for (const prompt of queuedPromptsAfterIndex(queuedPrompts, afterIndex)) {
+        const text = queuedPromptDisplayText(prompt.content);
+        if (isCcvControlPrompt(text)) continue;
         renderedMessages.push(
-          <ChatMessage key={`${keyPrefix}-transcript-${prompt._ccvSourceId}`} role="user" text={queuedPromptDisplayText(prompt.content)} lang={this.props.lang} timestamp={prompt._timestamp || null} userProfile={userProfile} isHistoryLog={isHistoryLog} />
+          <ChatMessage key={`${keyPrefix}-transcript-${prompt._ccvSourceId}`} role="user" text={text} lang={this.props.lang} timestamp={prompt._timestamp || null} userProfile={userProfile} isHistoryLog={isHistoryLog} />
         );
       }
     };
@@ -2397,9 +2381,9 @@ class ChatView extends React.Component {
             }
             // 渲染普通用户文本块
             for (let ti = 0; ti < textBlocks.length; ti++) {
-              // A synthetic [cc-viewer:retry] continue prompt is session history the model
+              // A synthetic continuation is session history the model
               // reads, not a user bubble — hide it (transcript/request panel keep it).
-              if (isCcvRetryPrompt(textBlocks[ti].text)) continue;
+              if (isCcvControlPrompt(textBlocks[ti].text)) continue;
               const isPlan = /Implement the following plan:/i.test(textBlocks[ti].text || '');
               renderedMessages.push(
                 <ChatMessage key={`${keyPrefix}-user-${mi}-${ti}`} role={isPlan ? 'plan-prompt' : 'user'} text={textBlocks[ti].text} isUltraplan={!isPlan && ultraplan} lang={this.props.lang} timestamp={ts} userProfile={userProfile} modelInfo={modelInfo} requestIndex={hasViewRequest ? reqIdx : undefined} onViewRequest={hasViewRequest ? onViewRequest : undefined} isHistoryLog={isHistoryLog} />
@@ -2460,7 +2444,7 @@ class ChatView extends React.Component {
             }
           } else {
             const dispText = extractDisplayText(content);
-            if (dispText && !isCcvRetryPrompt(dispText)) { // hide the synthetic [cc-viewer:retry] prompt
+            if (dispText && !isCcvControlPrompt(dispText)) { // hide the synthetic continue prompt
               const isPlan = /Implement the following plan:/i.test(dispText);
               const ultra = !isPlan && isUltraplanText(content);
               renderedMessages.push(
@@ -2504,7 +2488,7 @@ class ChatView extends React.Component {
         // stays byte-faithful in the request store and detail views.
         const queuedPrompt = extractQueuedPromptWireMessage(msg);
         if (queuedPrompt) {
-          renderedMessages.push(
+          if (!isCcvControlPrompt(queuedPrompt.content)) renderedMessages.push(
             <ChatMessage key={`${keyPrefix}-queued-${mi}`} role="user" text={queuedPrompt.content} lang={this.props.lang} timestamp={ts} userProfile={userProfile} modelInfo={modelInfo} requestIndex={hasViewRequest ? reqIdx : undefined} onViewRequest={hasViewRequest ? onViewRequest : undefined} isHistoryLog={isHistoryLog} />
           );
           continue;
@@ -4591,8 +4575,6 @@ class ChatView extends React.Component {
   _compactionViewKey = () => `${this.props.viewProject || this.props.projectName || ''}|${this.props.viewInstance || ''}|${this.props.attachedSid || ''}`;
 
   // Reverse-scan props.requests for the freshest mainAgent request carrying a usage object.
-  // Shared by _collectCompactionReading (turn-end checkpoint) and _evaluateForceCompact (900K
-  // streaming check) so the two never drift. Returns { usage, ts } or null.
   _latestMainAgentUsage = () => {
     const reqs = this.props.requests;
     if (!Array.isArray(reqs)) return null;
@@ -4620,67 +4602,6 @@ class ChatView extends React.Component {
     return normalizeUsageReading({ sdkUsage, sdkTs, contextWindow, mainAgentUsage });
   };
 
-  // 900K streaming forced compaction: start periodic evaluation on the turnActive rising edge, stop on the falling edge.
-  // Mid-stream only context_window (SSE) updates along the way, so the reading goes through forceCompactTokens (ignores the stale SDK snapshot).
-  _startForceCompactWatch = () => {
-    this._stopForceCompactWatch();
-    if (!this._compactionArmed()) return;
-    this._forceCompactTimer = setInterval(() => {
-      if (this._unmounted) { this._stopForceCompactWatch(); return; }
-      this._evaluateForceCompact();
-    }, FORCE_COMPACT_CHECK_INTERVAL_MS);
-  };
-
-  _stopForceCompactWatch = () => {
-    if (this._forceCompactTimer) { clearInterval(this._forceCompactTimer); this._forceCompactTimer = null; }
-  };
-
-  // Each evaluation: take the latest context_window reading; ≥ 900K and not latched/cooling → force interrupt + inject the default script.
-  _evaluateForceCompact = () => {
-    if (!this._compactionArmed()) return;
-    // Single slot: an injection already in flight (forced or normal) means no re-trigger.
-    if (this._compaction.pendingInject) return;
-    // Cooldown window: after one force, no second force within FORCE_COMPACT_COOLDOWN_MS (interrupt+compaction itself takes time).
-    if (Date.now() - this._forceCompactLastFiredAt < FORCE_COMPACT_COOLDOWN_MS) return;
-    // Take the latest reading visible mid-stream: context_window first, request fallback (ignore the /clear lock period).
-    if (this.props.contextBarLocked === true) return;
-    const contextWindow = this.props.contextWindow || null;
-    const last = this._latestMainAgentUsage();
-    const reading = forceCompactTokens({ contextWindow, mainAgentUsage: last ? last.usage : null });
-    if (!reading) return;
-    // Reading dropped below the threshold → the latch (if any) has served its purpose; clear it so a
-    // later rise can trigger again. This MUST run before the threshold early-return, otherwise the
-    // latch can never be cleared (the <900K branch that clears it would be unreachable) and 900K
-    // becomes a one-shot safety net (review P0-1 / security P1-1).
-    if (reading.tokens < FORCE_COMPACT_THRESHOLD_TOKENS) { this._forceCompactLatch = null; return; }
-    // Post-compaction latch: once triggered, do not interrupt again while the reading has not genuinely dropped (still the stale
-    // pre-compaction high reading); prevents "being repeatedly interrupted by the same old reading in the next round / during a long
-    // compaction after compaction" (review P0). Only a reading below the threshold or a new reading with a clear drop clears it.
-    if (isForceCompactLatched(this._forceCompactLatch, reading, FORCE_COMPACT_THRESHOLD_TOKENS)) return;
-    // Trigger forced compaction: use the CURRENT saved script of the built-in default rule (the
-    // user may have edited it — 900K uses whatever the default rule currently holds, never empty),
-    // Note: 900K is the last-resort safety net against context overflow, so it is NOT gated on the
-    // rule's `enabled` flag — disabling the rule only stops its threshold reminder, not this fallback.
-    // falling back to the built-in script if somehow absent.
-    const items = Array.isArray(this.state.compactionItems) ? this.state.compactionItems : [];
-    const defaultRule = items.find((i) => i && i.builtinId === 'default');
-    const script = (defaultRule && typeof defaultRule.script === 'string' && defaultRule.script.trim())
-      ? defaultRule.script
-      : DEFAULT_COMPACTION_ITEM.script;
-    const sent = this._dispatchCompaction({
-      index: -1,
-      item: { script },
-      source: 'force',
-      force: true,
-      anchor: this._terminalAnchor(),
-    });
-    // Only after a real send: arm cooldown + latch (recording the reading fingerprint at trigger time); an early guard return does not waste the cooldown.
-    if (sent) {
-      this._forceCompactLastFiredAt = Date.now();
-      this._forceCompactLatch = { tokens: reading.tokens, key: reading.key };
-    }
-  };
-
   // Called at real turn-end boundaries (turnActive falling edge). Evaluate once with a fresh reading after settle; when the reading
   // is not yet available, or is the same one already evaluated in the previous round (stale), wait up to freshnessWaitMs for the
   // next new reading — the freshness fingerprint (lastCountedKey) prevents acting on an already-evaluated stale snapshot.
@@ -4689,9 +4610,6 @@ class ChatView extends React.Component {
     const viewKey = this._compactionViewKey();
     if (this._compaction.viewKey !== viewKey) {
       resetTriggerState(this._compaction, { viewKey });
-      // viewKey changed → the latch/cooldown belong to the previous view; clear them too.
-      this._forceCompactLatch = null;
-      this._forceCompactLastFiredAt = 0;
     }
     // Turn advance: completedTurns+1 and per-turn release of due cooldowns/deferrals. Call unconditionally (reading-independent),
     // otherwise when readings are stale / a bar is showing, deferrals are never released per-turn (review P0-4).
@@ -4802,14 +4720,10 @@ class ChatView extends React.Component {
 
   // Unified send kernel: all three sources (user / countdown / auto) go through here (single-slot guard + ack ownership).
   // source: 'user' user click | 'countdown' countdown expired | 'auto' automatic execution.
-  // Returns true when the inject frame was actually put on the wire (callers use this to only
-  // arm cooldown/latch AFTER a real send, not when an early guard returned without sending).
-  _dispatchCompaction = ({ index, item, source, reading, anchor, bar, force }) => {
+  _dispatchCompaction = ({ index, item, source, reading, anchor, bar }) => {
     if (this._compaction.pendingInject) return false; // single slot: abandon this attempt if in flight (warn for user, silent for auto/countdown)
     const isUser = source === 'user';
-    const isForce = force === true || source === 'force';
-    // 900K forced compaction: the only path allowed to inject mid-stream (interrupts the current session). Other sources never inject mid-stream.
-    if (!isForce && (this.props.turnActive || this.props.isStreaming)) {
+    if (this.props.turnActive || this.props.isStreaming) {
       if (isUser) { try { message.warning(t('ui.contextCompaction.bar.busy')); } catch {} }
       return false; // never inject mid-stream; auto silently gives up (reevaluate next round)
     }
@@ -4833,9 +4747,6 @@ class ChatView extends React.Component {
       // Ack timeout is treated as a failure (circuit-breaker counting).
       const open = markInjectFailed(this._compaction, index);
       this._closeCompactionBar();
-      // A timed-out force inject must not stay latched either (review P0-1).
-      this._forceCompactLatch = null;
-      this._forceCompactLastFiredAt = 0;
       try { message.warning(t(open ? 'ui.contextCompaction.circuitOpen' : 'ui.contextCompaction.bar.failed')); } catch {}
     }, COMPACTION_DEFAULTS.ackTimeoutMs);
     try {
@@ -4844,7 +4755,6 @@ class ChatView extends React.Component {
         reqId,
         text,
         project: a.project,
-        ...(isForce ? { force: true } : {}),
         ...(a.instanceKey ? { instanceKey: a.instanceKey } : {}),
         ...(a.sessionId ? { sessionId: a.sessionId } : {}),
       }));
@@ -4907,11 +4817,6 @@ class ChatView extends React.Component {
       // Retryable: not counted as a failure, no cooldown; the confirm bar is kept and shows again next round.
       markInjectBusy(this._compaction);
       this._closeCompactionBar();
-      // Force injection that failed to land must NOT stay latched — otherwise one failed/busy attempt
-      // permanently disables the 900K safety net (review P0-1 / security P1-1). Clear the latch + cooldown
-      // so the next evaluation can retry.
-      this._forceCompactLatch = null;
-      this._forceCompactLastFiredAt = 0;
       if (!isAutoSource) { try { message.warning(t('ui.contextCompaction.bar.busy')); } catch {} }
       return;
     }
@@ -4919,15 +4824,11 @@ class ChatView extends React.Component {
       // Early routing failure (may arrive right after an optimistic ok): revoke the applied cooldown and explicitly report the failure.
       markInjectRolledBack(this._compaction, pending ? pending.index : undefined);
       this._closeCompactionBar();
-      this._forceCompactLatch = null;
-      this._forceCompactLastFiredAt = 0;
       try { message.warning(t('ui.contextCompaction.bar.failed')); } catch {}
       return;
     }
     const open = markInjectFailed(this._compaction, pending ? pending.index : undefined);
     this._closeCompactionBar();
-    this._forceCompactLatch = null;
-    this._forceCompactLastFiredAt = 0;
     try { message.warning(t(open ? 'ui.contextCompaction.circuitOpen' : 'ui.contextCompaction.bar.failed')); } catch {}
   };
 
@@ -4941,9 +4842,6 @@ class ChatView extends React.Component {
     if (inst && msg.instanceKey !== inst) return;
     this._clearCompactionAckTimer();
     this._compaction.pendingInject = null;
-    // Another end already injected: this end also enters force cooldown + latch, preventing its own 2s evaluator from reading the stale pre-compaction reading and forcing again (multi-tab chaining).
-    this._forceCompactLastFiredAt = Date.now();
-    this._forceCompactLatch = { tokens: FORCE_COMPACT_THRESHOLD_TOKENS, key: null };
     markExternalCompaction(this._compaction, (this.state.compactionItems || []).filter(i => i && i.enabled !== false));
     this._closeCompactionBar();
   };
@@ -4952,9 +4850,6 @@ class ChatView extends React.Component {
   _onExternalCompaction = () => {
     this._clearCompactionAckTimer();
     this._compaction.pendingInject = null;
-    // Same as above: enter force cooldown + latch.
-    this._forceCompactLastFiredAt = Date.now();
-    this._forceCompactLatch = { tokens: FORCE_COMPACT_THRESHOLD_TOKENS, key: null };
     markExternalCompaction(this._compaction, (this.state.compactionItems || []).filter(i => i && i.enabled !== false));
     this._closeCompactionBar();
   };
@@ -7298,8 +7193,9 @@ class ChatView extends React.Component {
         open={this.state.compactionModalVisible}
         onClose={() => this.setState({ compactionModalVisible: false })}
         items={this.state.compactionItems || []}
+        viewProject={this.props.viewProject} viewInstance={this.props.viewInstance}
         onItemsChange={(items) => this.setState({ compactionItems: items })}
-        onSave={(payload) => { const fn = this.props.onUpdatePreferences; if (fn) fn(payload); }}
+        onSave={(payload) => { const fn = this.props.onUpdatePreferences; return fn ? fn(payload) : null; }}
         autoCompactThreshold={(this._compactionSdkUsage && this._compactionSdkUsage.usage && this._compactionSdkUsage.usage.autoCompactThreshold) || null}
       />
       <ScheduleTaskModal
