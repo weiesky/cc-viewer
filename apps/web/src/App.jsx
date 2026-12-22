@@ -631,7 +631,7 @@ class App extends AppBase {
             own inline Spin + byte progress (ChatView loadingProgress prop). */}
         {/* 桌面分区拖拽反馈:不再渲染全屏 overlay;dragZone 写到 Layout 属性上,
             各响应区(对话+终端)的遮罩由 CSS 按该属性点亮。Mobile 仍用自己的 overlay。 */}
-        <Layout className={styles.layout} data-electron-tab={isElectronTab || undefined} ref={this._layoutRef} data-external-drag-zone={this.state.dragZone || undefined} onDragOver={this._onDragOver} onDragLeave={this._onDragLeave} onDrop={this._onDrop}>
+        <Layout className={styles.layout} data-workspace-root data-electron-tab={isElectronTab || undefined} ref={this._layoutRef} data-external-drag-zone={this.state.dragZone || undefined} onDragOver={this._onDragOver} onDragLeave={this._onDragLeave} onDrop={this._onDrop}>
           <Layout.Header className={styles.header} inert={isElectronTab ? '' : undefined} style={isElectronTab ? { height: 0, minHeight: 0, padding: 0, overflow: 'hidden', border: 'none', lineHeight: 0 } : undefined}>
             <AppHeader
               ref={this.appHeaderRef}

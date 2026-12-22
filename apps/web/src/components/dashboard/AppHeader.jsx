@@ -251,6 +251,14 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
   const activeKey = orderedTabs[activeIndex]?.key;
   const stripRef = React.useRef(null);
   const activeTabRef = React.useRef(null);
+  // Keep the workspace selector independent of editor DOM mutations. A
+  // root-level :has() forces expensive style recalculation in large documents.
+  React.useLayoutEffect(() => {
+    const root = stripRef.current?.closest('[data-workspace-root]');
+    if (!root) return;
+    root.setAttribute('data-web-tabs', '');
+    return () => root.removeAttribute('data-web-tabs');
+  }, []);
   React.useLayoutEffect(() => {
     const strip = stripRef.current;
     const tab = activeTabRef.current;
