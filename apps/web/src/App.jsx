@@ -447,10 +447,8 @@ class App extends AppBase {
     const container = this.mainContainerRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
-    const newWidth = clientX - rect.left;
-    if (newWidth >= 250 && newWidth <= 800) {
-      this.setState({ leftPanelWidth: newWidth });
-    }
+    const newWidth = Math.max(250, Math.min(800, clientX - rect.left));
+    if (newWidth !== this.state.leftPanelWidth) this.setState({ leftPanelWidth: newWidth });
   };
 
   // ─── 文件处理 & 拖拽 ────────────────────────────────────
@@ -603,6 +601,7 @@ class App extends AppBase {
     // sdk-user-message / 审批三态全走这条 WS,断开后 web UI 发不出消息。现已恢复;
     // PTY 专属消息(input/resize/resync)由 server 侧 isSdkMode guard no-op 兜底。)
     const wsOpen = !this._isLocalLog;
+    const isElectronTab = typeof window !== 'undefined' && !!window.tabBridge;
 
     return (
       <ConfigProvider theme={this.themeConfig}>
@@ -632,8 +631,8 @@ class App extends AppBase {
             own inline Spin + byte progress (ChatView loadingProgress prop). */}
         {/* 桌面分区拖拽反馈:不再渲染全屏 overlay;dragZone 写到 Layout 属性上,
             各响应区(对话+终端)的遮罩由 CSS 按该属性点亮。Mobile 仍用自己的 overlay。 */}
-        <Layout className={styles.layout} ref={this._layoutRef} data-external-drag-zone={this.state.dragZone || undefined} onDragOver={this._onDragOver} onDragLeave={this._onDragLeave} onDrop={this._onDrop}>
-          <Layout.Header className={styles.header} inert={(typeof window !== 'undefined' && window.tabBridge) ? '' : undefined} style={(typeof window !== 'undefined' && window.tabBridge) ? { height: 0, minHeight: 0, padding: 0, overflow: 'hidden', border: 'none', lineHeight: 0 } : undefined}>
+        <Layout className={styles.layout} data-electron-tab={isElectronTab || undefined} ref={this._layoutRef} data-external-drag-zone={this.state.dragZone || undefined} onDragOver={this._onDragOver} onDragLeave={this._onDragLeave} onDrop={this._onDrop}>
+          <Layout.Header className={styles.header} inert={isElectronTab ? '' : undefined} style={isElectronTab ? { height: 0, minHeight: 0, padding: 0, overflow: 'hidden', border: 'none', lineHeight: 0 } : undefined}>
             <AppHeader
               ref={this.appHeaderRef}
               requestCount={filteredRequests.length}
@@ -697,7 +696,7 @@ class App extends AppBase {
               // (2026-10-06) onResumeSession/attachedSid/isStreaming no longer flow into the
               // Header — the recent-sessions dropdown moved to the star quick-settings menu
               // (threaded into ChatView instead).
-              onNewProject={(typeof window !== 'undefined' && window.tabBridge) ? null : this.handleNewProject}
+              onNewProject={isElectronTab ? null : this.handleNewProject}
               onActivateChip={this.handleActivateChip}
               viewedProject={this.state.viewedProject || null}
               viewedInstance={this.state.viewedInstance || null}
@@ -710,7 +709,7 @@ class App extends AppBase {
               liveProcessRefreshToken={this.state.liveProcessRefreshToken}
             />
           </Layout.Header>
-          {(typeof window === 'undefined' || !window.tabBridge) && this.renderNewProjectModal()}
+          {!isElectronTab && this.renderNewProjectModal()}
           {this.state.claudeMissing && (
             <Alert
               type="warning"
@@ -720,7 +719,7 @@ class App extends AppBase {
               description={<span>{t('ui.claudeMissing.desc')}<br /><code style={{ background: 'var(--bg-code)', padding: '2px 6px', borderRadius: 3 }}>npm install -g @anthropic-ai/claude-code</code> <span style={{ color: 'var(--text-muted)', margin: '0 4px' }}>{t('ui.claudeMissing.or')}</span> <a href="https://claude.ai/download" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-primary-light)' }}>{t('ui.claudeMissing.native')}</a></span>}
             />
           )}
-          <Layout.Content className={styles.content}>
+          <Layout.Content className={styles.content} data-workspace-pane={viewMode === 'raw' || undefined}>
             {viewMode === 'raw' && (
               filteredRequests.length === 0 && fileLoading ? (
                 // Legacy wire / v1 files populate the list only at load_end —
@@ -766,7 +765,7 @@ class App extends AppBase {
                 ref={this.mainContainerRef}
                 className={styles.mainContainer}
               >
-                <div className={styles.leftPanel} style={{ width: leftPanelWidth }}>
+                <div className={styles.leftPanel} data-workspace-panel style={{ width: leftPanelWidth }}>
                   <div className={styles.leftPanelHeader}>
                     <span className={styles.leftPanelTitle}>
                       {t('ui.requestList')}

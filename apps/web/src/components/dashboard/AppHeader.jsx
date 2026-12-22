@@ -200,9 +200,7 @@ function SortableProjectTab({ id, children }) {
     attributes: { role: 'presentation', roleDescription: undefined, tabIndex: -1 },
   });
   const style = {
-    // CSS.Translate (not Transform) keeps the tab's own box-shadow / border
-    // intact while it's being repositioned — a Transform would also scale
-    // the inset 1px ring, causing a visible pop at drop.
+    // Translate without scaling the tab or its curved edges.
     transform: CSS.Translate.toString(transform),
     transition,
     // Raise the dragged tab above siblings so the strip's overflow:auto
@@ -212,10 +210,9 @@ function SortableProjectTab({ id, children }) {
     // While dragging, the tab should feel "picked up" — pointer cursor is
     // ambiguous, grabbing is the standard idiom.
     cursor: isDragging ? 'grabbing' : undefined,
-    display: 'inline-flex',
   };
   return (
-    <div ref={setNodeRef} style={style} {...listeners}>
+    <div ref={setNodeRef} className={styles.projectTabSlot} style={style} {...listeners}>
       {children}
     </div>
   );
@@ -286,17 +283,38 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
     setSavedOrder(next);
     writeProjectTabOrder(next);
   };
-  const renderTab = (tab) => {
+  const isViewingTab = (tab) => {
     const tabInstance = tab.instanceKey || null;
     // Viewing identity: an attached parallel view matches by project+instanceKey exactly. With
     // NO parallel view attached, `viewing` is the bound project NAME, which two same-basename
     // tabs BOTH match — so when we know the bound view's instanceKey, require it; only the
     // active row qualifies, singling out ONE tab. Unknown instanceKey → legacy name match.
-    const isViewing = tab.project === viewing && (
+    return tab.project === viewing && (
       viewedProject
         ? tabInstance === viewingInstance
         : (boundViewInstance ? tabInstance === boundViewInstance : true)
     );
+  };
+  const activeIndex = orderedTabs.findIndex(isViewingTab);
+  const activeKey = orderedTabs[activeIndex]?.key;
+  const stripRef = React.useRef(null);
+  const activeTabRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const tab = activeTabRef.current;
+    if (!strip || !tab) return;
+    const reveal = () => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    // Observe the actual space left by the toolbar. A routine process poll
+    // must not undo manual scrolling when the active tab hasn't moved.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [activeKey, activeIndex, tabs.length]);
+  const renderTab = (tab) => {
+    const tabInstance = tab.instanceKey || null;
+    const isViewing = isViewingTab(tab);
     const isCurrent = tab.project === currentProject;
     // Tab-switch loading ring (2026-10-07): between the activate click and the cold-load
     // commit (load_end clears resumeSwitch), show a spinning ring in place of the status dot.
@@ -330,6 +348,8 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
     const tabBody = (
       <div
         className={`${styles.projectTab}${isViewing ? ` ${styles.projectTabActive}` : ''}`}
+        ref={isViewing ? activeTabRef : null}
+        aria-current={isViewing || undefined}
         onClick={onTabClick}
         role="button"
         tabIndex={0}
@@ -401,15 +421,17 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
       modifiers={[restrictToHorizontalAxis, restrictToParentElement]}
     >
       <SortableContext items={orderedTabs.map((t) => t.key)} strategy={horizontalListSortingStrategy}>
-        <div className={styles.projectTabsStrip}>
-          {anySwitching && (
-            <span
-              className={`${styles.projectTabRingSpin} ${styles.projectTabRingActive} ${styles.projectTabsStripSpinner}`}
-              aria-hidden="true"
-              title={t('ui.resume.switching')}
-            />
-          )}
-          {orderedTabs.map(renderTab)}
+        <div className={styles.projectTabsRow} data-project-tabs>
+          <div ref={stripRef} className={styles.projectTabsStrip}>
+            {anySwitching && (
+              <span
+                className={`${styles.projectTabRingSpin} ${styles.projectTabRingActive} ${styles.projectTabsStripSpinner}`}
+                aria-hidden="true"
+                title={t('ui.resume.switching')}
+              />
+            )}
+            {orderedTabs.map(renderTab)}
+          </div>
           <NewProjectButton onNewProject={onNewProject} />
         </div>
       </SortableContext>
@@ -755,6 +777,13 @@ class AppHeader extends React.Component {
     this._pushHeaderModel();
   };
 
+  // The native title bar uses unzoomed window coordinates. Mirror the
+  // navigation rail's breakpoint and convert its width to those units.
+  _nativeRailWidth() {
+    if (this._narrowRail?.matches) return 0;
+    return Math.round(40 * (this.props.displayScale || 100) / 100);
+  }
+
   _buildHeaderModel() {
     const { viewMode, themeColor, terminalVisible, proxyStatsVisible, cliMode, isLocalLog, activeProxyId, proxyProfiles } = this.props;
     let proxy = null;
@@ -794,6 +823,8 @@ class AppHeader extends React.Component {
       theme: showThemeBlock ? { mode: themeColor === 'light' ? 'light' : 'dark', title: themeColor === 'light' ? t('ui.themeColor.light') : t('ui.themeColor.dark') } : null,
       terminal: (cliMode && viewMode === 'chat' && !isLocalLog) ? { active: !!terminalVisible, label: t('ui.terminal') } : null,
       proxyStats: (cliMode && viewMode === 'chat' && !isLocalLog && this._isProxyMode()) ? { active: !!proxyStatsVisible, label: t('ui.proxyStats.title') } : null,
+      displayScale: this.props.displayScale || 100,
+      railWidth: this._nativeRailWidth(),
       viewMode: { mode: viewMode, label: viewMode === 'raw' ? t('ui.chatMode') : t('ui.rawMode') },
       im,
       pins,
@@ -815,6 +846,9 @@ class AppHeader extends React.Component {
 
   _setupHeaderBridge() {
     if (!this._isElectronTab()) return;
+    this._narrowRail = window.matchMedia('(max-width: 768px)');
+    this._onRailChange = () => this._pushHeaderModel();
+    this._narrowRail.addEventListener('change', this._onRailChange);
     if (this._headerActionDispose) { try { this._headerActionDispose(); } catch {} this._headerActionDispose = null; }
     try {
       this._headerActionDispose = window.tabBridge.onHeaderAction((payload) => this._handleHeaderAction(payload));
@@ -1311,6 +1345,7 @@ class AppHeader extends React.Component {
   }
 
   componentWillUnmount() {
+    this._narrowRail?.removeEventListener('change', this._onRailChange);
     if (this._headerActionDispose) { try { this._headerActionDispose(); } catch {} this._headerActionDispose = null; }
     if (this._countdownTimer) clearTimeout(this._countdownTimer);
     if (this._expiredTimer) clearTimeout(this._expiredTimer);
@@ -2087,7 +2122,7 @@ class AppHeader extends React.Component {
               placement="bottomLeft"
               getPopupContainer={() => document.body}
             >
-              <span aria-hidden="true" style={{ position: 'fixed', top: 4, left: 74, width: 1, height: 1, pointerEvents: 'none' }} />
+              <span aria-hidden="true" style={{ position: 'fixed', top: 4, left: Math.max(0, (this._nativeRailWidth() || 40) / 2 - 16) / this._displayZoom(), width: 1, height: 1, pointerEvents: 'none' }} />
             </Dropdown>
           )}
           {/* win32 自定义标题栏的 File/Edit/View/Window 下拉:按钮在 tab bar(50px view 放不下下拉),

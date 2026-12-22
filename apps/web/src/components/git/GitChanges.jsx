@@ -435,7 +435,7 @@ export default function GitChanges({ style, onClose, onFileClick, onOpenFile, on
   const totalDeletions = repos ? repos.reduce((sum, r) => sum + (r.deletions || 0), 0) : 0;
 
   return (
-    <div className={styles.gitChanges} style={style}>
+    <div className={styles.gitChanges} data-workspace-panel style={style}>
       <div className={styles.header}>
         <span className={styles.headerTitle}>
           {t('ui.gitChanges')}

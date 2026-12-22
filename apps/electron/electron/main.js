@@ -209,6 +209,7 @@ async function startMgmtServer() {
 
 // --- Tab state ---
 const TAB_BAR_HEIGHT = 50;
+const DEFAULT_TRAFFIC_LIGHTS = { x: 16, y: 17 };
 // debug worker 日志保留窗口（CCV_DEBUG_WORKER_LOGS=1 时使用）
 const LOG_RETENTION_MS = 7 * 24 * 3600 * 1000;
 const tabs = new Map(); // tabId -> { child, port, token, projectName, realPath, view, status }
@@ -267,8 +268,8 @@ try {
 // winBg = 内容区底色(src/global.css --bg-base),barBg/sym = tab bar 底色/前景(tab-bar.html --bg/--text)。
 // ⚠ 这些值与上述 CSS 变量是两处维护:改任一侧配色必须同步另一侧,否则 win32 窗控区/启动首帧会露出色差。
 const THEME_COLORS = {
-  dark: { winBg: '#0a0a0a', barBg: '#1a1a1a', sym: '#aaa' },
-  light: { winBg: '#FAFAFA', barBg: '#f0f0f0', sym: '#666' },
+  dark: { winBg: '#0a0a0a', barBg: '#1e1e1e', sym: '#aaa' },
+  light: { winBg: '#FAFAFA', barBg: '#F9F9F9', sym: '#666' },
 };
 let _startupTheme = 'dark';
 try {
@@ -473,6 +474,7 @@ function getTabList() {
 }
 
 function broadcastTabs() {
+  positionWindowButtons();
   if (tabBarView?.webContents && !tabBarView.webContents.isDestroyed()) {
     tabBarView.webContents.send('tabs-updated', getTabList());
     tabBarView.webContents.send('tab-activated', activeTabId);
@@ -489,6 +491,18 @@ function updateWindowTitle() {
 }
 
 // --- Layout ---
+// Leave an 8px gap after the desktop menu, including at native zoom.
+// The picker and iPad mode have no menu and use the original inset.
+function positionWindowButtons() {
+  if (process.platform !== 'darwin' || !mainWindow || mainWindow.isDestroyed() || mainWindow.isFullScreen()) return;
+  const rail = tabs.get(activeTabId)?.headerModel?.railWidth;
+  const width = Number.isInteger(rail) && rail >= 20 && rail <= 80 ? rail : 40;
+  const x = tabs.size && !deviceMode ? width + 8 : DEFAULT_TRAFFIC_LIGHTS.x;
+  if (mainWindow.getWindowButtonPosition()?.x !== x) {
+    mainWindow.setWindowButtonPosition({ x, y: DEFAULT_TRAFFIC_LIGHTS.y });
+  }
+}
+
 let resizeTimer;
 function updateLayout() {
   if (!mainWindow) return;
@@ -527,6 +541,7 @@ function setDeviceMode(on) {
     savedBounds = null;
     deviceMode = false;
   }
+  positionWindowButtons();
   updateLayout();
   broadcastDeviceMode();
 }
@@ -804,7 +819,7 @@ async function closeTab(tabId) {
     message: `Close "${tab.projectName}"?`,
     detail: 'The Claude session will be terminated.',
   });
-  if (response !== 0) return;
+  if (response !== 0 || tabs.get(tabId) !== tab) return;
 
   // Kill child process
   if (tab.child) {
@@ -829,16 +844,15 @@ async function closeTab(tabId) {
   tabs.delete(tabId);
   clearPendingForTab(tabId);
 
-  // Switch to another tab or show workspace
-  if (tabs.size > 0) {
-    const nextId = tabs.keys().next().value;
-    switchTab(nextId);
-  } else {
-    activeTabId = null;
+  // The active project may have changed while the confirmation was open.
+  // Closing a background tab must not detach or refocus its sibling.
+  if (!tabs.size) {
     showWorkspaceSelector();
+  } else if (activeTabId === tabId) {
+    switchTab(tabs.keys().next().value);
+  } else {
+    broadcastTabs();
   }
-  broadcastTabs();
-  updateWindowTitle();
 }
 
 // 懒创建并复用 workspaceView。背景设透明（'#00000000'），让浮层模式下 React 画的半透明遮罩
@@ -979,6 +993,7 @@ ipcMain.on('set-header-model', (event, model) => {
   if (!tab) return;
   tab.headerModel = model;
   if (id === activeTabId && tabBarView?.webContents && !tabBarView.webContents.isDestroyed()) {
+    positionWindowButtons();
     tabBarView.webContents.send('header-model', model, id);
   }
 });
@@ -1245,6 +1260,7 @@ function cycleTab(direction) {
 // fs.watch 走 kqueue/inotify 事件驱动，~0ms 滞后，且不再周期性 stat 浪费资源。
 // 生命周期：watcher 跟随 main process 进程结束自动清理，不显式 close —— 单一全局实例，
 // watchTheme() 不会重入（在 createWindow → ready 路径里只调用一次）。
+let tabBarTheme = _startupTheme;
 function watchTheme() {
   let warnedCorrupt = false;
   try {
@@ -1294,6 +1310,7 @@ function watchTheme() {
       }
     };
     let current = readPrefs() || { theme: 'dark', lang: null };
+    tabBarTheme = current.theme;
     if (tabBarView?.webContents) tabBarView.webContents.send('theme-changed', current.theme);
     applyOverlayTheme(current.theme);
     // writeFileSync 在写入过程中可能触发多次 change 事件（特别是 macOS 下原子替换路径）；
@@ -1303,6 +1320,7 @@ function watchTheme() {
       if (!next) return;
       if (next.theme !== current.theme) {
         current = { ...current, theme: next.theme };
+        tabBarTheme = current.theme;
         if (tabBarView?.webContents && !tabBarView.webContents.isDestroyed()) {
           tabBarView.webContents.send('theme-changed', current.theme);
         }
@@ -1394,7 +1412,7 @@ if (!gotLock) {
         titleBarOverlay: { color: _themeColors.barBg, symbolColor: _themeColors.sym, height: TAB_BAR_HEIGHT },
       } : {
         titleBarStyle: 'hiddenInset',
-        trafficLightPosition: { x: 16, y: 17 },
+        trafficLightPosition: DEFAULT_TRAFFIC_LIGHTS,
       }),
     });
     if (savedWinState?.maximized) mainWindow.maximize();
@@ -1423,7 +1441,12 @@ if (!gotLock) {
       if (!tabBarView?.webContents || tabBarView.webContents.isDestroyed()) return;
       try { tabBarView.webContents.send('fullscreen-changed', !!mainWindow?.isFullScreen?.()); } catch {}
     };
-    tabBarView.webContents.on('did-finish-load', sendFullscreenState);
+    // The initial broadcasts can precede the tab bar's preload listeners.
+    tabBarView.webContents.on('did-finish-load', () => {
+      tabBarView.webContents.send('theme-changed', tabBarTheme);
+      broadcastTabs();
+      sendFullscreenState();
+    });
     // 菜单模型(已翻译)推给 tab bar:win32 渲染 HTML 菜单栏 + 各平台 tooltip 文案。
     tabBarView.webContents.on('did-finish-load', broadcastMenuModel);
     mainWindow.on('enter-full-screen', sendFullscreenState);
@@ -1431,6 +1454,7 @@ if (!gotLock) {
     // 设备模式下经历 OS 全屏往返：离开全屏后系统还原「进全屏前」的窄窗，但若期间宽度被改，
     // 据权威 deviceMode 重新收窄，保证 deviceMode=true ⇔ 窗口=DEVICE_WIDTH 不漂移。
     mainWindow.on('leave-full-screen', () => {
+      positionWindowButtons();
       if (deviceMode && mainWindow && !mainWindow.isFullScreen()) {
         const b = mainWindow.getBounds();
         if (b.width !== DEVICE_WIDTH) mainWindow.setBounds({ x: b.x, y: b.y, width: DEVICE_WIDTH, height: b.height });

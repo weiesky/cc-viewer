@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- fix(web+electron): Keep the selected project visible when resizing or closing background tabs, preserve the network divider in narrow windows, and keep the first tab clear of the rounded workspace edge. Respect reduced motion for status indicators.
+
+- fix(electron): Align the desktop menu and its dropdown with the left navigation rail. Reserve space for macOS window controls to the right of the menu.
+
+- feat(web+electron): Use browser-style process tabs and a continuous chat surface with inset, rounded side panels and network request list, framed document previews and a floating role filter from the first tab in Electron and when multiple processes are open on the web. Keep the active tab in view and the new workspace button accessible when the strip scrolls.
+
 - feat(web+server): **PDF 文件直接预览** — 点击 .pdf 从「下载占位页」改为内嵌 pdf.js 预览：React.lazy 独立 chunk 按需加载（首屏零成本），主线程 + 离屏渲染双 worker，IntersectionObserver 视口懒渲染（离屏即释放 canvas 位图防 OOM），支持缩放/适应宽度/翻页与加载进度；随包携带 CJK CMap、standard-14 字体与 wasm 图像解码器（CCITT/JBIG2/JPEG2000/ICC），中文 PDF 与扫描件正常渲染；加密/损坏/超 10MB 的 PDF 显示明确提示并回退下载。服务端为 .mjs/.wasm/.bcmap/.pfb 资产补 MIME，使 pdf.js 的 module worker 与解码器通过浏览器校验。Coverage: `pdf-preview.test.js`, `pdf-preview-liveness.test.js`, `preview-kind.test.js`, `preview-wiring.test.js`, `server-http-extra.test.js`。
 
 - fix(server+web): **IM 评审硬化（supervisor / teardown / 注入校验 / 断线检测）** — ① supervisor 改用稳定的 managed-set，状态轮询不再清空监管，死掉的 worker 能被正常重启；② 实例退出（Electron 关 tab / 第二个 ccv）只停自己 spawn 的 worker，不再 SIGTERM 共享的 adopted worker、也不误写用户停止墓碑；③ 对话记录在途占位的 `response:null` 不再抹掉上一轮最终回复；④ 手动注入 override 做白名单校验，仅传 target 的 override 改为按 override 自身会话/发送者校验（不再用陈旧 last 误过 allowlist），注入路由改为整段一次 UTF-8 解码（不再切碎多字节字符）；⑤ 钉钉 socket-churn 检测跨窗口 latch，持续抖动能真正触达 self-heal。Coverage: `im-supervisor.test.js`, `im-conversation-merge-guard.test.js`, `im-bridge-inject.test.js`, `dingtalk-adapter-deep.test.js`。

@@ -81,6 +81,7 @@
 }
 
 .chatInputBottom {
+  container: var(--workspace-composer, none);
   display: flex;
   align-items: center;
   padding: 4px 6px 6px;
@@ -338,6 +339,17 @@
      hint stays one line and the input-bar height (and --chat-input-bar-height) is undisturbed. */
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+/* Leave room for the microphone and send controls beside an open terminal. */
+@container workspace-composer (max-width: 540px) {
+  .chatInputBottomRight {
+    /* Two 28px controls plus their gap, before the context meter gets space. */
+    min-width: 60px;
+  }
+  .chatInputHint {
+    display: none;
+  }
 }
 
 /* Proxy hot-switch chip slot: between the Enter hint and the send button. flex-shrink +

@@ -1,7 +1,7 @@
 .resizer {
   width: 6px;
   cursor: col-resize;
-  background: var(--bg-elevated);
+  background: var(--workspace-divider, var(--bg-elevated));
   flex-shrink: 0;
   transition: background 0.2s;
 }
