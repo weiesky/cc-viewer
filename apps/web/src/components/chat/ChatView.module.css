@@ -66,11 +66,10 @@
 
 .vResizer {
   width: 5px;
-  background: var(--bg-elevated);
+  background: var(--workspace-divider, var(--bg-elevated));
   cursor: col-resize;
   flex-shrink: 0;
-  border-left: 1px solid var(--border-primary);
-  border-right: 1px solid var(--border-primary);
+  border-inline: 1px solid var(--workspace-divider, var(--border-primary));
   transition: background 0.15s;
 }
 
@@ -109,12 +108,13 @@
   flex-direction: column;
 }
 
-/* When the frosted-glass role filter bar floats at the top, the message scroll area
-   must extend beneath it (so the blur has content to reveal) while keeping the first
-   rows visible — pad the top by exactly the bar's height. */
+/* The messages scroll beneath the glass, with the first row clear of the filter. */
+.messageListWrap.withRoleFilter {
+  --role-filter-height: 41px;
+}
 .messageListWrap.withRoleFilter > .container,
 .messageListWrap.withRoleFilter > .mobileVirtuoso {
-  padding-top: 41px; /* RoleFilterBar height */
+  padding-top: calc(var(--role-filter-height) + var(--role-filter-inset, 0px) + var(--role-filter-gap, 0px));
 }
 
 /* Same compensation for the active-agents card, reserving only its COLLAPSED
@@ -221,7 +221,8 @@
 .navSidebar {
   width: 40px;
   flex-shrink: 0;
-  background: var(--bg-elevated);  border-right: 1px solid var(--border-primary);
+  background: var(--bg-elevated);
+  border-right: 1px solid var(--workspace-divider, var(--border-primary));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -537,6 +538,10 @@
   min-height: 0;
 }
 
+.workspaceSurface {
+  display: contents;
+}
+
 .innerSplitArea {
   flex: 1;
   display: flex;
@@ -562,11 +567,17 @@
   right: 0;
   bottom: 0;
   z-index: 15;
-  /* Paint the fade only up to the message list's scrollbar gutter
-     (--chat-scrollbar-width is measured from the live scroller; 0 for
-     overlay scrollbars). Keeps the vertical scrollbar fully visible.
-     The first gradient is a color-mix-free fallback for older browsers;
-     the second overrides it where color-mix is supported. */
+  pointer-events: none;
+}
+
+/* Give the fade its own rounded edge before the scrollbar gutter without
+   clipping composer menus or changing the width of the controls. */
+.inputStack::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--chat-scrollbar-width, 0px) 0 0;
+  z-index: -1;
+  border-radius: 0 0 var(--workspace-panel-radius, 0px) var(--workspace-panel-radius, 0px);
   background-image: linear-gradient(
     to top,
     var(--bg-input-strip) 0%,
@@ -578,9 +589,6 @@
     color-mix(in srgb, var(--bg-input-strip) 85%, transparent) 55%,
     transparent 100%
   );
-  background-repeat: no-repeat;
-  background-position: left bottom;
-  background-size: calc(100% - var(--chat-scrollbar-width, 0px)) 100%;
   pointer-events: none;
 }
 

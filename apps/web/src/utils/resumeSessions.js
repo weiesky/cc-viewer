@@ -208,19 +208,9 @@ export function deriveActiveProcessChips(processes, currentProject) {
 }
 
 /**
- * Build the multi-project TAB model from GET /api/live-processes (2026-10) —
- * one tab per live project INCLUDING the current one (the tab strip replaces
- * the "当前项目:X" label + chips when 2+ projects are live, so the current
- * project must be a tab too). Same dedupe/sort/key scheme as
- * deriveActiveProcessChips. The VIEWING tab is derived client-side from
- * viewedProject || currentProject — an attached parallel view matches by
- * instanceKey, NOT by `active` (that flag is the shared terminal attachment,
- * which may differ from this client's view). But `active` IS carried for one
- * narrow case: when NO parallel view is attached (viewedProject null), the
- * viewed process IS the bound project's attached PTY, i.e. exactly the
- * `active` row — so its instanceKey singles out ONE same-basename bound tab
- * instead of lighting up both. The header shows the tab strip only when the
- * result has ≥2 entries.
+ * Build one tab per live process, including a lone bound project.
+ * Each client determines its own selected tab using the viewed project and
+ * instance or the bound instance. The shared terminal attachment can differ.
  * @param {Array} processes - raw /api/live-processes `processes` rows:
  *   { kind:'main', project, cwd, pid, active?, busy?, instanceKey? }.
  * @returns {Array<{ key:string, project:string, label:string, suffix:string|null, cwd:string|null, pid:number, instanceKey:string|null, active:boolean, busy:boolean, closable:boolean }>}

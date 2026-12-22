@@ -32,7 +32,7 @@ import DialogueIcon from '../common/DialogueIcon';
 import ChipIcon from '../common/ChipIcon';
 import CachePopoverContent from './CachePopoverContent';
 import LiveTagPopover from './LiveTagPopover';
-import { deriveActiveProcessChips, deriveProjectTabs, resolveBoundInstance } from '../../utils/resumeSessions';
+import { deriveProjectTabs, resolveBoundInstance } from '../../utils/resumeSessions';
 import { readProjectTabOrder, writeProjectTabOrder, mergeProjectTabOrder, reorderProjectTabIds } from '../../utils/projectTabOrder';
 import MemoryDetailModal from '../common/MemoryDetailModal';
 import FileBrowserModal from '../files/FileBrowserModal';
@@ -114,12 +114,7 @@ function HeaderProjectLabel({ projectName }) {
   );
 }
 
-// [+] new-workspace button (2026-10): a STANDALONE control sitting to the right
-// of the current-project label — deliberately NOT nested inside the label, which
-// is the recent-sessions dropdown's hover trigger. Nesting it there made hovering
-// [+] fire both the "新建工作区" tip AND the recent-sessions dropdown at once.
-// Kept independent so hovering it shows only its own tip and clicking opens only
-// the new-workspace picker.
+// Keep the new-workspace action outside the scrollable tab strip.
 function NewProjectButton({ onNewProject }) {
   if (!onNewProject) return null;
   return (
@@ -136,52 +131,9 @@ function NewProjectButton({ onNewProject }) {
   );
 }
 
-// /resume entry (2026-10, REMOVED 2026-10-06): the current-project label used to double
-// as the hover trigger for the recent-sessions dropdown. Session history moved into the
-// star quick-settings menu (ResumeSessionsRow) with a Modal.confirm + true /resume switch;
-// the header label is now a plain label (HeaderProjectLabel) with no dropdown.
-
-// Parallel-project chips (2026-10): one chip per OTHER live main claude PTY
-// (one per activated project), excluding the current project (its identity is
-// already in the label to the left). Clicking a chip switches the main view to
-// that project (onActivateChip → AppBase.handleActivateChip, a pure view switch
-// — no spawn/kill). Presentational; the poll lives in HeaderProjectSwitcher.
-// Chips carry NO busy/status dot (2026-12): the tab strip takes over whenever
-// 2+ projects are live, so a chip only ever represents the single-project form,
-// whose running state is already surfaced by the chat HUD/streaming indicator.
-function HeaderActiveChips({ onActivateChip, chips }) {
-  if (!chips || !chips.length) return null;
-  return (
-    <>
-      {chips.map((chip) => (
-        <Tag
-          key={chip.key}
-          className={`${styles.proxyProfileTag} ${styles.activeProcessChip}`}
-          // Tooltip stays the friendly "Switch to X" wording (not cwd): chips render only
-          // in the ≤1-live-project form, so two same-basename chips never co-exist here —
-          // the [n] disambiguation the user actually sees lives on the tab bar. The label
-          // still carries any suffix; the tag has no width cap so it won't truncate.
-          title={t('ui.resume.activeChipMain', { project: chip.project })}
-          onClick={() => onActivateChip(chip)}
-        >
-          {chip.label}
-        </Tag>
-      ))}
-    </>
-  );
-}
-
-// Multi-project tab bar (2026-10), the Electron-tab-bar analog for the web
-// header: one equal-width tab per LIVE project INCLUDING the current one —
-// shown only when 2+ projects are live (fewer → the legacy label+chips form,
-// see HeaderProjectSwitcher). Click a tab = pure view switch (never
-// spawns/kills); clicking the already-viewing tab is a no-op, clicking the
-// CURRENT (bound) project's tab from a parallel view detaches back to it.
-// The × close button reveals on hover/keyboard-focus and persists on the
-// viewing tab (Electron's rule), asks via Popconfirm, and kills that project's
-// main PTY server-side (AppBase.handleCloseProject). Hovering the current
-// project's tab opens the same recent-sessions dropdown the legacy label
-// carries.
+// Every live project uses a browser tab, including the first one.
+// The bound tab detaches a parallel view. Closing a tab still requires
+// confirmation and targets the exact process instance.
 // Single sortable wrapper around one tab body. Isolates useSortable's ref /
 // transform / listeners from the tab's own presentation so the existing
 // click/keyboard/close behavior stays untouched. dnd-kit uses the stable
@@ -200,9 +152,7 @@ function SortableProjectTab({ id, children }) {
     attributes: { role: 'presentation', roleDescription: undefined, tabIndex: -1 },
   });
   const style = {
-    // CSS.Translate (not Transform) keeps the tab's own box-shadow / border
-    // intact while it's being repositioned — a Transform would also scale
-    // the inset 1px ring, causing a visible pop at drop.
+    // Translate without scaling the tab or its curved edges.
     transform: CSS.Translate.toString(transform),
     transition,
     // Raise the dragged tab above siblings so the strip's overflow:auto
@@ -212,10 +162,9 @@ function SortableProjectTab({ id, children }) {
     // While dragging, the tab should feel "picked up" — pointer cursor is
     // ambiguous, grabbing is the standard idiom.
     cursor: isDragging ? 'grabbing' : undefined,
-    display: 'inline-flex',
   };
   return (
-    <div ref={setNodeRef} style={style} {...listeners}>
+    <div ref={setNodeRef} className={styles.projectTabSlot} style={style} {...listeners}>
       {children}
     </div>
   );
@@ -286,17 +235,38 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
     setSavedOrder(next);
     writeProjectTabOrder(next);
   };
-  const renderTab = (tab) => {
+  const isViewingTab = (tab) => {
     const tabInstance = tab.instanceKey || null;
     // Viewing identity: an attached parallel view matches by project+instanceKey exactly. With
     // NO parallel view attached, `viewing` is the bound project NAME, which two same-basename
     // tabs BOTH match — so when we know the bound view's instanceKey, require it; only the
     // active row qualifies, singling out ONE tab. Unknown instanceKey → legacy name match.
-    const isViewing = tab.project === viewing && (
+    return tab.project === viewing && (
       viewedProject
         ? tabInstance === viewingInstance
         : (boundViewInstance ? tabInstance === boundViewInstance : true)
     );
+  };
+  const activeIndex = orderedTabs.findIndex(isViewingTab);
+  const activeKey = orderedTabs[activeIndex]?.key;
+  const stripRef = React.useRef(null);
+  const activeTabRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const tab = activeTabRef.current;
+    if (!strip || !tab) return;
+    const reveal = () => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    // Observe the actual space left by the toolbar. A routine process poll
+    // must not undo manual scrolling when the active tab hasn't moved.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [activeKey, activeIndex, tabs.length]);
+  const renderTab = (tab) => {
+    const tabInstance = tab.instanceKey || null;
+    const isViewing = isViewingTab(tab);
     const isCurrent = tab.project === currentProject;
     // Tab-switch loading ring (2026-10-07): between the activate click and the cold-load
     // commit (load_end clears resumeSwitch), show a spinning ring in place of the status dot.
@@ -330,6 +300,8 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
     const tabBody = (
       <div
         className={`${styles.projectTab}${isViewing ? ` ${styles.projectTabActive}` : ''}`}
+        ref={isViewing ? activeTabRef : null}
+        aria-current={isViewing || undefined}
         onClick={onTabClick}
         role="button"
         tabIndex={0}
@@ -401,15 +373,17 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
       modifiers={[restrictToHorizontalAxis, restrictToParentElement]}
     >
       <SortableContext items={orderedTabs.map((t) => t.key)} strategy={horizontalListSortingStrategy}>
-        <div className={styles.projectTabsStrip}>
-          {anySwitching && (
-            <span
-              className={`${styles.projectTabRingSpin} ${styles.projectTabRingActive} ${styles.projectTabsStripSpinner}`}
-              aria-hidden="true"
-              title={t('ui.resume.switching')}
-            />
-          )}
-          {orderedTabs.map(renderTab)}
+        <div className={styles.projectTabsRow} data-project-tabs>
+          <div ref={stripRef} className={styles.projectTabsStrip}>
+            {anySwitching && (
+              <span
+                className={`${styles.projectTabRingSpin} ${styles.projectTabRingActive} ${styles.projectTabsStripSpinner}`}
+                aria-hidden="true"
+                title={t('ui.resume.switching')}
+              />
+            )}
+            {orderedTabs.map(renderTab)}
+          </div>
           <NewProjectButton onNewProject={onNewProject} />
         </div>
       </SortableContext>
@@ -417,26 +391,19 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
   );
 }
 
-// Header project switcher (2026-10): owns the /api/live-processes 5s poll and
-// picks the form — the Electron-style tab bar when 2+ projects are live, the
-// legacy "当前项目:X" label + [+] + parallel chips below that. Every poll
-// reports the tab list upstream (onLiveProjectsChange → AppBase) so close-
-// fallback and dead-view decisions share the one fetch.
+// Share one live-process poll with AppBase for display and view repair.
 function HeaderProjectSwitcher(props) {
   const { onActivateChip, currentProject, isLocalLog, onLiveProjectsChange, liveProcessRefreshToken } = props;
-  const [tabs, setTabs] = useState([]);
-  const [chips, setChips] = useState([]);
+  const [liveTabs, setTabs] = useState(null);
+  const isWebWorkspace = !!onActivateChip && !isLocalLog && !(typeof window !== 'undefined' && window.tabBridge);
   // The bound project's per-server instanceKey (pure-client viewing, 2026-10-07), from
   // /api/live-processes. Polled alongside tabs; used to single out the bound tab among
   // same-basename tabs without reading the shared `active` flag.
   const [currentInstanceKey, setCurrentInstanceKey] = useState(null);
 
   useEffect(() => {
-    // Electron chat tab: each tab is its own worker process with an empty
-    // module-local pty map (cross-tab/cross-instance main PTYs never appear), so
-    // the tabs/chips are always empty — skip the 5s polling entirely there.
-    const isElectronTab = typeof window !== 'undefined' && !!window.tabBridge;
-    if (!onActivateChip || isLocalLog || isElectronTab) { setTabs([]); setChips([]); setCurrentInstanceKey(null); return undefined; }
+    // Electron owns a native tab strip. Local logs have no live processes.
+    if (!isWebWorkspace) { setTabs(null); setCurrentInstanceKey(null); return undefined; }
     let cancelled = false;
     const load = () => {
       fetch(apiUrl('/api/live-processes'))
@@ -447,7 +414,6 @@ function HeaderProjectSwitcher(props) {
           const nextTabs = deriveProjectTabs(data?.processes);
           const nextCurKey = (typeof data?.currentInstanceKey === 'string' && data.currentInstanceKey) ? data.currentInstanceKey : null;
           setTabs(nextTabs);
-          setChips(deriveActiveProcessChips(data?.processes, cur || null));
           setCurrentInstanceKey(nextCurKey);
           // Same-name file-tree fix (2026-10-07): also report the BOUND instance identity so the
           // file explorer (and other view-scoped readers) can disambiguate when the BOUND view
@@ -458,18 +424,21 @@ function HeaderProjectSwitcher(props) {
           // 供 per-session proxy 在绑定视图寻址当前会话；resolveBoundInstance 仅重名时非 null，不够。
           if (onLiveProjectsChange) onLiveProjectsChange(nextTabs, boundInstance, nextCurKey);
         })
-        .catch(err => { if (!cancelled) reportSwallowed('activeChips.fetch', err); });
+        .catch(err => { if (!cancelled) reportSwallowed('projectTabs.fetch', err); });
     };
     load();
     const timer = setInterval(load, 5000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [onActivateChip, isLocalLog, currentProject, onLiveProjectsChange, liveProcessRefreshToken]);
+  }, [isWebWorkspace, currentProject, onLiveProjectsChange, liveProcessRefreshToken]);
 
-  if (tabs.length >= 2) {
+  // Avoid switching layouts while the first poll is in flight. Only real
+  // processes may be closed or reported to AppBase. An empty poll stays empty.
+  const tabs = liveTabs ?? (currentProject ? deriveProjectTabs([{ project: currentProject, closable: false }]) : []);
+  if (isWebWorkspace && tabs.length > 0) {
     return (
       <HeaderProjectTabs
         tabs={tabs}
-        currentProject={currentProject}
+        currentProject={currentProject || (tabs.length === 1 ? tabs[0].project : null)}
         currentInstanceKey={currentInstanceKey}
         viewedProject={props.viewedProject}
         viewedInstance={props.viewedInstance}
@@ -487,7 +456,6 @@ function HeaderProjectSwitcher(props) {
           moved into the star quick-settings menu (ResumeSessionsRow). */}
       <HeaderProjectLabel projectName={currentProject} />
       <NewProjectButton onNewProject={props.onNewProject} />
-      <HeaderActiveChips onActivateChip={onActivateChip} chips={chips} />
     </>
   );
 }
@@ -755,6 +723,13 @@ class AppHeader extends React.Component {
     this._pushHeaderModel();
   };
 
+  // The native title bar uses unzoomed window coordinates. Mirror the
+  // navigation rail's breakpoint and convert its width to those units.
+  _nativeRailWidth() {
+    if (this._narrowRail?.matches) return 0;
+    return Math.round(40 * (this.props.displayScale || 100) / 100);
+  }
+
   _buildHeaderModel() {
     const { viewMode, themeColor, terminalVisible, proxyStatsVisible, cliMode, isLocalLog, activeProxyId, proxyProfiles } = this.props;
     let proxy = null;
@@ -794,6 +769,8 @@ class AppHeader extends React.Component {
       theme: showThemeBlock ? { mode: themeColor === 'light' ? 'light' : 'dark', title: themeColor === 'light' ? t('ui.themeColor.light') : t('ui.themeColor.dark') } : null,
       terminal: (cliMode && viewMode === 'chat' && !isLocalLog) ? { active: !!terminalVisible, label: t('ui.terminal') } : null,
       proxyStats: (cliMode && viewMode === 'chat' && !isLocalLog && this._isProxyMode()) ? { active: !!proxyStatsVisible, label: t('ui.proxyStats.title') } : null,
+      displayScale: this.props.displayScale || 100,
+      railWidth: this._nativeRailWidth(),
       viewMode: { mode: viewMode, label: viewMode === 'raw' ? t('ui.chatMode') : t('ui.rawMode') },
       im,
       pins,
@@ -815,6 +792,9 @@ class AppHeader extends React.Component {
 
   _setupHeaderBridge() {
     if (!this._isElectronTab()) return;
+    this._narrowRail = window.matchMedia('(max-width: 768px)');
+    this._onRailChange = () => this._pushHeaderModel();
+    this._narrowRail.addEventListener('change', this._onRailChange);
     if (this._headerActionDispose) { try { this._headerActionDispose(); } catch {} this._headerActionDispose = null; }
     try {
       this._headerActionDispose = window.tabBridge.onHeaderAction((payload) => this._handleHeaderAction(payload));
@@ -1311,6 +1291,7 @@ class AppHeader extends React.Component {
   }
 
   componentWillUnmount() {
+    this._narrowRail?.removeEventListener('change', this._onRailChange);
     if (this._headerActionDispose) { try { this._headerActionDispose(); } catch {} this._headerActionDispose = null; }
     if (this._countdownTimer) clearTimeout(this._countdownTimer);
     if (this._expiredTimer) clearTimeout(this._expiredTimer);
@@ -2087,7 +2068,7 @@ class AppHeader extends React.Component {
               placement="bottomLeft"
               getPopupContainer={() => document.body}
             >
-              <span aria-hidden="true" style={{ position: 'fixed', top: 4, left: 74, width: 1, height: 1, pointerEvents: 'none' }} />
+              <span aria-hidden="true" style={{ position: 'fixed', top: 4, left: Math.max(0, (this._nativeRailWidth() || 40) / 2 - 16) / this._displayZoom(), width: 1, height: 1, pointerEvents: 'none' }} />
             </Dropdown>
           )}
           {/* win32 自定义标题栏的 File/Edit/View/Window 下拉:按钮在 tab bar(50px view 放不下下拉),

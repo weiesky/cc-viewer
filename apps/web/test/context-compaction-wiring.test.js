@@ -108,32 +108,9 @@ describe('ChatView trigger + confirm + inject wiring', () => {
     assert.match(chatView, /const a = anchor \|\| this\._terminalAnchor\(\)/, 'dispatch falls back to live anchor');
   });
 
-  it('900K force path: streaming watch + force frame, bypasses the streaming gate only for force', () => {
-    // The streaming evaluator starts on the turnActive rising edge, stops on the falling edge, and is cleaned up on unmount
-    assert.match(chatView, /_startForceCompactWatch\(\)/, 'force watch started on rising edge');
-    assert.match(chatView, /_stopForceCompactWatch\(\)/, 'force watch stopped on falling edge/unmount');
-    // The reading comes from forceCompactTokens (only context_window/request fallback, not the stale SDK snapshot)
-    assert.match(chatView, /forceCompactTokens\(\{ contextWindow, mainAgentUsage: /, 'force uses streaming-fresh reading');
-    // Threshold check uses the hard-coded 900K
-    assert.match(chatView, /reading\.tokens < FORCE_COMPACT_THRESHOLD_TOKENS/, 'force gated on 900K threshold');
-    // The shared mainAgent-usage helper backs both turn-end and force readings (no duplicated reverse scan)
-    assert.match(chatView, /_latestMainAgentUsage = \(\) =>/, 'shared mainAgent usage helper');
-    // Post-compaction latch gates the trigger (prevents stale-reading re-interrupt)
-    assert.match(chatView, /isForceCompactLatched\(this\._forceCompactLatch, reading, FORCE_COMPACT_THRESHOLD_TOKENS\)/, 'latch gates force trigger');
-    // Trigger uses the default script + force injection
-    assert.match(chatView, /source: 'force'[\s\S]{0,80}force: true/, 'force dispatch carries force:true + default script');
-    // Cooldown + single slot to prevent duplicates
-    assert.match(chatView, /FORCE_COMPACT_COOLDOWN_MS/, 'force cooldown window');
-    // _dispatchCompaction bypasses the streaming rejection only for force
-    assert.match(chatView, /!isForce && \(this\.props\.turnActive \|\| this\.props\.isStreaming\)/, 'streaming gate bypassed only for force');
-    // The compact-inject frame carries the force flag
-    assert.match(chatView, /isForce \? \{ force: true \} : \{\}/, 'compact-inject frame carries force flag');
-    // Latch lifecycle (review P0-1): a sub-threshold reading clears the latch BEFORE the threshold
-    // early-return, and every failure ack path (busy / not-delivered / error / ack-timeout) clears
-    // latch+cooldown so one failed attempt never disables the 900K safety net permanently.
-    assert.match(chatView, /reading\.tokens < FORCE_COMPACT_THRESHOLD_TOKENS\) \{ this\._forceCompactLatch = null; return; \}/, 'sub-threshold reading clears latch before early-return');
-    const latchClears = chatView.match(/this\._forceCompactLatch = null;/g) || [];
-    assert.ok(latchClears.length >= 4, 'latch cleared on sub-threshold + all failure ack paths + view switch');
+  it('leaves forced compaction to the server and keeps the client idle-only', () => {
+    assert.doesNotMatch(chatView, /ForceCompactWatch|_forceCompact|force: true/);
+    assert.match(chatView, /_dispatchCompaction = [\s\S]{0,420}if \(this.props.turnActive \|\| this.props.isStreaming\)/);
   });
 });
 
@@ -161,5 +138,20 @@ describe('compaction watermark shares the blood bar calibrated window (early-sho
     // Regression pin: the server-reported window must never re-enter the watermark path — that
     // smaller denominator is exactly what showed the line early at ~23% real usage.
     assert.doesNotMatch(liveTagPopover, /context_window_size/, 'server context_window_size no longer feeds the watermark');
+  });
+});
+
+describe('automatic compaction threshold', () => {
+  it('is available in both hosts and persists separately from reminders', () => {
+    for (const source of [chatView, terminalPanel]) {
+      assert.match(source, /viewProject=\{this\.props\.viewProject\} viewInstance=\{this\.props\.viewInstance\}/);
+    }
+    const modal = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/components/common/CompactionSettingsModal.jsx'), 'utf8');
+    assert.match(modal, /<SettingOutlined/);
+    assert.match(modal, /aria-haspopup="dialog"/);
+    assert.match(modal, /<Modal title=\{thresholdLabel\} open=\{open && !!editor\}/);
+    assert.match(modal, /onOk=\{saveThreshold\}/);
+    assert.match(modal, /JSON.stringify\(\{ forceCompactionThreshold: thresholdDraft, projectScoped: editor.projectScoped \}\)/);
+    assert.match(modal, /setThresholdDraft\(DEFAULT_FORCE_COMPACTION_THRESHOLD\)/);
   });
 });

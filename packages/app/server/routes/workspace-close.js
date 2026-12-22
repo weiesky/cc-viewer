@@ -135,6 +135,7 @@ export async function closeWorkspaceInstance({ project, instanceKey, deps }) {
   // Drop the closed instance's active-owner entries so a conversation it held becomes
   // resumable by the survivor (the owner is no longer live).
   if (r.instanceKey) {
+    deps.onCompactionTargetClosed?.(r.instanceKey);
     for (const [uuid, owner] of _activeOwners) { if (owner === r.instanceKey) _activeOwners.delete(uuid); }
   }
   // A same-cwd SURVIVOR (PTY or SDK) still owns this project's project-level scope

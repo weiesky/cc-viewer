@@ -31,12 +31,12 @@ describe('shared preview kinds', () => {
   });
 
   it('routes only download-only kinds away from the text editor', () => {
-    for (const kind of ['video', 'font', 'pdf', 'binary']) assert.equal(isDownloadOnlyPreview(kind), true);
-    for (const kind of ['audio', 'archive', 'image', 'html', 'markdown', 'text', 'subtitle', null]) assert.equal(isDownloadOnlyPreview(kind), false);
+    for (const kind of ['video', 'font', 'binary']) assert.equal(isDownloadOnlyPreview(kind), true);
+    for (const kind of ['audio', 'archive', 'image', 'html', 'markdown', 'text', 'subtitle', 'pdf', null]) assert.equal(isDownloadOnlyPreview(kind), false);
   });
 
-  it('opens archive, audio and download-only kinds in the file viewer, not the diff', () => {
-    for (const kind of ['archive', 'audio', 'video', 'font', 'pdf', 'binary']) assert.equal(opensInFileViewer(kind), true);
+  it('opens archive, audio, pdf and download-only kinds in the file viewer, not the diff', () => {
+    for (const kind of ['archive', 'audio', 'pdf', 'video', 'font', 'binary']) assert.equal(opensInFileViewer(kind), true);
     // Subtitles/images/html/markdown are normal previews: a GitChanges single-click still shows the text diff.
     for (const kind of ['image', 'html', 'markdown', 'text', 'subtitle', null]) assert.equal(opensInFileViewer(kind), false);
   });

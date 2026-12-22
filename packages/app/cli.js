@@ -1134,6 +1134,7 @@ async function runSdkMode(extraClaudeArgs = [], cwd, noOpen = false) {
   serverMod.setSdkAutoCancelApproval(sdkManager.autoCancelApproval);
   serverMod.setSdkSendUserMessage(sdkManager.sendUserMessage);
   serverMod.setSdkForceSendUserMessage(sdkManager.forceSendUserMessage);
+  serverMod.setSdkStartAutoCompaction(sdkManager.startAutoCompaction);
   serverMod.setSdkInterruptTurn(sdkManager.interruptTurn);
   serverMod.setSdkRetryTurn(sdkManager.retryInterruptedTurn);
   serverMod.setSdkGetPendingApprovals(sdkManager.getPendingApprovals);

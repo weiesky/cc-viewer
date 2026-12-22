@@ -65,6 +65,47 @@ describe('project-prefs lib + routes', { concurrency: false }, () => {
   after(() => { rmSync(tmpDir, { recursive: true, force: true }); });
   beforeEach(() => { if (existsSync(prefsFile)) unlinkSync(prefsFile); });
 
+  it('reads and saves only the viewed threshold, rejecting stale, foreign and changed scopes', async t => {
+    const { registerSdkSessionLister } = await import('../server/lib/sdk-session-index.js');
+    const { projectPrefsRoutes } = await import('../server/routes/project-prefs.js');
+    const route = '/api/project-prefs/compaction';
+    const other = join(tmpDir, 'other', 'projectA');
+    const global = { mode: 'percent', value: 90 };
+    const fork = { mode: 'tokens', value: 50 };
+    const next = { mode: 'percent', value: 83 };
+    const prefs = { forceCompactionThreshold: global, prefsByProject: {
+      [other]: { forceCompactionThreshold: fork, contextCompaction: [{ script: 'keep' }] },
+    } };
+    writeFileSync(prefsFile, JSON.stringify(prefs));
+    registerSdkSessionLister(() => [{ instanceKey: 'ccv-b', cwd: other }]);
+    t.after(() => registerSdkSessionLister(null));
+    const call = (params, body, local = true) => new Promise((resolve, reject) => {
+      const req = new EventEmitter();
+      req.method = body ? 'POST' : 'GET';
+      const { handler } = projectPrefsRoutes.find(r => r.path === route && r.method === req.method);
+      let status;
+      const res = { writeHead(code) { status = code; }, end(b) { resolve({ status, data: JSON.parse(b) }); } };
+      handler(req, res, new URL('http://localhost' + route + '?' + params), local, deps).catch(reject);
+      if (body) { req.emit('data', JSON.stringify(body)); req.emit('end'); }
+    });
+    const target = 'project=projectA&instance=ccv-b';
+    const body = { forceCompactionThreshold: next, projectScoped: true, extra: 1 };
+    assert.deepEqual((await call(target)).data, { forceCompactionThreshold: fork, projectScoped: true });
+    assert.equal((await call(target, body, false)).status, 403);
+    assert.equal((await call('project=projectA', body)).status, 409);
+    assert.equal((await call('project=projectA&instance=ccv-c', body)).status, 409);
+    assert.equal((await call(target, { ...body, forceCompactionThreshold: { mode: 'percent', value: 110 } })).status, 400);
+    assert.equal((await call(target, body)).status, 200);
+    prefs.prefsByProject[other].forceCompactionThreshold = next;
+    assert.deepEqual(store.readPrefsRaw(), prefs);
+    delete prefs.prefsByProject[other];
+    writeFileSync(prefsFile, JSON.stringify(prefs));
+    assert.equal((await call(target, body)).status, 409);
+    assert.deepEqual(store.readPrefsRaw(), prefs);
+    assert.equal((await call(target, { ...body, projectScoped: false })).status, 200);
+    assert.deepEqual((await call('')).data, { forceCompactionThreshold: next, projectScoped: false });
+  });
+
   // ─── lib units ──────────────────────────────────────────────────────────
   it('getCurrentProjectKey is the full CCV_PROJECT_DIR; hasActiveProject true', () => {
     assert.equal(lib.getCurrentProjectKey(), projectKey);

@@ -12,12 +12,16 @@
  *   open, onClose,
  *   items        — normalized array with frontend-temporary ids [{id,title,script,threshold,enabled}]
  *   onItemsChange(items) — updates local state only (intermediate states of sorting/selection/enable toggles)
- *   onSave(payload)      — persists; payload is produced by buildContextCompactionPayload
+ *   onSave(payload)      — persists only the changed preference
+ *   viewProject, viewInstance — live target for the independent interrupt and resume threshold
  *   autoCompactThreshold — optional; the built-in auto-compact threshold (tokens) from the SDK snapshot, used for the conflict hint
  */
 import React, { useState, useRef, useCallback } from 'react';
-import { Modal, Button, Checkbox, Switch, Select, InputNumber } from 'antd';
+import { Modal, Button, Checkbox, Switch, Select, Input, InputNumber } from 'antd';
+import { SettingOutlined } from '@ant-design/icons';
+import { DEFAULT_FORCE_COMPACTION_THRESHOLD, isValidForceThreshold } from '@ccv/core/context-compaction';
 import { t } from '../../i18n';
+import { apiUrl, withViewParams } from '../../utils/apiUrl';
 import styles from '../terminal/TerminalPanel.module.css';
 import { useSdkContextUsage } from '../dashboard/SdkContextUsageProvider';
 import {
@@ -26,7 +30,7 @@ import {
   normalizeCompactionItem,
 } from '../../utils/contextCompaction';
 
-export default function CompactionSettingsModal({ open, onClose, items, onItemsChange, onSave, autoCompactThreshold: autoCompactThresholdProp }) {
+export default function CompactionSettingsModal({ open, onClose, items, onItemsChange, onSave, viewProject, viewInstance, autoCompactThreshold: autoCompactThresholdProp }) {
   // Built-in auto-compact threshold: prefer the prop (passed by the ChatView host), otherwise read from the SDK usage context
   // (TerminalPanel is a class component and cannot hook, so fetch it inside this function component to eliminate the dead prop).
   const sdkCtx = useSdkContextUsage();
@@ -45,6 +49,47 @@ export default function CompactionSettingsModal({ open, onClose, items, onItemsC
   const save = useCallback((nextItems) => {
     if (typeof onSave === 'function') onSave(buildContextCompactionPayload(nextItems));
   }, [onSave]);
+
+  // Keep the forced threshold outside the editable reminder array. Toggling or
+  // deleting a reminder must never change the server's interrupt policy.
+  const [thresholdEditor, setThresholdEditor] = useState(null);
+  const [savingThreshold, setSavingThreshold] = useState(false);
+  const thresholdLabel = t('ui.contextCompaction.forceThreshold');
+  const target = withViewParams('/api/project-prefs/compaction', { project: viewProject, instance: viewInstance });
+  const editor = thresholdEditor?.target === target ? thresholdEditor : null;
+  const thresholdDraft = editor?.draft;
+  const savedThreshold = editor?.saved;
+  const setThresholdDraft = draft => setThresholdEditor(prev => prev && { ...prev, draft, saveFailed: false });
+  React.useEffect(() => { setThresholdEditor(null); }, [target, open]);
+  const openThreshold = async () => {
+    const pending = { target, loading: true };
+    setThresholdEditor(pending);
+    try {
+      const response = await fetch(apiUrl(target), { cache: 'no-store' });
+      const data = response.ok && await response.json();
+      const saved = data.forceCompactionThreshold;
+      if (!isValidForceThreshold(saved) || typeof data.projectScoped !== 'boolean') throw new Error('Invalid threshold');
+      setThresholdEditor(prev => prev === pending ? { target, saved, draft: saved, projectScoped: data.projectScoped } : prev);
+    } catch {
+      setThresholdEditor(prev => prev === pending ? { target, loadFailed: true } : prev);
+    }
+  };
+  const saveThreshold = async () => {
+    if (!isValidForceThreshold(thresholdDraft) || savingThreshold) return;
+    setSavingThreshold(true);
+    try {
+      const response = await fetch(apiUrl(target), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forceCompactionThreshold: thresholdDraft, projectScoped: editor.projectScoped }),
+      });
+      if (!response.ok || !(await response.json()).ok) throw new Error('Threshold save failed');
+      setThresholdEditor(prev => prev === editor ? null : prev);
+    } catch {
+      setThresholdEditor(prev => prev === editor ? { ...prev, saveFailed: true } : prev);
+    } finally {
+      setSavingThreshold(false);
+    }
+  };
 
   const [selected, setSelected] = useState(new Set());
   const [formVisible, setFormVisible] = useState(false);
@@ -65,14 +110,14 @@ export default function CompactionSettingsModal({ open, onClose, items, onItemsC
     setFTitle(''); setFScript(''); setFMode('percent'); setFValue(COMPACTION_DEFAULTS.percentDefault); setFEnabled(true); setFTiming('user');
   }, []);
 
-  const handleClose = useCallback(() => { setSelected(new Set()); resetForm(); onClose(); }, [onClose, resetForm]);
+  const handleClose = useCallback(() => { setSelected(new Set()); setThresholdEditor(null); resetForm(); onClose(); }, [onClose, resetForm]);
 
   const handleToggle = useCallback((id) => {
     setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   }, []);
 
   // Built-in rules (builtinId, e.g. the default compaction rule): NOT read-only — fully editable
-  // (title/script/threshold/enabled/timing) but NOT deletable, so the 900K forced compaction always
+  // (title/script/threshold/enabled/timing) but NOT deletable, so forced compaction always
   // has a default rule to run. Only the delete path is locked.
   const isBuiltin = (item) => item && item.builtinId != null;
 
@@ -150,7 +195,14 @@ export default function CompactionSettingsModal({ open, onClose, items, onItemsC
 
   return (
     <>
-      <Modal title={t('ui.contextCompaction.title')} open={open} onCancel={handleClose} footer={null} width={800} styles={modalSkin}>
+      <Modal title={
+        <div className={styles.compactionHeading}>
+          {t('ui.contextCompaction.title')}
+          <Button size="small" type="text" icon={<SettingOutlined />} title={thresholdLabel}
+            aria-label={thresholdLabel} aria-haspopup="dialog"
+            onClick={openThreshold} />
+        </div>
+      } open={open} onCancel={handleClose} footer={null} width={800} styles={modalSkin}>
         <div style={{ color: 'var(--text-secondary, #888)', fontSize: 12, margin: '4px 0 10px' }}>{t('ui.contextCompaction.hint')}</div>
         <div className={styles.presetList} onDragOver={e => { e.preventDefault(); e.stopPropagation(); }} onDrop={e => { e.preventDefault(); e.stopPropagation(); }}>
           {items.length === 0 ? <div className={styles.presetListEmptyHint}>{t('ui.contextCompaction.empty')}</div> : items.map((item, idx) => {
@@ -188,6 +240,53 @@ export default function CompactionSettingsModal({ open, onClose, items, onItemsC
           <Button size="small" danger disabled={selected.size === 0} onClick={handleDelete}>{t('ui.contextCompaction.deleteSelected')}</Button>
           <Button size="small" onClick={() => { resetForm(); setFormVisible(true); }}>{t('ui.contextCompaction.add')}</Button>
         </div>
+      </Modal>
+
+      <Modal title={thresholdLabel} open={open && !!editor} width={440} centered
+        styles={modalSkin} className={styles.forceThreshold}
+        onCancel={() => { if (!savingThreshold) setThresholdEditor(null); }}
+        onOk={saveThreshold} okText={t('ui.save')} cancelText={t('ui.cancel')}
+        confirmLoading={savingThreshold} closable={!savingThreshold}
+        cancelButtonProps={{ disabled: savingThreshold }}
+        okButtonProps={{ disabled: !isValidForceThreshold(thresholdDraft) }}
+        footer={!thresholdDraft ? null : buttons => (
+          <div className={styles.forceThresholdActions}>
+            <Button type="link" disabled={savingThreshold}
+              onClick={() => setThresholdDraft(DEFAULT_FORCE_COMPACTION_THRESHOLD)}>
+              {t('ui.contextCompaction.resetThreshold')}
+            </Button>
+            <div>{buttons}</div>
+          </div>
+        )}>
+        {editor?.loading && <div role="status">{t('ui.loading')}</div>}
+        {editor?.loadFailed && <div role="alert">{t('ui.contextUsage.loadFailed')}</div>}
+        {thresholdDraft && (
+          <>
+            <div>{editor.projectScoped ? (viewProject || t('ui.projectPrefsManage.currentTag')) : t('ui.globalSettings')}</div>
+            <div className={styles.forceThresholdHint}>{t('ui.contextCompaction.forceHint')}</div>
+            <div className={styles.forceThresholdRow}>
+              <Select aria-label={t('ui.contextCompaction.thresholdLabel')} value={thresholdDraft.mode}
+                disabled={savingThreshold} style={{ flex: '1 1 165px', minWidth: 0 }}
+                options={[
+                  { value: 'percent', label: t('ui.contextCompaction.modePercent') },
+                  { value: 'tokens', label: t('ui.contextCompaction.modeTokens') },
+                ]}
+                onChange={mode => setThresholdDraft(mode === savedThreshold.mode ? savedThreshold :
+                  mode === 'percent' ? DEFAULT_FORCE_COMPACTION_THRESHOLD : { mode, value: null })} />
+              <Input type="number" inputMode="numeric" aria-label={thresholdLabel} value={thresholdDraft.value ?? ''} min={1}
+                placeholder={thresholdDraft.mode === 'tokens' ? '1–10000' : '1–100'}
+                max={thresholdDraft.mode === 'tokens' ? COMPACTION_DEFAULTS.maxTokensK : 100}
+                addonAfter={thresholdDraft.mode === 'tokens' ? 'K' : '%'} style={{ flex: '1 1 130px', minWidth: 0 }}
+                disabled={savingThreshold}
+                status={thresholdDraft.value != null && !isValidForceThreshold(thresholdDraft) ? 'error' : undefined}
+                onChange={e => setThresholdDraft({ ...thresholdDraft, value: e.target.value ? e.target.valueAsNumber : null })}
+                onPressEnter={saveThreshold} />
+            </div>
+            {editor.saveFailed && <div role="alert">{t('ui.saveFailed')}</div>}
+            {thresholdDraft.value != null && !isValidForceThreshold(thresholdDraft) &&
+              <div role="alert">{t('ui.contextCompaction.validation.thresholdRange')}</div>}
+          </>
+        )}
       </Modal>
 
       <Modal title={editId != null ? t('ui.contextCompaction.edit') : t('ui.contextCompaction.add')} open={formVisible}

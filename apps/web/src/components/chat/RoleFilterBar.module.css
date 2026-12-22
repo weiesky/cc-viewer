@@ -3,7 +3,7 @@
      beneath it. The sibling scroll container gets a matching padding-top compensation
      via .withRoleFilter in ChatView.module.css. */
   position: absolute;
-  top: 0;
+  top: var(--role-filter-inset, 0px);
   left: 0;
   right: 0;
   z-index: 10;
@@ -11,7 +11,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 12px;
-  height: 41px;
+  height: var(--role-filter-height);
   /* Frosted glass (matches WorkspaceList .popupCard): translucent bg + backdrop blur. */
   background: var(--bg-glass);
   backdrop-filter: blur(20px) saturate(180%);

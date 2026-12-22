@@ -11,6 +11,7 @@
 // preview-leak classification rules (system tags + cross-session teammate
 // notifications) remain mirrored here as a subset.
 import { openSync, readSync, closeSync } from 'node:fs';
+import { isCompactContinuation } from '@ccv/core/context-compaction';
 import { stripHarnessTags } from '@ccv/core/system-tags';
 
 // Cross-session / teammate protocol notification `type` whitelist (must match
@@ -43,7 +44,7 @@ const SYNTHETIC_PROMPT_RES = [
 export function isSystemText(text) {
   if (!text) return true;
   const trimmed = text.trim();
-  if (!trimmed) return true;
+  if (!trimmed || isCompactContinuation(trimmed)) return true;
   // Blocks that carry plan content must never be filtered (even when they
   // open with a system tag).
   if (/Implement the following plan:/i.test(trimmed)) return false;

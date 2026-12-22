@@ -24,6 +24,12 @@ allowBuilds:
   electron-winstaller: true
   fsevents: true
 
+# pdfjs-dist's optional @napi-rs/canvas pulls ~28MB of platform binaries per install, but it
+# only serves pdf.js's Node-side rendering path — the web bundle never uses it. Skip it.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'
+
+
 # Carried over from package.json "overrides" (npm). node-gyp@^12.1.0 is
 # load-bearing: electron-builder chains @electron/rebuild → node-gyp, and
 # node-gyp 11 cannot build on the VS2026 Windows CI image (see release.yml).

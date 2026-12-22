@@ -20,13 +20,104 @@
   position: relative;
 }
 
+/* Electron always has a native tab strip, even for the first project. */
+.layout:has(> .header [data-project-tabs]),
+.layout[data-electron-tab] {
+  --workspace-shadow-color: rgb(0 0 0 / 12%);
+  --workspace-divider: transparent;
+  --workspace-inset: 4px;
+  --workspace-panel-radius: 8px;
+  --workspace-composer: workspace-composer / inline-size;
+  --role-filter-inset: 4px;
+  --role-filter-gap: 10px;
+  background: var(--bg-elevated);
+
+  & :is(.header, .footer) {
+    border: none;
+    background: transparent;
+  }
+
+  /* Let the workspace cast its shadow over the frame. The active tab sits
+     above the top edge, so the shadow never crosses the tab opening. */
+  & .header {
+    z-index: 1;
+  }
+
+  /* The pane itself owns scrolling in tabbed mode. Its ancestors must not
+     cut off the shadow at the top and bottom of the chat area. */
+  & .content:not([data-workspace-pane]),
+  & .chatViewWrapper > :has(> [data-workspace-pane]) {
+    overflow: visible;
+  }
+
+  & [data-workspace-pane] {
+    margin-right: 6px;
+    border-radius: 12px;
+    background: var(--bg-container);
+    box-shadow: 0 0 4px var(--workspace-shadow-color);
+    overflow: auto;
+  }
+
+  /* Keep the area immediately below the tabs continuous, including when
+     a tab straddles a panel edge. */
+  & [data-workspace-pane="split"] {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    padding: var(--workspace-inset);
+  }
+
+  & [data-workspace-pane] [data-workspace-panel] {
+    border-radius: var(--workspace-panel-radius);
+    box-shadow: 0 0 0 1px var(--border-primary), 0 0 6px rgb(0 0 0 / 6%);
+  }
+
+  /* The chat column clips outside shadows. Keep the document outline inside
+     its bounds and clip the underlying conversation at the same corners. */
+  & [data-workspace-pane] [data-workspace-panel="document"] {
+    border: 1px solid var(--border-primary);
+    box-shadow: none;
+  }
+
+  /* Equal insets keep the filter centered as the chat column resizes. */
+  & [data-workspace-panel="filter"] {
+    inset-inline: 8px;
+    padding-inline: 8px;
+    border-bottom: none;
+    box-sizing: border-box;
+    scrollbar-width: thin;
+  }
+
+  /* Inset the list outside the measured split so dragging tracks the pointer.
+     The detail view shares the workspace surface all the way to the tabs. */
+  & .content[data-workspace-pane] {
+    --network-surface: var(--bg-container);
+    margin-left: 6px;
+    padding-left: var(--workspace-inset);
+    overflow: hidden;
+  }
+
+  & .leftPanel {
+    margin-block: var(--workspace-inset);
+    border-right: none;
+    overflow: hidden;
+  }
+}
+
+:global([data-theme="light"]) .layout:has(> .header [data-project-tabs]),
+:global([data-theme="light"]) .layout[data-electron-tab] {
+  --bg-input-strip: var(--bg-container);
+}
+
 .mainContainer {
   display: flex;
   height: 100%;
 }
 
 .leftPanel {
-  flex-shrink: 0;
+  /* Yield to the divider and the detail pane on drag and window resize. */
+  min-width: 0;
+  flex-shrink: 1;
   border-right: 1px solid var(--border-primary);
   display: flex;
   flex-direction: column;
@@ -90,9 +181,10 @@
 }
 
 .rightPanel {
-  flex: 1;
+  flex: 1 0 min(280px, 45%);
+  min-width: 0;
   overflow: hidden;
-  background: var(--bg-base-alt);
+  background: var(--network-surface, var(--bg-base-alt));
 }
 
 .modalActions {

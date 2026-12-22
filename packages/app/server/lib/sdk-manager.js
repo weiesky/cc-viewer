@@ -422,6 +422,10 @@ function _isBareClearCommand(text) {
   return typeof text === 'string' && text.trim() === '/clear';
 }
 
+function _isCompactionOverride(text) {
+  return _isBareClearCommand(text) || (typeof text === 'string' && /^\s*\/compact(?:\s|$)/.test(text));
+}
+
 /**
  * Normalize an SDK `task_*` system message into the camelCase relay payload
  * broadcast as `{ type: 'sdk-task', ... }`. Lossless pass-through (snake→camel
@@ -680,6 +684,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
   // Message queue for messages sent while a query is running. Items are { id, text, ts } —
   // the id lets web clients act on individual queued bubbles (send-now / remove) and the
   // queue-state WS broadcast keeps every client in sync (server is the source of truth).
+  let _autoCompact = null;
   let _messageQueue = [];
   // Restart survivors recovered from disk, parked OUTSIDE `_messageQueue` so they are NEVER
   // auto-drained by _maybeDrain / the death-requeue path into a (possibly brand-new) session.
@@ -756,6 +761,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
   }
 
   function _settleAllTurns() {
+    _finishAutoCompact('session-ended');
     for (const rec of _pendingTurns) _settleTurn(rec);
     _pendingTurns = [];
     _queryBusy = false;
@@ -902,7 +908,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     _clearActivity();
     // Retry is only possible if a session id was captured to resume — a first turn that
     // wedges before any init frame has nothing to continue, so don't offer [retry].
-    const retryable = !!(_sessionId || _launchResume);
+    const retryable = !stalledRec?.dispatchItem?.internal && !!(_sessionId || _launchResume);
     _lastFailedTurn = {
       turnId: stalledRec?.id || null, retryable, apiStatus: null,
       attempt: stalledRec?.apiRetry?.attempt || 0, maxRetries: stalledRec?.apiRetry?.maxRetries || 0,
@@ -928,7 +934,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     if (!_query) throw new Error('Agent SDK not available');
 
     // If a turn is already running, queue this message and return
-    if (_queryBusy) {
+    if (_queryBusy || _autoCompact) {
       const clean = String(text == null ? '' : text);
       // Cap length at the persistence limit so a queued prompt is never silently truncated on restore.
       if (clean.length > queueStore.MAX_PERSIST_TEXT_LEN) {
@@ -937,7 +943,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
         catch (err) { reportSwallowed('sdk-manager.reject-broadcast', err); }
         return;
       }
-      if (_messageQueue.length + (_dispatching ? 1 : 0) >= MAX_QUEUE_ITEMS) {
+      if (_liveQueueLength() >= MAX_QUEUE_ITEMS) {
         // Negative ack: the frontend cleared the composer optimistically — never fail
         // silently. Only the reject frame goes out (no queue-state — nothing changed).
         console.warn('[sdk-manager] queue full, rejecting message');
@@ -946,6 +952,9 @@ function _createSession(cwd, { freshKey = false } = {}) {
         return;
       }
       _messageQueue.push(_makeQueueItem(text));
+      // An accepted override may arrive behind an already queued continuation.
+      // Rejecting a full queue must not cancel the current work.
+      if (_isCompactionOverride(text)) _finishAutoCompact('user-command');
       _persistQueue(); // write-through: the composer already cleared, this is the only copy
       _broadcastQueueState();
       return;
@@ -975,15 +984,17 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * one shape so every client converges on the same actionable set. */
   function _getQueueSnapshot() {
     const items = [];
-    if (_dispatching) items.push({ id: _dispatching.id, text: _dispatching.text, ts: _dispatching.ts, status: 'dispatching', ...(_dispatching._restoredOrigin ? { restored: true } : {}) });
-    for (const item of _messageQueue) items.push({ id: item.id, text: item.text, ts: item.ts, status: 'queued' });
+    if (_dispatching && !_dispatching.internal) items.push({ id: _dispatching.id, text: _dispatching.text, ts: _dispatching.ts, status: 'dispatching', ...(_dispatching._restoredOrigin ? { restored: true } : {}) });
+    for (const item of _messageQueue) if (!item.internal) items.push({ id: item.id, text: item.text, ts: item.ts, status: 'queued' });
     for (const item of _restored) items.push({ id: item.id, text: item.text, ts: item.ts, status: 'queued', restored: true, ...(item.restoredUncertain ? { restoredUncertain: true } : {}) });
     return items;
   }
 
   /** Live-only snapshot (no restored items) — internal drain/fairness decisions use this so a
    *  parked restored item never auto-drains nor blocks scheduling. */
-  function _liveQueueLength() { return _messageQueue.length + (_dispatching ? 1 : 0); }
+  function _liveQueueLength() {
+    return _messageQueue.filter(item => !item.internal).length + (_dispatching && !_dispatching.internal ? 1 : 0);
+  }
 
   // ─── Restart persistence (disk mirror) ─────────────────────────────────────────────
   // Only the deterministic boot key (ccv-sha256(cwd)) can re-bind after a restart; random
@@ -992,8 +1003,8 @@ function _createSession(cwd, { freshKey = false } = {}) {
     if (_isFreshKey) return;
     try {
       queueStore.saveQueueStore('sdk', instanceKey, {
-        items: [..._restored, ..._messageQueue],
-        dispatch: _dispatching ? { item: _dispatching, phase: _dispatchingStarting ? 'writing' : 'selected' } : null,
+        items: [..._restored, ..._messageQueue.filter(item => !item.internal)],
+        dispatch: _dispatching && !_dispatching.internal ? { item: _dispatching, phase: _dispatchingStarting ? 'writing' : 'selected' } : null,
       });
     } catch (err) { reportSwallowed('sdk-manager.persist', err); }
   }
@@ -1075,6 +1086,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
       return { started: false, promise, turnId: rec.id, notified: true };
     }
     // Teardown/stop raced with construction — the settle already happened; don't push.
+    if (dispatch?.internal && _dispatching === dispatch && !_autoTargetCurrent()) _finishAutoCompact('target-changed');
     if (rec.settled || (dispatch && _dispatching !== dispatch)) {
       if (!rec.settled) {
         _pendingTurns = _pendingTurns.filter((turn) => turn !== rec);
@@ -1093,6 +1105,9 @@ function _createSession(cwd, { freshKey = false } = {}) {
     // behind a busy turn must not wipe the running turn's usage panel. Invalidate the
     // retained snapshot before the CLI sees the command; the /clear turn's own result then
     // refreshes it with the post-clear numbers.
+    // A command queued before the forced compact (or edited in place) can
+    // supersede it without changing the session id. Recheck at execution.
+    if (!dispatch?.internal && _isCompactionOverride(text)) _finishAutoCompact('user-command');
     if (_isBareClearCommand(text)) _clearContextUsage('context-cleared');
     try {
       // The push below is the acceptance point watched by the dispatching slot. The push
@@ -1108,6 +1123,13 @@ function _createSession(cwd, { freshKey = false } = {}) {
       return { started: false, promise, turnId: rec.id };
     }
     _turnInFlight = true;
+    if (dispatch?.internal === 'compact') {
+      _autoCompact.turn = rec;
+      _autoCompact.onPhase('compacting');
+    } else if (dispatch?.internal === 'continue') {
+      _finishAutoCompact();
+    }
+
     // Turn-level loading fallback: light the spinner the moment the turn is pushed.
     // The CLI's own session_state_changed(running) arrives later and is idempotent
     // against this — on CLIs that never emit it (no env gate / older build) this is
@@ -1468,7 +1490,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
       // Clean exit with a turn still in flight is itself a failure — the user would
       // otherwise see only "idle" with no error. If the CLI exhausted API retries
       // before dying, keep it retryable so the manual [retry] affordance appears.
-      const retried = (headTurn?.apiRetry?.count || 0) > 0;
+      const retried = !headTurn?.dispatchItem?.internal && (headTurn?.apiRetry?.count || 0) > 0;
       if (retried) {
         const status = headTurn.apiRetry.lastStatus;
         _lastFailedTurn = {
@@ -1563,6 +1585,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
   /** Return a dispatch item to its origin on failure: a restored (restart-survivor) goes back
    *  to the parked `_restored` list (NEVER the auto-drain FIFO); a normal item to `_messageQueue`. */
   function _unshiftBack(item) {
+    if (item?.internal) { _finishAutoCompact('not-delivered'); return; }
     if (item && item._restoredOrigin) { delete item._restoredOrigin; _restored.unshift(item); return; }
     _messageQueue.unshift(item);
   }
@@ -1592,7 +1615,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
       if (!started) {
         // A pre-push failure has not committed this item. Retry the SAME slot once
         // without depending on an unrelated legacy turn's busy flag or a result.
-        if (_dispatchAttempts < 2 && !_suppressDrain && !_switching) {
+        if (!item.internal && _dispatchAttempts < 2 && !_suppressDrain && !_switching) {
           _broadcastQueueState();
           _startDispatch();
           return;
@@ -1635,6 +1658,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
 
   /** Drain one queued message after a turn boundary (result-driven, not loop-driven). */
   function _maybeDrain() {
+    if (_autoCompact?.turn && !_autoCompact.queued) return; // result/status grace
     if (_suppressDrain || _queryBusy || _switching || _dispatchingStarting) return;
     if (!_dispatching) {
       if (_messageQueue.length === 0) return;
@@ -1769,6 +1793,9 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * SDK-only lifecycle metadata (sdk-init / sdk-compact) the wire path never sees.
    */
   function _processMessage(msg) {
+    if (_autoCompact && msg.session_id && msg.session_id !== _autoCompact.sessionId) {
+      _finishAutoCompact('session-changed');
+    }
     switch (msg.type) {
       case 'system':
         if (msg.session_id) _sessionId = msg.session_id;
@@ -1805,7 +1832,15 @@ function _createSession(cwd, { freshKey = false } = {}) {
             // then settle as a retryable failure.
             if (msg.state === 'idle' && head && head.cliStateSeen) _armLostResultBackstop();
           }
+        } else if (msg.subtype === 'status' && msg.compact_result) {
+          if (_autoCompact?.turn && _autoCompact.queued && msg.compact_result === 'failed') {
+            _finishAutoCompact('compact-failed');
+          } else if (_autoCompact?.turn && !_autoCompact.queued) {
+            if (msg.compact_result === 'failed') _autoCompact.failed = true;
+            else if (msg.compact_result === 'success') _autoCompact.success = true;
+          }
         } else if (msg.subtype === 'api_retry') {
+          if (_pendingTurns[0]?.dispatchItem?.internal) break;
           // The CLI's own retry of a retryable API error (502/429/5xx/network). It carries
           // no turn id, so we attribute it to the head pending turn — approximate but
           // correct in the common single-turn case. Skipped only while a late-result debt
@@ -1868,9 +1903,10 @@ function _createSession(cwd, { freshKey = false } = {}) {
             _initSkills = Array.isArray(msg.skills) ? msg.skills : null;
             _loadSupportedCommands();
           }
-        } else if (msg.subtype === 'compact_boundary' && _broadcastWs) {
+        } else if (msg.subtype === 'compact_boundary') {
+          if (_autoCompact?.turn && !_autoCompact.queued) _autoCompact.boundary = true;
           const meta = msg.compact_metadata;
-          _broadcastWs({
+          _broadcast({
             type: 'sdk-compact',
             trigger: meta && meta.trigger,
             preTokens: meta && meta.pre_tokens,
@@ -1972,14 +2008,18 @@ function _createSession(cwd, { freshKey = false } = {}) {
           _lateResultEpoch = 0;
         }
         const rec = _pendingTurns.shift();
+        if (rec && rec === _autoCompact?.turn) _onCompactResult(msg, rec);
         // 502/retry state machine. An error result after observed CLI retries records a
         // retryable _lastFailedTurn (drives the manual [retry] affordance). ANY success
         // unconditionally closes a recorded failure — including a manual retry that
         // succeeds on its first API attempt (apiRetry.count === 0) — and clears
         // _lastFailedTurn; `retryOf` carries the FAILED turn's id (rec.retryOf when this
         // turn is itself a manual retry) because the frontend matches cleanup by it.
-        if (rec) {
+        if (rec && !rec.dispatchItem?.internal) {
           const isError = msg.is_error === true || (msg.subtype && msg.subtype !== 'success');
+          // User FIFO runs before the hidden continuation. On failure retain
+          // the user's later messages, but never silently continue past it.
+          if (_autoCompact?.queued && isError) _finishAutoCompact('queued-turn-error');
           if (isError && !rec.interrupted) {
             const status = rec.apiRetry.lastStatus;
             const retryable = rec.apiRetry.count > 0 && (status == null || RETRYABLE_STATUS.has(status));
@@ -1998,7 +2038,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
         }
         // An interrupted turn's result is expected to be an error (turn aborted) — don't
         // toast it. Turn-end still fires, matching the PTY Stop-hook semantics.
-        if (rec && !rec.interrupted) _notifyTurnError(msg, rec);
+        if (rec && !rec.interrupted && !rec.dispatchItem?.internal) _notifyTurnError(msg, rec);
         // SDK turn-end signal. Equivalent to Claude Code's Stop hook
         // in CLI mode — fires once per user-prompt response when the whole chain
         // (assistant text + all tool calls + final reply) completes. SDK mode
@@ -2712,6 +2752,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
       const rec = _pendingTurns[0];
       if (!rec || !rec.interrupted) return;
       console.warn('[sdk-manager] no result within interrupt grace — settling the turn and marking the generation suspect');
+      _finishAutoCompact('interrupt-timeout');
       _lateResultEpoch = rec.epoch; // discard this generation's late result, never a later turn's
       _pendingTurns.shift();
       _settleTurn(rec);
@@ -2765,7 +2806,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
       _settleAllTurns();
       _clearActivity();
       for (const r of lostRecs) _emitAgentLoopEnd(r, 'lost-result');
-      const retryable = !!(_sessionId || _launchResume);
+      const retryable = !rec.dispatchItem?.internal && !!(_sessionId || _launchResume);
       _lastFailedTurn = {
         turnId: rec.id || null, retryable, apiStatus: rec.apiRetry?.lastStatus ?? null,
         attempt: rec.apiRetry?.attempt || 0, maxRetries: rec.apiRetry?.maxRetries || 0,
@@ -2808,6 +2849,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * be recalled (the push is synchronous once construction resolves), so it stays put.
    */
   function _interruptTurn({ keepDispatch = false } = {}) {
+    if (!keepDispatch) _finishAutoCompact('stop');
     const cancelled = _cancelAllApprovals();
     const q = _activeQuery;
     // Key off the sticky in-flight flag, not the FIFO: the grace/watchdog force-settle
@@ -2857,7 +2899,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * close approval modals on all clients.
    */
   function _sendQueuedNow(id) {
-    if (_dispatching) {
+    if (_dispatching && !_dispatching.internal) {
       // The slot already owns the interrupt/drain window. Re-broadcast for convergence
       // (a client may still render the bubble as actionable), but do not act twice.
       _broadcastQueueState();
@@ -2871,13 +2913,16 @@ function _createSession(cwd, { freshKey = false } = {}) {
     const rIdx = _restored.findIndex((it) => it.id === id);
     if (rIdx >= 0) { item = _restored.splice(rIdx, 1)[0]; fromRestored = true; }
     else {
-      const idx = _messageQueue.findIndex((it) => it.id === id);
+      const idx = _messageQueue.findIndex((it) => it.id === id && (!it.internal || _autoCompact?.commandId === id));
       if (idx < 0) {
         _broadcastQueueState();
         return []; // unknown / already dispatched — converge stale clients, never interrupt
       }
       item = _messageQueue.splice(idx, 1)[0];
     }
+    // Only a valid user selection can preempt an internal slot. An old
+    // bubble id from another client must leave the compact untouched.
+    if (!item.internal) _finishAutoCompact('send-now');
     if (fromRestored) { delete item.restoredUncertain; item._restoredOrigin = true; }
     _dispatching = item;
     _persistQueue(); // item left its list into the dispatch slot
@@ -2901,7 +2946,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
   }
 
   /**
-   * 900K forced compaction only: skips the idle gate and directly "enqueues one + send-now immediately",
+   * Legacy forced injection only: skips the idle gate and directly "enqueues one + send-now immediately",
    * equivalent to the user manually sending now — after interrupting the current turn (q.interrupt), drain pushes this item out as the next turn.
    * Reuses _sendQueuedNow's full lifecycle (occupies the dispatch slot / _interruptTurn / _suppressDrain reset),
    * avoiding the naive "interrupt + sendUserMessage" combination getting the message stuck in the queue (_interruptTurn sets
@@ -2931,6 +2976,81 @@ function _createSession(cwd, { freshKey = false } = {}) {
       throw err;
     }
     return { ok: true, cancelled: Array.isArray(cancelled) ? cancelled : [] };
+  }
+
+  // Only the resident that owned the interrupted turn may receive these messages.
+  // They share the send-now slot and FIFO, but never the user queue's recovery paths.
+  function _autoTargetCurrent() {
+    const flow = _autoCompact;
+    return flow && flow.query === _activeQuery && flow.sessionId === _sessionId &&
+      !flow.signal.aborted && flow.isCurrent();
+  }
+
+  function _finishAutoCompact(reason) {
+    const flow = _autoCompact;
+    if (!flow) return;
+    _autoCompact = null;
+    clearTimeout(flow.grace);
+    flow.signal.removeEventListener('abort', flow.abort);
+    _messageQueue = _messageQueue.filter(item => !item.internal);
+    if (_dispatching?.internal) {
+      _dispatching = null;
+      _dispatchingStarting = false;
+      _dispatchAttempts = 0;
+    }
+    flow.onFinish(reason ? { ok: false, reason } : { ok: true });
+    // Stop/switch update the normal drain guards synchronously.
+    queueMicrotask(_maybeDrain);
+  }
+
+  function _onCompactResult(msg, rec) {
+    const flow = _autoCompact;
+    if (rec.interrupted || msg.is_error || (msg.subtype && msg.subtype !== 'success')) {
+      _finishAutoCompact('compact-error');
+      return;
+    }
+    // Some CLI versions emit status/boundary AFTER result. Keep the FIFO parked
+    // briefly so a late failure wins, even if a boundary was already observed.
+    flow.grace = setTimeout(() => {
+      if (_autoCompact !== flow) return;
+      if (!_autoTargetCurrent()) return _finishAutoCompact('target-changed');
+      if (flow.failed) return _finishAutoCompact('compact-failed');
+      if (!flow.success && !flow.boundary) return _finishAutoCompact('missing-confirmation');
+      if (!flow.interruptedTurn) return _finishAutoCompact();
+      flow.queued = true;
+      _messageQueue.push({ ..._makeQueueItem(flow.continuation), internal: 'continue' });
+      flow.onPhase('continue-queued');
+      _maybeDrain();
+    }, 350);
+    flow.grace.unref?.();
+  }
+
+  function _startAutoCompaction(anchor, options) {
+    if (!_activeQuery || _switching || _suspectGeneration || _suppressDrain || _ctxUsageClearPending ||
+        _sessionId !== anchor.sessionId || options.signal.aborted || !options.isCurrent()) {
+      return { ok: false, reason: 'inactive' };
+    }
+    const head = _pendingTurns[0];
+    if (_autoCompact || _dispatching || (_queryBusy && (!_turnInFlight || head?.interrupted || head?.dispatchItem?.internal === 'compact'))) {
+      return { ok: false, reason: 'busy' };
+    }
+    if (head && anchor.turnId !== undefined && anchor.turnId !== head.id) return { ok: false, reason: 'turn-changed' };
+    const command = { ..._makeQueueItem(options.command), internal: 'compact' };
+    const flow = _autoCompact = {
+      ...options, commandId: command.id, query: _activeQuery, sessionId: _sessionId,
+      interruptedTurn: options.shouldContinue && _turnInFlight ? head : null,
+      abort: () => {
+        const running = flow.turn && _pendingTurns[0] === flow.turn;
+        _finishAutoCompact('cancelled');
+        if (running && flow.signal.reason === 'timeout') {
+          _interruptTurn();
+          _suppressDrain = false;
+        }
+      },
+    };
+    options.signal.addEventListener('abort', flow.abort, { once: true });
+    _messageQueue.push(command);
+    return { ok: true, cancelled: _sendQueuedNow(command.id) };
   }
 
   /** Remove one queued message (bubble ×). Returns true when found. The dispatching
@@ -2997,6 +3117,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * this feature exists to keep. They stay parked; the persisted file is deleted only by
    * stopSession / closeSdkSession (a true process stop or workspace close), never here. */
   function _clearQueued() {
+    _finishAutoCompact('clear');
     if (_messageQueue.length === 0 && !_dispatching) {
       // Nothing live to clear — but if restored items exist, rebroadcast so the client (which
       // wiped its local queue on the switch) resurfaces them instead of leaving them invisible.
@@ -3021,7 +3142,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
    * reason unless there is a retryable recorded failure and the session is idle.
    */
   async function _retryInterruptedTurn(turnId = null) {
-    if (_queryBusy || _dispatchingStarting || _dispatching) return { ok: false, reason: 'busy' };
+    if (_autoCompact || _queryBusy || _dispatchingStarting || _dispatching) return { ok: false, reason: 'busy' };
     if (_switching) return { ok: false, reason: 'busy' }; // a session switch must not race a retry push
     if (!_lastFailedTurn) return { ok: false, reason: 'nothing-to-retry' };
     if (turnId && _lastFailedTurn.turnId && turnId !== _lastFailedTurn.turnId) return { ok: false, reason: 'stale' };
@@ -3055,6 +3176,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     if (!_query) return { ok: false, reason: 'unavailable' };
     if (typeof sessionId !== 'string' || !sessionId) return { ok: false, reason: 'bad-id' };
     if (_queryBusy || _switching) return { ok: false, reason: 'busy' };
+    _finishAutoCompact('switch');
     _switching = true;
     try {
       _teardownResident();
@@ -3170,6 +3292,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     interruptTurn: _interruptTurn,
     sendQueuedNow: _sendQueuedNow,
     forceSendUserMessage: _forceSendUserMessage,
+    startAutoCompaction: _startAutoCompaction,
     removeQueued: _removeQueued,
     updateQueued: _updateQueued,
     clearQueued: _clearQueued,
@@ -3614,7 +3737,16 @@ export function sendQueuedNow(id, anchor) {
   return sess ? sess.sendQueuedNow(id) : [];
 }
 
-/** 900K forced compaction: interrupt the current turn and inject one message immediately (routed to the anchor's session). */
+// Background compaction must never change the active workspace or infer an instance.
+export function startAutoCompaction(anchor, options) {
+  const sess = anchor?.instanceKey && _sessionForAnchor(anchor);
+  if (!sess || !anchor.sessionId || !anchor.cwd || !anchor.project || _normalizeCwd(anchor.cwd) !== _normalizeCwd(sess.cwd)) {
+    return { ok: false, reason: 'invalid-target' };
+  }
+  return sess.startAutoCompaction(anchor, options);
+}
+
+/** Legacy force-inject frames are explicit client actions. */
 export function forceSendUserMessage(text, anchor) {
   if (!_query) throw new Error('Agent SDK not available');
   const sess = anchor ? _sessionForAnchor(anchor, { allowPrimaryFallback: true }) : _active();

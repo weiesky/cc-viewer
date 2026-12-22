@@ -216,8 +216,7 @@ class AppBase extends React.Component {
       viewedInstance: null,
       // Bump on every successful project-tab close to force an immediate
       // /api/live-processes re-fetch in the Header (the 5s poll is the
-      // backstop only) so the last remaining tab collapses to the
-      // single-session form at once.
+      // backstop only) so a closed tab disappears immediately.
       liveProcessRefreshToken: 0,
       // View switch in flight: { uuid } while a ?sid / ?project cold load is
       // running. Drives the chat/terminal switch overlay. Cleared on load_end
@@ -956,8 +955,7 @@ class AppBase extends React.Component {
       }
       // Every successful close shrinks the live-processes list — tell the
       // Header to re-fetch now instead of waiting up to 5s for the poll; the
-      // tab strip re-renders from the fresh list (collapsing to the
-      // single-session form once it drops below 2).
+      // remaining tabs keep the same workspace layout.
       this.setState((prev) => ({ liveProcessRefreshToken: (prev.liveProcessRefreshToken || 0) + 1 }));
       // Multi-instance: closing an instance only moves the view when it is THE one being
       // viewed (same project AND same instance). A same-cwd twin's close, or closing the BOUND

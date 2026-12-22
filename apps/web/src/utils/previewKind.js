@@ -1,7 +1,7 @@
 import { getExt, getFileType } from './fileTypes.js';
 
 const PREVIEW_KINDS = new Set(['archive', 'image', 'audio', 'video', 'font', 'pdf', 'subtitle']);
-const DOWNLOAD_ONLY_KINDS = new Set(['video', 'font', 'pdf', 'binary']);
+const DOWNLOAD_ONLY_KINDS = new Set(['video', 'font', 'binary']);
 
 export function getPreviewKind(name, type) {
   const category = getFileType(name, type);
@@ -21,10 +21,10 @@ export function isDownloadOnlyPreview(kind) {
 // Kinds that should bypass the git-diff view on a GitChanges single-click and open
 // the file viewer instead (a real preview or the download placeholder). Used by
 // ChatView's GitChanges handler; FileContentView dispatches these same kinds itself.
-// 'archive' is included: a git text diff of a binary archive is meaningless, so the
-// click goes to the ArchivePreview (entry tree + detail) instead of GitDiffView.
+// 'archive' and 'pdf' are included: a git text diff of a binary archive / PDF is
+// meaningless, so the click goes to the ArchivePreview / PdfPreview instead of GitDiffView.
 export function opensInFileViewer(kind) {
-  return isDownloadOnlyPreview(kind) || kind === 'audio' || kind === 'archive';
+  return isDownloadOnlyPreview(kind) || kind === 'audio' || kind === 'archive' || kind === 'pdf';
 }
 
 export function isBinaryContentError(status, body) {

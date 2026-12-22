@@ -2273,8 +2273,9 @@ class TerminalPanel extends React.Component {
           open={this.state.compactionModalVisible}
           onClose={() => this.setState({ compactionModalVisible: false })}
           items={this.state.compactionItems}
+          viewProject={this.props.viewProject} viewInstance={this.props.viewInstance}
           onItemsChange={(items) => this.setState({ compactionItems: items })}
-          onSave={(payload) => { const fn = this.props.onUpdatePreferences; if (fn) fn(payload); }}
+          onSave={(payload) => { const fn = this.props.onUpdatePreferences; return fn ? fn(payload) : null; }}
         />
         <CustomUltraplanEditModal
           open={this.state.customUltraplanEditOpen}

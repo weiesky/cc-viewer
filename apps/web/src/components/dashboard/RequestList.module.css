@@ -16,7 +16,7 @@
   cursor: pointer;
   padding: 8px 12px;
   border-left: 6px solid transparent;
-  border-right: 1px solid var(--border-primary);
+  border-right: 1px solid var(--workspace-divider, var(--border-primary));
   border-top: 1px solid transparent;
   border-bottom: 1px solid var(--border-primary);
   transition: background 0.15s;

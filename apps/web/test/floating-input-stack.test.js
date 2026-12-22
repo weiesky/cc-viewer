@@ -62,15 +62,15 @@ describe('floating inputStack layout regression', () => {
     assert.ok(inputCss.includes('background: transparent') || inputCss.includes('background:transparent'), 'chatInputBar is transparent');
   });
 
-  it('.inputStack gradient stops at the measured scrollbar gutter', () => {
-    const rule = css.match(/\.inputStack\s*\{[\s\S]*?\n\}/)?.[0] || '';
-    assert.ok(rule.includes('--chat-scrollbar-width'), 'uses measured scrollbar width');
-    assert.ok(rule.includes('var(--chat-scrollbar-width, 0px)'), 'has 0px fallback for overlay scrollbars');
-    assert.ok(/background-size:\s*calc\(100%\s*-\s*var\(--chat-scrollbar-width/.test(rule),
-      'gradient is inset by the scrollbar gutter');
-    assert.ok(rule.includes('background-repeat: no-repeat'), 'no-repeat prevents tiling into the gutter');
-    assert.ok(!/background(?:-color)?:\s*var\(--bg-input-strip\)/.test(rule),
-      'no full-width solid background/background-color painting over the gutter');
+  it('rounds only the fade and stops it before the measured scrollbar gutter', () => {
+    const stack = css.match(/\.inputStack\s*\{[\s\S]*?\n\}/)?.[0] || '';
+    const fade = css.match(/\.inputStack::before\s*\{[\s\S]*?\n\}/)?.[0] || '';
+    assert.doesNotMatch(stack, /background(?:-color|-image)?:/, 'no full-width paint over the gutter');
+    assert.doesNotMatch(stack, /overflow:\s*(hidden|clip)/, 'composer menus may extend outside the stack');
+    assert.match(fade, /background-image:\s*linear-gradient/);
+    assert.match(fade, /inset:\s*0 var\(--chat-scrollbar-width, 0px\) 0 0;/);
+    assert.match(fade, /border-radius:\s*0 0 var\(--workspace-panel-radius, 0px\) var\(--workspace-panel-radius, 0px\);/);
+    assert.match(fade, /pointer-events:\s*none/);
   });
 
   it('scrollbar gutter is measured and cleaned up', () => {

@@ -980,3 +980,52 @@
 .compactionFormModal .presetTextarea {
   width: 100%;
 }
+
+.compactionHeading,
+.forceThresholdRow,
+.forceThresholdActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compactionHeading {
+  gap: 4px;
+  padding-inline-end: 24px;
+}
+
+.compactionHeading button {
+  color: var(--text-secondary);
+}
+
+.forceThresholdHint {
+  margin: 4px 0 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.forceThresholdRow {
+  flex-wrap: wrap;
+}
+
+.forceThresholdActions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+
+.forceThresholdActions > button {
+  padding-inline: 0;
+}
+
+.forceThresholdActions > div {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.forceThreshold [role="alert"] {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--error, #d4380d);
+}

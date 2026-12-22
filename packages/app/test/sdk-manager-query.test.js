@@ -3780,6 +3780,249 @@ describe('sdk-manager-query — restart persistence', () => {
 
 // ── At the end: restore the real query to avoid polluting other sdk-manager test files
 // ── in the same process ──
+describe('SDK forced compaction', () => {
+  const boundary = { type: 'system', subtype: 'compact_boundary', session_id: 'sess-1' };
+  const status = compact_result => ({ type: 'system', subtype: 'status', compact_result, session_id: 'sess-1' });
+  const command = '/compact hand off';
+  const continuation = '[cc-viewer:compact-continue] resume';
+
+  async function resident(t, frames, broadcast = false, userResponse = () => [resultMsg()]) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let released = false;
+    const query = makeResidentQuery({
+      initMsgs: [sysInit()],
+      respond(msg) {
+        const text = pushedText(msg);
+        if (text === 'work' && !released) return null;
+        if (text === command) return frames;
+        return userResponse(text);
+      },
+    });
+    const { deps, broadcasts } = makeDeps();
+    sdk.__setQueryForTests(query);
+    sdk.initSdkSession(tmpDir, 'proj', broadcast ? deps : { ...deps, broadcastWs: null });
+    const work = sdk.sendUserMessage('work');
+    assert.ok(await waitMicro(() => query.current()?.releaseCurrent));
+    const anchor = { ...sdk.listSdkSessions().find(s => s.active), project: tmpDir.split('/').pop() };
+    const controller = new AbortController();
+    const results = [], phases = [];
+    const options = {
+      command, continuation, signal: controller.signal, shouldContinue: true,
+      isCurrent: () => true, onFinish: r => results.push(r), onPhase: p => phases.push(p),
+    };
+    const release = async () => {
+      released = true;
+      query.current().releaseCurrent();
+      await work;
+      await tick(55);
+    };
+    const messages = () => query.calls[0].pushed.map(pushedText);
+    return { query, anchor, options, results, phases, controller, release, messages, broadcasts };
+  }
+
+  for (const [name, frames] of [
+    ['boundary before result', [boundary, resultMsg()]],
+    ['status after result', [resultMsg(), status('success')]],
+    ['boundary after result', [resultMsg(), boundary]],
+    ['status before result', [status('success'), resultMsg()]],
+  ]) {
+    it('resumes once without a viewer, ' + name, async t => {
+      const r = await resident(t, frames);
+      const sibling = sdk.createSdkSession(tmpDir);
+      assert.ok(sibling);
+      assert.equal(sdk.startAutoCompaction({ ...r.anchor, sessionId: 'other' }, r.options).ok, false);
+      assert.equal(sdk.startAutoCompaction({ ...r.anchor, cwd: '/other' }, r.options).ok, false);
+      assert.ok(sdk.startAutoCompaction(r.anchor, r.options).ok);
+      assert.equal(r.query.current().interruptCalls, 1);
+      assert.deepEqual(sdk.getQueueSnapshot(r.anchor), []);
+      await r.release();
+      assert.deepEqual(r.messages(), ['work', command]);
+      t.mock.timers.tick(500);
+      await tick(55);
+      assert.deepEqual(r.messages(), ['work', command, continuation]);
+      assert.deepEqual(r.phases, ['compacting', 'continue-queued']);
+      assert.deepEqual(r.results, [{ ok: true }]);
+      assert.equal(sdk.listSdkSessions().find(s => s.active).instanceKey, sibling.instanceKey);
+    });
+  }
+
+  for (const [name, frames] of [
+    ['no confirmation', [resultMsg()]],
+    ['error result', [boundary, resultMsg({ is_error: true })]],
+    ['late failure', [boundary, resultMsg(), status('failed')]],
+    ['early failure', [status('failed'), boundary, resultMsg()]],
+  ]) {
+    it('drops internal work on ' + name, async t => {
+      const r = await resident(t, frames);
+      sdk.startAutoCompaction(r.anchor, r.options);
+      await r.release();
+      t.mock.timers.tick(500);
+      await tick(55);
+      assert.deepEqual(r.messages(), ['work', command]);
+      assert.equal(r.results[0].ok, false);
+      assert.deepEqual(sdk.getQueueSnapshot(r.anchor), []);
+    });
+  }
+
+  it('preserves user FIFO and excludes internal items from disk and queue-state frames', async t => {
+    const qs = await import('../server/lib/queue-store.js');
+    const r = await resident(t, [boundary, resultMsg()], true);
+    await sdk.sendUserMessage('queued');
+    sdk.startAutoCompaction(r.anchor, r.options);
+    assert.deepEqual(sdk.getQueueSnapshot().map(i => i.text), ['queued']);
+    const saved = qs.loadQueueStore('sdk', r.anchor.instanceKey);
+    assert.deepEqual(saved.items.map(i => i.text), ['queued']);
+    assert.ok(!saved.dispatch);
+    await r.release();
+    t.mock.timers.tick(500);
+    await tick(100);
+    assert.deepEqual(r.messages(), ['work', command, 'queued', continuation]);
+    assert.doesNotMatch(JSON.stringify(r.broadcasts.filter(b => b.type === 'queue-state')), /compact/);
+  });
+
+  for (const override of ['/clear', '/compact', '/compact keep tests']) {
+    it('drops the continuation at a previously queued ' + override + ' even with an unchanged session id', async t => {
+      const r = await resident(t, [boundary, resultMsg()]);
+      await sdk.sendUserMessage(override);
+      await sdk.sendUserMessage('next');
+      sdk.startAutoCompaction(r.anchor, r.options);
+      await r.release();
+      t.mock.timers.tick(500);
+      await tick(100);
+      assert.deepEqual(r.messages(), ['work', command, override, 'next']);
+      assert.equal(r.results[0]?.ok, false);
+      assert.deepEqual(sdk.getQueueSnapshot(r.anchor), []);
+    });
+  }
+
+  for (const [name, response] of [
+    ['an intervening user turn fails', [resultMsg({ is_error: true })]],
+    ['a late compact failure precedes delivery', [status('failed'), resultMsg()]],
+  ]) {
+    it('removes only the hidden continuation when ' + name, async t => {
+      const r = await resident(t, [boundary, resultMsg()], false, text => text === 'queued' ? response : [resultMsg()]);
+      await sdk.sendUserMessage('queued');
+      await sdk.sendUserMessage('later');
+      sdk.startAutoCompaction(r.anchor, r.options);
+      await r.release();
+      t.mock.timers.tick(500);
+      await tick(100);
+      assert.deepEqual(r.messages(), ['work', command, 'queued', 'later']);
+      assert.equal(r.results[0]?.ok, false);
+      assert.deepEqual(sdk.getQueueSnapshot(r.anchor), []);
+    });
+  }
+
+  it('a manual compact received behind a pending continuation supersedes it', async t => {
+    let waiting = true;
+    const r = await resident(t, [boundary, resultMsg()], false, text => text === 'queued' && waiting ? null : [resultMsg()]);
+    await sdk.sendUserMessage('queued');
+    sdk.startAutoCompaction(r.anchor, r.options);
+    await r.release();
+    t.mock.timers.tick(500);
+    assert.ok(await waitMicro(() => r.query.current().releaseCurrent));
+    await sdk.sendUserMessage('/compact manual');
+    waiting = false;
+    r.query.current().releaseCurrent();
+    await tick(100);
+    assert.deepEqual(r.messages(), ['work', command, 'queued', '/compact manual']);
+    assert.equal(r.results[0]?.ok, false);
+  });
+
+  it('rejected switches and stale send-now actions do not cancel forced compaction', async t => {
+    const r = await resident(t, [boundary, resultMsg()]);
+    sdk.startAutoCompaction(r.anchor, r.options);
+    assert.deepEqual(sdk.switchToSession('new-sid', r.anchor), { ok: false, reason: 'busy' });
+    sdk.sendQueuedNow('unknown', r.anchor);
+    await r.release();
+    sdk.sendQueuedNow('stale', r.anchor);
+    t.mock.timers.tick(500);
+    await tick(100);
+    assert.deepEqual(r.messages(), ['work', command, continuation]);
+    assert.deepEqual(r.results, [{ ok: true }]);
+  });
+
+  it('valid send-now preempts an internal slot without dropping real queued messages', async t => {
+    const r = await resident(t, [boundary, resultMsg()]);
+    await sdk.sendUserMessage('later');
+    await sdk.sendUserMessage('priority');
+    sdk.startAutoCompaction(r.anchor, r.options);
+    sdk.sendQueuedNow(sdk.getQueueSnapshot(r.anchor)[1].id, r.anchor);
+    await r.release();
+    t.mock.timers.tick(500);
+    await tick(100);
+    assert.deepEqual(r.messages(), ['work', 'priority', 'later']);
+    assert.equal(r.results[0]?.reason, 'send-now');
+  });
+
+  for (const action of ['stop', 'clear', 'switch', 'close', 'abort', 'death']) {
+    it('cancels on ' + action, async t => {
+      const r = await resident(t, action === 'death' ? null : [boundary, resultMsg()]);
+      sdk.startAutoCompaction(r.anchor, r.options);
+      await r.release();
+      if (action === 'stop') sdk.interruptTurn(r.anchor);
+      if (action === 'clear') await sdk.sendUserMessage('/clear');
+      if (action === 'switch') sdk.switchToSession('new-sid', r.anchor);
+      if (action === 'close') sdk.stopSession();
+      if (action === 'abort') r.controller.abort();
+      if (action === 'death') r.query.endWith();
+      await tick(45);
+      t.mock.timers.tick(500);
+      await tick(45);
+      assert.equal(r.results[0]?.ok, false);
+      assert.ok(!r.messages().includes(continuation));
+      assert.deepEqual(sdk.getQueueSnapshot(r.anchor), []);
+    });
+  }
+
+  it('drops a command whose owner changes before push without retrying or parking it', async t => {
+    const r = await resident(t, [boundary, resultMsg()]);
+    let current = true;
+    r.options.isCurrent = () => current;
+    assert.ok(sdk.startAutoCompaction(r.anchor, r.options).ok);
+    current = false;
+    await r.release();
+    assert.equal(r.results[0].reason, 'target-changed');
+    assert.deepEqual(sdk.getQueueSnapshot(r.anchor), []);
+    await sdk.sendUserMessage('next');
+    assert.deepEqual(r.messages(), ['work', 'next']);
+  });
+
+  it('cancelling after confirmation but before continuation push drops the hidden item', async t => {
+    const r = await resident(t, [boundary, resultMsg()]);
+    sdk.startAutoCompaction(r.anchor, r.options);
+    await r.release();
+    t.mock.timers.tick(500);
+    assert.equal(r.phases.at(-1), 'continue-queued');
+    r.controller.abort();
+    await tick(40);
+    assert.deepEqual(r.messages(), ['work', command]);
+    assert.deepEqual(sdk.getQueueSnapshot(r.anchor), []);
+    await sdk.sendUserMessage('next');
+    assert.deepEqual(r.messages(), ['work', command, 'next']);
+  });
+
+  it('compacts a finished turn without requesting new work', async t => {
+    const r = await resident(t, [boundary, resultMsg()]);
+    r.options.shouldContinue = false;
+    sdk.startAutoCompaction(r.anchor, r.options);
+    await r.release();
+    t.mock.timers.tick(500);
+    await tick(40);
+    assert.deepEqual(r.messages(), ['work', command]);
+    assert.deepEqual(r.results, [{ ok: true }]);
+  });
+
+  it('manual compact never continues even with both confirmation signals', async t => {
+    const r = await resident(t, [boundary, status('success'), resultMsg()]);
+    await r.release();
+    await sdk.sendUserMessage(command);
+    t.mock.timers.tick(500);
+    await tick(45);
+    assert.deepEqual(r.messages(), ['work', command]);
+  });
+});
+
 describe('sdk-manager-query — restore', () => {
   it('恢复真实 _query（重新 import 取得 sdk.query）', async () => {
     let realQuery;

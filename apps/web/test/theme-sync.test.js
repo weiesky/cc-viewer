@@ -37,19 +37,24 @@ function tabBarVarsOf(theme) {
   const bg = block.match(/--bg:\s*([^;]+);/);
   const text = block.match(/--text:\s*([^;]+);/);
   assert.ok(bg && text, `--bg/--text not found in tab-bar.html ${theme} block`);
-  return { bg: norm(bg[1]), text: norm(text[1]) };
+  const active = block.match(/--bg-tab-active:\s*([^;]+);/);
+  return { bg: norm(bg[1]), text: norm(text[1]), active: norm(active[1]) };
 }
 
 // global.css: --bg-base 按出现顺序 = [dark(:root 块), light([data-theme="light"] 块)]
-function globalBgBaseOf(theme) {
-  const all = [...GLOBAL_CSS.matchAll(/--bg-base:\s*([^;]+);/g)].map((m) => norm(m[1]));
-  assert.ok(all.length >= 2, 'expected --bg-base in both dark and light blocks of global.css');
+function globalBgOf(theme, name) {
+  const all = [...GLOBAL_CSS.matchAll(new RegExp('--bg-' + name + ':\\s*([^;]+);', 'g'))].map((m) => norm(m[1]));
+  assert.ok(all.length >= 2, 'expected --bg-' + name + ' in both themes');
   return theme === 'light' ? all[1] : all[0];
 }
 
 for (const theme of ['dark', 'light']) {
   describe(`theme sync — ${theme}`, () => {
     const tc = themeColorsOf(theme);
+    it('joins the native tab and frame to the corresponding desktop surfaces', () => {
+      assert.equal(tabBarVarsOf(theme).bg, globalBgOf(theme, 'elevated'));
+      assert.equal(tabBarVarsOf(theme).active, globalBgOf(theme, 'container'));
+    });
     it('THEME_COLORS.barBg matches tab-bar.html --bg (native overlay vs tab bar background)', () => {
       assert.equal(tc.barBg, tabBarVarsOf(theme).bg);
     });
@@ -57,7 +62,7 @@ for (const theme of ['dark', 'light']) {
       assert.equal(tc.sym, tabBarVarsOf(theme).text);
     });
     it('THEME_COLORS.winBg matches global.css --bg-base (first-frame window vs content background)', () => {
-      assert.equal(tc.winBg, globalBgBaseOf(theme));
+      assert.equal(tc.winBg, globalBgOf(theme, 'base'));
     });
   });
 }

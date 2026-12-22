@@ -1,5 +1,13 @@
 # cc-viewer
 
+## 1.9.53
+
+### Patch Changes
+
+- e1325b2: Use browser-style tabs and a rounded workspace from the first live project. Keep the workspace in place as projects open and close, and align Electron's menu and native tab strip with the navigation rail.
+- 1654ae1: Configure compaction as a percentage of the context window (default 90%) or a fixed token count in K. Enforce this threshold on the server and resume interrupted Claude Code work only after a successful forced compaction. Manual compaction and reminder rules stay independent.
+- 2e7dbcb: feat(web+server): inline PDF preview in the file viewer — clicking a .pdf now opens a lazily-loaded pdf.js canvas viewer (offscreen renderer worker, viewport-lazy page rendering via IntersectionObserver, zoom/fit-width/page navigation, loading progress) instead of a download placeholder; CJK CMaps, standard-14 fonts and wasm image decoders (CCITT/JBIG2/JPEG2000/ICC) are bundled so CJK text and scanned documents render. Encrypted/corrupt/oversized PDFs fall back to a clear message plus download. Server serves .mjs/.wasm/.bcmap/.pfb assets with correct MIME types so the pdf.js module worker and decoders load. Requires Chrome 145+ / Safari 26.2+ (pdf.js v6 modern build); older browsers get the download fallback.
+
 ## 1.9.52
 
 ### Patch Changes

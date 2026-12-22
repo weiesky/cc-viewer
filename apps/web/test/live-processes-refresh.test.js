@@ -1,9 +1,8 @@
 /**
  * Immediate live-processes refresh after a project-tab close (2026-10).
  *
- * Bug: the Header's multi-vs-single decision is `tabs.length >= 2` over local
- * useState that is only refreshed by a 5s /api/live-processes poll. Closing a
- * tab down to one remaining left the Header in multi-tab form for up to 5s.
+ * Closing a tab must remove it immediately, even when just one remains.
+ * The remaining project keeps the browser-style tab and workspace.
  *
  * Fix: AppBase bumps a monotonically-increasing `liveProcessRefreshToken` on
  * every successful close; the token threads AppBase -> App.jsx -> AppHeader ->
@@ -211,8 +210,15 @@ describe('AppHeader.jsx source anchors (refactor guard)', () => {
     assert.ok(re.test(APPHEADER_SRC), 'HeaderProjectSwitcher must destructure liveProcessRefreshToken');
   });
 
+  it('uses the browser strip from the first web project, keeping the loading tab non-closable', () => {
+    assert.match(APPHEADER_SRC, /if \(isWebWorkspace && tabs\.length > 0\) \{\s*return \(\s*<HeaderProjectTabs/);
+    assert.match(APPHEADER_SRC, /project: currentProject, closable: false/);
+    assert.match(APPHEADER_SRC, /const isWebWorkspace = .*?!isLocalLog.*?window\.tabBridge/);
+    assert.doesNotMatch(APPHEADER_SRC, /HeaderActiveChips/);
+  });
+
   it('includes the token in the poll useEffect dep array', () => {
-    const re = /\}, \[onActivateChip, isLocalLog, currentProject, onLiveProjectsChange, liveProcessRefreshToken\]\);/;
+    const re = /\}, \[isWebWorkspace, currentProject, onLiveProjectsChange, liveProcessRefreshToken\]\);/;
     assert.ok(re.test(APPHEADER_SRC),
       'the token must be a dep of the poll effect so a bump re-runs load() immediately');
   });

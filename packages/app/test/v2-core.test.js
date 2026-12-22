@@ -522,6 +522,42 @@ describe('V2Writer', () => {
     ...over,
   });
 
+  it('observes only live successful main usage for the current instance, independent of any feed', async () => {
+    const w = new V2Writer({ logDir: dir, project: 'proj', enabled: true });
+    const seen = [];
+    w.setOnMainUsage(event => seen.push(event));
+    const usage = { input_tokens: 900000, output_tokens: 100 };
+    let id = 0;
+    function complete(over = {}, response = {}, opts, prompt) {
+      const e = mkEntry({ requestId: 'r' + ++id, _ccvInstance: 'ccv-abc', _resumeProjectCwd: '/proj', ...over });
+      if (prompt) e.body.messages = [textMsg('user', prompt)];
+      const handle = w.ingestRequest(e, e.body.messages);
+      e.response = { status: 200, body: { usage, stop_reason: 'tool_use' }, ...response };
+      w.ingestCompletion(handle, e, opts);
+    }
+    complete();
+    complete({ mainAgent: false });
+    complete({ teammate: 'other' });
+    complete({ isHeartbeat: true });
+    complete({ isCountTokens: true });
+    complete({ _ccvInstance: '' });
+    complete({ isStream: true }, { body: { usage, stop_reason: null } });
+    complete({}, { status: 429 });
+    complete({}, { body: { type: 'error', usage } });
+    complete({}, {}, { doneTs: new Date().toISOString() });
+    complete({}, {}, {}, 'Your task is to create a detailed summary of the conversation so far.');
+    w.retireInstance('ccv-abc');
+    complete();
+    assert.deepEqual(seen, [{
+      instanceKey: 'ccv-abc', cwd: '/proj', project: 'proj', sessionId: SID,
+      seq: 1, requestId: 'r1', order: 1, model: 'claude-fable-5', usage, stopReason: 'tool_use',
+    }]);
+    w.setOnMainUsage(() => { throw new Error('observer failed'); });
+    complete({ _ccvInstance: 'ccv-def' });
+    await w.flush();
+    assert.ok(readLines(sp('proj', SID).journalPath).some(row => row.ph === 'done' && row.rid === 'r13'));
+  });
+
   it('full request+completion round trip produces blob-deduped journal/conv/responses', async () => {
     const w = new V2Writer({ logDir: dir, project: 'proj', enabled: true });
     const e1 = mkEntry();

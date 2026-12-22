@@ -6,11 +6,11 @@ function RoleFilterBar({ roles, selectedRoles, onToggle, style }) {
   if (!roles || roles.length === 0) return null;
 
   return (
-    <div className={styles.roleFilterBar} style={style}>
+    <div className={styles.roleFilterBar} data-workspace-panel="filter" style={style}>
       {roles.map(r => {
         const selected = selectedRoles.has(r.key);
         return (
-          <button key={r.key}
+          <button key={r.key} aria-pressed={selected}
             className={selected ? styles.roleChipActive : styles.roleChip}
             onClick={() => onToggle(r.key)}
           >

@@ -53,6 +53,7 @@ const ptys = new Map();
 let activePtyKey = null;
 let dataListeners = [];
 let exitListeners = [];
+const inputListeners = new Set();
 // In-flight guard for the main PTY spawn, now PER-PTY-KEY: the guard runs before
 // `await getPty` and the record is assigned after the await, so two synchronously-arriving
 // input messages could both pass the guard and double-spawn (the first pty loses its
@@ -812,10 +813,26 @@ async function _spawnClaudeImpl(key, proxyPort, cwd, extraArgs = [], claudePath 
   return s.ptyProcess;
 }
 
+/** Observe competing input on the actual routed instance. Never expose keystrokes. */
+export function onPtyInput(listener) {
+  inputListeners.add(listener);
+  return () => inputListeners.delete(listener);
+}
+
+function _writeInput(s, data, queueOwned = false) {
+  s.ptyProcess.write(data);
+  // Focus/blur and terminal status replies are not user actions.
+  if (queueOwned || !data || /^\x1b\[(?:[IO]|\??\d+;\d+R|[?>][\d;]*c)$/.test(data)) return;
+  for (const listener of inputListeners) {
+    try { listener(s.instanceKey); }
+    catch (err) { reportSwallowed('pty-manager.input', err); }
+  }
+}
+
 export function writeToPty(data) {
   const s = _active();
   if (s && s.ptyProcess) {
-    s.ptyProcess.write(data);
+    _writeInput(s, data);
     return true;
   }
   return false;
@@ -873,7 +890,7 @@ export function writeToPtySequential(chunks, onComplete, opts = {}) {
       return;
     }
     try {
-      s.ptyProcess.write(chunk);
+      _writeInput(s, chunk, opts.queueOwned);
     } catch (e) {
       cleanup();
       if (onComplete) onComplete(false);
@@ -1334,11 +1351,11 @@ function _resolveKeyByAnchor({ sessionId, project, instanceKey, strict = false }
 }
 
 /** writeToPty variant routed by an explicit anchor instead of the global active pointer. */
-export function writeToPtyFor(data, { sessionId, project, instanceKey, strict = false } = {}) {
+export function writeToPtyFor(data, { sessionId, project, instanceKey, strict = false, queueOwned = false } = {}) {
   const key = _resolveKeyByAnchor({ sessionId, project, instanceKey, strict });
   const s = key ? ptys.get(key) : null;
   if (s && s.ptyProcess) {
-    s.ptyProcess.write(data);
+    _writeInput(s, data, queueOwned);
     return true;
   }
   return false;
@@ -1366,6 +1383,11 @@ export function writeToPtySequentialFor(chunks, onComplete, opts = {}, anchor = 
     }
   };
   const sendNext = () => {
+    if (idx < chunks.length && opts.canWrite && !opts.canWrite()) {
+      cleanup();
+      onComplete?.(false);
+      return;
+    }
     if (idx >= chunks.length || !s.ptyProcess) {
       cleanup();
       if (onComplete) onComplete(idx >= chunks.length);
@@ -1379,7 +1401,10 @@ export function writeToPtySequentialFor(chunks, onComplete, opts = {}, anchor = 
       return;
     }
     try {
-      s.ptyProcess.write(chunk);
+      _writeInput(s, chunk, opts.queueOwned);
+      // A compact hook can land during the final settle delay, but never
+      // belongs to this command before its terminating Return was written.
+      if (idx === chunks.length && chunk === '\r') opts.onSubmitted?.();
     } catch (e) {
       cleanup();
       if (onComplete) onComplete(false);
@@ -1697,6 +1722,7 @@ export function _resetForTests() {
   activePtyKey = null;
   dataListeners = [];
   exitListeners = [];
+  inputListeners.clear();
   _spawnInflight.clear();
   _shellInflight = null;
   _cwdLaunchInflight.clear();

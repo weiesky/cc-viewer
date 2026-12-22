@@ -355,10 +355,9 @@ describe('isForceCompactLatched (900K latch)', () => {
     const latch = { tokens: 970000, key: 'cw|970000|1000000|' };
     assert.equal(isForceCompactLatched(latch, mkReading(300000, 'cw|300000|1000000|'), TH), false);
   });
-  it('latched + new reading that clearly dropped (>2%) → cleared (false)', () => {
+  it('a drop that still meets the threshold stays latched', () => {
     const latch = { tokens: 970000, key: 'k1' };
-    // new key and dropped below 98% of the trigger baseline → treated as post-compaction reading, cleared
-    assert.equal(isForceCompactLatched(latch, mkReading(900000, 'k2'), TH), false);
+    assert.equal(isForceCompactLatched(latch, mkReading(900000, 'k2'), TH), true);
   });
   it('latched + new reading but no clear drop (slight drop only) → still latched (true)', () => {
     const latch = { tokens: 970000, key: 'k1' };

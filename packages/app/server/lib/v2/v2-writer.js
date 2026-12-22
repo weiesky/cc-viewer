@@ -20,6 +20,8 @@ import { statfsSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, basename, sep } from 'node:path';
 import { AsyncWriteQueue } from '../async-write-queue.js';
 import { reportSwallowed } from '../../lib/error-report.js';
+import { classifyRequest } from '@ccv/core/requestType';
+import { getCalibrationModel } from '@ccv/core/context-rules';
 import { ensureSessionDirSync, compactLocalTs14, sanitizePathComponent, normalizeSessionCwd } from './layout.js';
 import { resolveSessionDirName, latestMainSession } from './session-select.js';
 import { acquireSessionClaim, releaseSessionClaim, isForeignLiveOwned } from './session-owner.js';
@@ -96,6 +98,7 @@ export class V2Writer {
     // `_ccvInstance` → {sid, project}. Only ever SET on a main-agent turn
     // (teammate/subagent children inherit the parent's x-ccv-instance but run
     // their own sid — letting them set this would hijack the parent's pointer).
+    this._requestOrder = 0; // process-local, monotonic across shard rotation
     this._currentSidByInstance = new Map(); // instKey → {sid, project}
     this._pendingNoSid = [];    // legacy (no-instance) requests seen before any sid.
     // Per-instance cold-start hold buckets: instKeyOr'' → {project, items:[]}.
@@ -165,6 +168,7 @@ export class V2Writer {
    *  writer exists (module init order), so the nudge callback arrives here. */
   setOnActivity(fn) { this._onActivity = typeof fn === 'function' ? fn : null; }
   setOnSessionResolved(fn) { this._onSessionResolved = typeof fn === 'function' ? fn : null; }
+  setOnMainUsage(fn) { this._onMainUsage = typeof fn === 'function' ? fn : null; }
   // Shard rotation (2026-11): fired AFTER a rotation rebinds the session to a
   // fresh skeleton. The live feed must re-attach the dir WITHOUT suppressing
   // history — the fresh shard's first post-cut content is new, not cold-load
@@ -995,6 +999,24 @@ export class V2Writer {
       // Close the in-flight guard opened at ingestRequest and, when this was
       // the last open request, run any armed shard rotation (quiescent point).
       this._closeHandle(handle);
+      if (this._onMainUsage && usage && !this._leader && !('doneTs' in opts)
+          && entry.mainAgent === true && !entry.teammate && !entry.isHeartbeat && !entry.isCountTokens
+          && resp.status >= 200 && resp.status < 300 && !resp.error && !respBody.error && respBody.type !== 'error'
+          && (!entry.isStream || respBody.stop_reason)
+          && entry._ccvInstance && entry._resumeProjectCwd && !this._retiredInstances.has(entry._ccvInstance)
+          && this._sessions.get(handle.sid) === s && this.currentSidForInstance(entry._ccvInstance) === handle.sid) {
+        // Do not retain the entry: in streaming mode the interceptor releases
+        // its response immediately after this call. Never dispatch from replay.
+        try {
+          if (classifyRequest(entry).type === 'MainAgent') {
+            this._onMainUsage({
+              instanceKey: entry._ccvInstance, cwd: entry._resumeProjectCwd, project: s.project,
+              sessionId: handle.sid, seq: handle.seq, requestId: rid, order: handle.order,
+              model: getCalibrationModel(entry), usage, stopReason: respBody.stop_reason || null,
+            });
+          }
+        } catch (err) { reportSwallowed('v2-write.main-usage', err); }
+      }
     } catch (err) {
       reportSwallowed('v2-write.ingestCompletion', err);
     }
@@ -1005,6 +1027,7 @@ export class V2Writer {
   _openHandle(handle) {
     if (!handle || typeof handle.seq !== 'number') return;
     handle.s._inflight = (handle.s._inflight || 0) + 1;
+    handle.order = ++this._requestOrder;
     handle.counted = true;
   }
 

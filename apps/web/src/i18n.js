@@ -1689,6 +1689,66 @@ const i18nData = {
     "tr": "Bağlam sıkıştırma",
     "uk": "Стиснення контексту"
   },
+  "ui.contextCompaction.forceThreshold": {
+    "zh": "自动压缩阈值",
+    "en": "Automatic compaction threshold",
+    "zh-TW": "自動壓縮閾值",
+    "ko": "자동 압축 임계값",
+    "ja": "自動圧縮のしきい値",
+    "de": "Schwelle für automatische Komprimierung",
+    "es": "Umbral de compactación automática",
+    "fr": "Seuil de compression automatique",
+    "it": "Soglia di compressione automatica",
+    "da": "Grænse for automatisk komprimering",
+    "pl": "Próg automatycznej kompresji",
+    "ru": "Порог автоматического сжатия",
+    "ar": "حد الضغط التلقائي",
+    "no": "Grense for automatisk komprimering",
+    "pt-BR": "Limite de compactação automática",
+    "th": "เกณฑ์การบีบอัดอัตโนมัติ",
+    "tr": "Otomatik sıkıştırma eşiği",
+    "uk": "Поріг автоматичного стиснення"
+  },
+  "ui.contextCompaction.forceHint": {
+    "zh": "达到阈值时，系统会暂停任务并压缩上下文，成功后自动继续。手动压缩和提醒规则触发的压缩都不会自动续跑。",
+    "en": "At this threshold, work pauses for automatic compaction and resumes on success. Manual compaction and the reminder rules never resume work automatically.",
+    "zh-TW": "達到閾值時自動中斷並壓縮上下文，成功後繼續未完成的工作。手動壓縮和提醒規則不會觸發續跑。",
+    "ko": "임계값에 도달하면 작업을 일시 중지하고 컨텍스트를 압축합니다. 성공하면 작업을 재개합니다. 수동 압축과 알림 규칙은 작업을 자동으로 재개하지 않습니다.",
+    "ja": "しきい値に達すると作業を一時停止し、コンテキストの圧縮に成功すると作業を再開します。手動圧縮や通知ルールでは自動再開しません。",
+    "de": "An dieser Schwelle pausiert die Arbeit und wird nach erfolgreicher Komprimierung fortgesetzt. Bei manueller Komprimierung und den Erinnerungen erfolgt keine automatische Fortsetzung.",
+    "es": "Al alcanzar el umbral, la tarea se pausa y se reanuda si la compactación tiene éxito. La compactación manual y los avisos no reanudan la tarea automáticamente.",
+    "fr": "À ce seuil, le travail est suspendu et reprend si la compression réussit. La compression manuelle et les rappels ne relancent pas le travail.",
+    "it": "Alla soglia indicata il lavoro si interrompe e riprende se la compressione riesce. La compressione manuale e i promemoria non riavviano il lavoro.",
+    "da": "Ved denne grænse sættes arbejdet på pause og fortsætter efter vellykket komprimering. Manuel komprimering og påmindelserne genoptager ikke arbejdet automatisk.",
+    "pl": "Po osiągnięciu progu praca zostanie wstrzymana i wznowiona po udanej kompresji. Kompresja ręczna i przypomnienia nie wznawiają pracy automatycznie.",
+    "ru": "При достижении порога работа приостанавливается и возобновляется после успешного сжатия. Ручное сжатие и напоминания не возобновляют работу автоматически.",
+    "ar": "عند بلوغ الحد يتوقف العمل مؤقتًا ويُستأنف بعد نجاح الضغط. لا يؤدي الضغط اليدوي أو التذكيرات إلى استئناف العمل تلقائيًا.",
+    "no": "Ved denne grensen settes arbeidet på pause og fortsetter etter vellykket komprimering. Manuell komprimering og påminnelsene gjenopptar ikke arbeidet automatisk.",
+    "pt-BR": "Ao atingir o limite, a tarefa é pausada e retomada após a compactação bem-sucedida. A compactação manual e os lembretes não retomam a tarefa automaticamente.",
+    "th": "เมื่อถึงเกณฑ์ ระบบจะหยุดงานชั่วคราวและทำต่อเมื่อบีบอัดสำเร็จ การบีบอัดด้วยตนเองและกฎแจ้งเตือนจะไม่ทำให้งานดำเนินต่อโดยอัตโนมัติ",
+    "tr": "Eşiğe ulaşıldığında çalışma duraklatılır ve sıkıştırma başarılı olursa devam eder. Elle sıkıştırma ve hatırlatmalar çalışmayı otomatik olarak sürdürmez.",
+    "uk": "Коли досягнуто порога, робота призупиняється й відновлюється після успішного стиснення. Ручне стиснення та нагадування не відновлюють роботу автоматично."
+  },
+  "ui.contextCompaction.resetThreshold": {
+    "zh": "恢复默认值",
+    "en": "Reset to default",
+    "zh-TW": "恢復預設值",
+    "ko": "기본값 복원",
+    "ja": "既定値に戻す",
+    "de": "Standard wiederherstellen",
+    "es": "Restablecer valor predeterminado",
+    "fr": "Valeur par défaut",
+    "it": "Ripristina predefinito",
+    "da": "Gendan standard",
+    "pl": "Przywróć domyślny próg",
+    "ru": "Вернуть по умолчанию",
+    "ar": "استعادة الإعداد الافتراضي",
+    "no": "Gjenopprett standard",
+    "pt-BR": "Restaurar padrão",
+    "th": "คืนค่าเริ่มต้น",
+    "tr": "Varsayılana dön",
+    "uk": "Відновити типове значення"
+  },
   "ui.contextCompaction.title": {
     "zh": "上下文压缩设置",
     "en": "Context Compaction Settings",
@@ -1730,24 +1790,24 @@ const i18nData = {
     "uk": "Вбудована"
   },
   "ui.contextCompaction.hint": {
-    "zh": "轮次结束后检测上下文用量,超过阈值时弹出确认,经你同意后发送 /compact 执行压缩。",
-    "en": "After each turn ends, usage is checked; when it exceeds the threshold, a confirmation appears and /compact is sent only with your approval.",
-    "zh-TW": "輪次結束後檢測上下文用量,超過閾值時彈出確認,經你同意後發送 /compact 執行壓縮。",
-    "ko": "턴이 끝난 후 컨텍스트 사용량을 확인하고, 임계값을 초과하면 확인 창을 표시한 뒤 동의 시 /compact 를 보냅니다.",
-    "ja": "ターン終了後にコンテキスト使用量を確認し、しきい値を超えたら確認を表示し、承認時に /compact を送信します。",
-    "de": "Nach jedem Turn wird die Nutzung geprüft; bei Überschreiten des Schwellenwerts erscheint eine Bestätigung und /compact wird nur mit Zustimmung gesendet.",
-    "es": "Al terminar cada turno se comprueba el uso; si supera el umbral, aparece una confirmación y /compact se envía solo con tu aprobación.",
-    "fr": "Après chaque tour, l'utilisation est vérifiée ; si elle dépasse le seuil, une confirmation s'affiche et /compact n'est envoyé qu'avec votre accord.",
-    "it": "Al termine di ogni turno viene controllato l'utilizzo; se supera la soglia, appare una conferma e /compact viene inviato solo con la tua approvazione.",
-    "da": "Efter hvert tur tjekkes forbruget; overskrides tærsklen, vises en bekræftelse, og /compact sendes kun med dit samtykke.",
-    "pl": "Po każdej turze sprawdzane jest użycie; gdy przekroczy próg, pojawia się potwierdzenie, a /compact jest wysyłane tylko za zgodą.",
-    "ru": "После каждого хода проверяется использование; при превышении порога появляется подтверждение, и /compact отправляется только с вашего согласия.",
-    "ar": "بعد انتهاء كل جولة يتم فحص الاستخدام؛ عند تجاوز العتبة يظهر تأكيد ولا يُرسَل /compact إلا بموافقتك.",
-    "no": "Etter hver runde sjekkes forbruket; overskrides terskelen, vises en bekreftelse og /compact sendes kun med ditt samtykke.",
-    "pt-BR": "Após cada turno, o uso é verificado; ao exceder o limite, uma confirmação aparece e /compact só é enviado com sua aprovação.",
-    "th": "หลังจบแต่ละเทิร์นจะตรวจสอบการใช้งาน หากเกินเกณฑ์จะแสดงการยืนยัน และส่ง /compact เมื่อคุณเห็นด้วยเท่านั้น",
-    "tr": "Her tur sonrası kullanım kontrol edilir; eşiği aşarsa bir onay görünür ve /compact yalnızca onayınızla gönderilir.",
-    "uk": "Після кожного ходу перевіряється використання; при перевищенні порогу з'являється підтвердження, і /compact надсилається лише з вашої згоди."
+    "zh": "以下规则在每轮结束后检查上下文用量，按设定的时机提醒或执行压缩。",
+    "en": "After each turn, these rules check context usage and prompt you or run compaction at the configured time.",
+    "zh-TW": "以下規則在每輪結束後檢查上下文用量，依設定的時機提醒或執行壓縮。",
+    "ko": "아래 규칙은 매 턴이 끝나면 컨텍스트 사용량을 확인하고 설정된 시점에 알리거나 압축합니다.",
+    "ja": "以下のルールはターン終了時にコンテキスト使用量を確認し、設定したタイミングで通知または圧縮します。",
+    "de": "Diese Regeln prüfen nach jeder Runde die Kontextnutzung und erinnern dich oder komprimieren zum festgelegten Zeitpunkt.",
+    "es": "Estas reglas comprueban el uso del contexto tras cada turno y muestran un aviso o compactan en el momento configurado.",
+    "fr": "Ces règles vérifient le contexte après chaque tour et affichent un rappel ou lancent la compression au moment choisi.",
+    "it": "Dopo ogni turno queste regole verificano il contesto e mostrano un promemoria o avviano la compressione al momento scelto.",
+    "da": "Reglerne tjekker kontekstforbruget efter hver runde og viser en påmindelse eller komprimerer på det valgte tidspunkt.",
+    "pl": "Po każdej turze reguły sprawdzają użycie kontekstu i wyświetlają przypomnienie lub uruchamiają kompresję w wybranym czasie.",
+    "ru": "После каждого хода эти правила проверяют объём контекста и показывают напоминание или запускают сжатие в заданное время.",
+    "ar": "تتحقق هذه القواعد من استخدام السياق بعد كل جولة وتعرض تذكيرًا أو تبدأ الضغط في الوقت المحدد.",
+    "no": "Reglene sjekker kontekstbruken etter hver runde og viser en påminnelse eller komprimerer på valgt tidspunkt.",
+    "pt-BR": "Após cada turno, estas regras verificam o uso do contexto e mostram um lembrete ou iniciam a compactação no momento definido.",
+    "th": "กฎเหล่านี้ตรวจสอบการใช้บริบทหลังจบแต่ละรอบ และแจ้งเตือนหรือบีบอัดตามเวลาที่กำหนด",
+    "tr": "Bu kurallar her turun sonunda bağlam kullanımını kontrol eder ve belirlenen zamanda hatırlatır veya sıkıştırır.",
+    "uk": "Після кожного ходу ці правила перевіряють обсяг контексту й показують нагадування або запускають стиснення у визначений час."
   },
   "ui.contextCompaction.empty": {
     "zh": "尚未配置压缩指令",
@@ -7693,6 +7753,51 @@ const i18nData = {
   },
   "ui.filePreview.subtitle.encoding": {
     "zh": "编码：{{encoding}}", "en": "Encoding: {{encoding}}", "zh-TW": "編碼：{{encoding}}", "ko": "인코딩: {{encoding}}", "ja": "エンコーディング: {{encoding}}", "de": "Codierung: {{encoding}}", "es": "Codificación: {{encoding}}", "fr": "Encodage : {{encoding}}", "it": "Codifica: {{encoding}}", "da": "Kodning: {{encoding}}", "pl": "Kodowanie: {{encoding}}", "ru": "Кодировка: {{encoding}}", "ar": "الترميز: {{encoding}}", "no": "Koding: {{encoding}}", "pt-BR": "Codificação: {{encoding}}", "th": "การเข้ารหัส: {{encoding}}", "tr": "Kodlama: {{encoding}}", "uk": "Кодування: {{encoding}}"
+  },
+  "ui.filePreview.pdf.loading": {
+    "zh": "正在加载 PDF…", "en": "Loading PDF…", "zh-TW": "正在載入 PDF…", "ko": "PDF 로드 중…", "ja": "PDF を読み込んでいます…", "de": "PDF wird geladen…", "es": "Cargando PDF…", "fr": "Chargement du PDF…", "it": "Caricamento del PDF…", "da": "Indlæser PDF…", "pl": "Wczytywanie PDF…", "ru": "Загрузка PDF…", "ar": "جارٍ تحميل PDF…", "no": "Laster PDF…", "pt-BR": "Carregando PDF…", "th": "กำลังโหลด PDF…", "tr": "PDF yükleniyor…", "uk": "Завантаження PDF…"
+  },
+  "ui.filePreview.pdf.progress": {
+    "zh": "{{percent}}%", "en": "{{percent}}%", "zh-TW": "{{percent}}%", "ko": "{{percent}}%", "ja": "{{percent}}%", "de": "{{percent}} %", "es": "{{percent}} %", "fr": "{{percent}} %", "it": "{{percent}}%", "da": "{{percent}} %", "pl": "{{percent}}%", "ru": "{{percent}}%", "ar": "{{percent}}%", "no": "{{percent}} %", "pt-BR": "{{percent}}%", "th": "{{percent}}%", "tr": "%{{percent}}", "uk": "{{percent}}%"
+  },
+  "ui.filePreview.pdf.error": {
+    "zh": "无法加载此 PDF。请下载后使用其他应用打开。", "en": "Cannot load this PDF. Download it to open in another app.", "zh-TW": "無法載入此 PDF。請下載後使用其他應用程式開啟。", "ko": "이 PDF를 로드할 수 없습니다. 다운로드하여 다른 앱으로 여세요.", "ja": "この PDF を読み込めません。ダウンロードして別のアプリで開いてください。", "de": "Diese PDF kann nicht geladen werden. Laden Sie sie herunter und öffnen Sie sie in einer anderen App.", "es": "No se puede cargar este PDF. Descárgalo para abrirlo en otra app.", "fr": "Impossible de charger ce PDF. Téléchargez-le pour l’ouvrir dans une autre app.", "it": "Impossibile caricare questo PDF. Scaricalo per aprirlo in un’altra app.", "da": "Kan ikke indlæse denne PDF. Download den for at åbne den i en anden app.", "pl": "Nie można wczytać tego PDF. Pobierz go, aby otworzyć w innej aplikacji.", "ru": "Не удалось загрузить этот PDF. Скачайте его, чтобы открыть в другом приложении.", "ar": "تعذّر تحميل ملف PDF هذا. نزّله لفتحه في تطبيق آخر.", "no": "Kan ikke laste denne PDF-en. Last den ned for å åpne den i en annen app.", "pt-BR": "Não foi possível carregar este PDF. Baixe-o para abrir em outro app.", "th": "ไม่สามารถโหลด PDF นี้ได้ โปรดดาวน์โหลดเพื่อเปิดในแอปอื่น", "tr": "Bu PDF yüklenemiyor. Başka bir uygulamada açmak için indirin.", "uk": "Не вдалося завантажити цей PDF. Завантажте його, щоб відкрити в іншій програмі."
+  },
+  "ui.filePreview.pdf.corrupt": {
+    "zh": "此 PDF 文件已损坏或格式无效。请下载后检查文件。", "en": "This PDF is corrupted or invalid. Download it to inspect the file.", "zh-TW": "此 PDF 檔案已損毀或格式無效。請下載後檢查檔案。", "ko": "이 PDF 파일이 손상되었거나 형식이 올바르지 않습니다. 다운로드하여 파일을 확인하세요.", "ja": "この PDF は破損しているか形式が無効です。ダウンロードしてファイルを確認してください。", "de": "Diese PDF ist beschädigt oder ungültig. Laden Sie die Datei zur Prüfung herunter.", "es": "Este PDF está dañado o no es válido. Descárgalo para inspeccionar el archivo.", "fr": "Ce PDF est corrompu ou invalide. Téléchargez le fichier pour l’examiner.", "it": "Questo PDF è danneggiato o non valido. Scarica il file per esaminarlo.", "da": "Denne PDF er beskadiget eller ugyldig. Download filen for at undersøge den.", "pl": "Ten PDF jest uszkodzony lub nieprawidłowy. Pobierz plik, aby go sprawdzić.", "ru": "Этот PDF повреждён или имеет неверный формат. Скачайте файл для проверки.", "ar": "ملف PDF هذا تالف أو غير صالح. نزّله لفحص الملف.", "no": "Denne PDF-en er ødelagt eller ugyldig. Last ned filen for å undersøke den.", "pt-BR": "Este PDF está corrompido ou é inválido. Baixe o arquivo para inspecioná-lo.", "th": "ไฟล์ PDF นี้เสียหายหรือรูปแบบไม่ถูกต้อง โปรดดาวน์โหลดเพื่อตรวจสอบไฟล์", "tr": "Bu PDF bozuk veya geçersiz. İncelemek için dosyayı indirin.", "uk": "Цей PDF пошкоджено або він має неправильний формат. Завантажте файл для перевірки."
+  },
+  "ui.filePreview.pdf.encrypted": {
+    "zh": "此 PDF 已加密，需要密码才能打开。请下载后使用其他应用打开。", "en": "This PDF is encrypted and requires a password. Download it to open in another app.", "zh-TW": "此 PDF 已加密，需要密碼才能開啟。請下載後使用其他應用程式開啟。", "ko": "이 PDF는 암호로 보호되어 있습니다. 다운로드하여 다른 앱으로 여세요.", "ja": "この PDF は暗号化されており、パスワードが必要です。ダウンロードして別のアプリで開いてください。", "de": "Diese PDF ist verschlüsselt und erfordert ein Passwort. Laden Sie sie herunter und öffnen Sie sie in einer anderen App.", "es": "Este PDF está cifrado y requiere una contraseña. Descárgalo para abrirlo en otra app.", "fr": "Ce PDF est chiffré et nécessite un mot de passe. Téléchargez-le pour l’ouvrir dans une autre app.", "it": "Questo PDF è crittografato e richiede una password. Scaricalo per aprirlo in un’altra app.", "da": "Denne PDF er krypteret og kræver en adgangskode. Download den for at åbne den i en anden app.", "pl": "Ten PDF jest zaszyfrowany i wymaga hasła. Pobierz go, aby otworzyć w innej aplikacji.", "ru": "Этот PDF зашифрован и требует пароль. Скачайте его, чтобы открыть в другом приложении.", "ar": "ملف PDF هذا مشفّر ويتطلب كلمة مرور. نزّله لفتحه في تطبيق آخر.", "no": "Denne PDF-en er kryptert og krever et passord. Last den ned for å åpne den i en annen app.", "pt-BR": "Este PDF está criptografado e requer uma senha. Baixe-o para abrir em outro app.", "th": "PDF นี้ถูกเข้ารหัสและต้องใช้รหัสผ่าน โปรดดาวน์โหลดเพื่อเปิดในแอปอื่น", "tr": "Bu PDF şifreli ve parola gerektiriyor. Başka bir uygulamada açmak için indirin.", "uk": "Цей PDF зашифровано і потрібен пароль. Завантажте його, щоб відкрити в іншій програмі."
+  },
+  "ui.filePreview.pdf.tooLarge": {
+    "zh": "PDF 文件超过 10 MB，无法内嵌预览。请下载后查看。", "en": "This PDF is larger than 10 MB and cannot be previewed inline. Download it to view.", "zh-TW": "PDF 檔案超過 10 MB，無法內嵌預覽。請下載後檢視。", "ko": "PDF 파일이 10MB를 초과하여 인라인으로 미리 볼 수 없습니다. 다운로드하여 확인하세요.", "ja": "この PDF は 10 MB を超えるためインラインでプレビューできません。ダウンロードしてご覧ください。", "de": "Diese PDF ist größer als 10 MB und kann nicht inline angezeigt werden. Laden Sie sie zum Ansehen herunter.", "es": "Este PDF supera los 10 MB y no se puede previsualizar en línea. Descárgalo para verlo.", "fr": "Ce PDF dépasse 10 Mo et ne peut pas être affiché en ligne. Téléchargez-le pour le consulter.", "it": "Questo PDF supera i 10 MB e non può essere visualizzato in linea. Scaricalo per leggerlo.", "da": "Denne PDF er større end 10 MB og kan ikke vises inline. Download den for at se den.", "pl": "Ten PDF przekracza 10 MB i nie może być wyświetlony w podglądzie. Pobierz go, aby wyświetlić.", "ru": "Этот PDF больше 10 МБ и не может быть показан встроенно. Скачайте его для просмотра.", "ar": "ملف PDF هذا أكبر من 10 ميغابايت ولا يمكن معاينته مضمّنًا. نزّله لعرضه.", "no": "Denne PDF-en er større enn 10 MB og kan ikke forhåndsvises. Last den ned for å se den.", "pt-BR": "Este PDF tem mais de 10 MB e não pode ser visualizado inline. Baixe-o para ver.", "th": "PDF นี้มีขนาดเกิน 10 MB ไม่สามารถแสดงตัวอย่างแบบฝังได้ โปรดดาวน์โหลดเพื่อดู", "tr": "Bu PDF 10 MB'den büyük ve satır içi önizlenemez. Görüntülemek için indirin.", "uk": "Цей PDF перевищує 10 МБ і не може бути показаний вбудовано. Завантажте його для перегляду."
+  },
+  "ui.filePreview.pdf.retry": {
+    "zh": "重试", "en": "Retry", "zh-TW": "重試", "ko": "다시 시도", "ja": "再試行", "de": "Erneut versuchen", "es": "Reintentar", "fr": "Réessayer", "it": "Riprova", "da": "Prøv igen", "pl": "Spróbuj ponownie", "ru": "Повторить", "ar": "إعادة المحاولة", "no": "Prøv igjen", "pt-BR": "Tentar novamente", "th": "ลองอีกครั้ง", "tr": "Yeniden dene", "uk": "Повторити"
+  },
+  "ui.filePreview.pdf.pageInfo": {
+    "zh": "第 {{current}} / {{total}} 页", "en": "Page {{current}} / {{total}}", "zh-TW": "第 {{current}} / {{total}} 頁", "ko": "{{current}} / {{total}} 페이지", "ja": "{{current}} / {{total}} ページ", "de": "Seite {{current}} / {{total}}", "es": "Página {{current}} / {{total}}", "fr": "Page {{current}} / {{total}}", "it": "Pagina {{current}} / {{total}}", "da": "Side {{current}} / {{total}}", "pl": "Strona {{current}} / {{total}}", "ru": "Страница {{current}} / {{total}}", "ar": "الصفحة {{current}} / {{total}}", "no": "Side {{current}} / {{total}}", "pt-BR": "Página {{current}} / {{total}}", "th": "หน้า {{current}} / {{total}}", "tr": "Sayfa {{current}} / {{total}}", "uk": "Сторінка {{current}} / {{total}}"
+  },
+  "ui.filePreview.pdf.pageLabel": {
+    "zh": "第 {{page}} 页", "en": "Page {{page}}", "zh-TW": "第 {{page}} 頁", "ko": "{{page}} 페이지", "ja": "{{page}} ページ", "de": "Seite {{page}}", "es": "Página {{page}}", "fr": "Page {{page}}", "it": "Pagina {{page}}", "da": "Side {{page}}", "pl": "Strona {{page}}", "ru": "Страница {{page}}", "ar": "الصفحة {{page}}", "no": "Side {{page}}", "pt-BR": "Página {{page}}", "th": "หน้า {{page}}", "tr": "Sayfa {{page}}", "uk": "Сторінка {{page}}"
+  },
+  "ui.filePreview.pdf.pageError": {
+    "zh": "此页无法渲染", "en": "This page could not be rendered", "zh-TW": "此頁無法渲染", "ko": "이 페이지를 렌더링할 수 없습니다", "ja": "このページをレンダリングできませんでした", "de": "Diese Seite konnte nicht gerendert werden", "es": "No se pudo renderizar esta página", "fr": "Cette page n’a pas pu être affichée", "it": "Impossibile eseguire il rendering di questa pagina", "da": "Denne side kunne ikke gengives", "pl": "Nie można wyrenderować tej strony", "ru": "Не удалось отобразить эту страницу", "ar": "تعذّر عرض هذه الصفحة", "no": "Denne siden kunne ikke gjengis", "pt-BR": "Não foi possível renderizar esta página", "th": "ไม่สามารถแสดงหน้านี้ได้", "tr": "Bu sayfa işlenemedi", "uk": "Не вдалося відобразити цю сторінку"
+  },
+  "ui.filePreview.pdf.prevPage": {
+    "zh": "上一页", "en": "Previous page", "zh-TW": "上一頁", "ko": "이전 페이지", "ja": "前のページ", "de": "Vorherige Seite", "es": "Página anterior", "fr": "Page précédente", "it": "Pagina precedente", "da": "Forrige side", "pl": "Poprzednia strona", "ru": "Предыдущая страница", "ar": "الصفحة السابقة", "no": "Forrige side", "pt-BR": "Página anterior", "th": "หน้าก่อนหน้า", "tr": "Önceki sayfa", "uk": "Попередня сторінка"
+  },
+  "ui.filePreview.pdf.nextPage": {
+    "zh": "下一页", "en": "Next page", "zh-TW": "下一頁", "ko": "다음 페이지", "ja": "次のページ", "de": "Nächste Seite", "es": "Página siguiente", "fr": "Page suivante", "it": "Pagina successiva", "da": "Næste side", "pl": "Następna strona", "ru": "Следующая страница", "ar": "الصفحة التالية", "no": "Neste side", "pt-BR": "Próxima página", "th": "หน้าถัดไป", "tr": "Sonraki sayfa", "uk": "Наступна сторінка"
+  },
+  "ui.filePreview.pdf.zoomIn": {
+    "zh": "放大", "en": "Zoom in", "zh-TW": "放大", "ko": "확대", "ja": "拡大", "de": "Vergrößern", "es": "Acercar", "fr": "Zoom avant", "it": "Ingrandisci", "da": "Zoom ind", "pl": "Powiększ", "ru": "Увеличить", "ar": "تكبير", "no": "Zoom inn", "pt-BR": "Ampliar", "th": "ขยายเข้า", "tr": "Yakınlaştır", "uk": "Збільшити"
+  },
+  "ui.filePreview.pdf.zoomOut": {
+    "zh": "缩小", "en": "Zoom out", "zh-TW": "縮小", "ko": "축소", "ja": "縮小", "de": "Verkleinern", "es": "Alejar", "fr": "Zoom arrière", "it": "Riduci", "da": "Zoom ud", "pl": "Pomniejsz", "ru": "Уменьшить", "ar": "تصغير", "no": "Zoom ut", "pt-BR": "Reduzir", "th": "ย่อออก", "tr": "Uzaklaştır", "uk": "Зменшити"
+  },
+  "ui.filePreview.pdf.fitWidth": {
+    "zh": "适应宽度", "en": "Fit width", "zh-TW": "適應寬度", "ko": "너비에 맞추기", "ja": "幅に合わせる", "de": "An Breite anpassen", "es": "Ajustar al ancho", "fr": "Ajuster à la largeur", "it": "Adatta alla larghezza", "da": "Tilpas bredde", "pl": "Dopasuj do szerokości", "ru": "По ширине", "ar": "ملاءمة العرض", "no": "Tilpass bredde", "pt-BR": "Ajustar à largura", "th": "พอดีความกว้าง", "tr": "Genişliğe sığdır", "uk": "За шириною"
   },
   "ui.archive.entries": {
     "zh": "{{count}} 个条目", "en": "{{count}} entries", "zh-TW": "{{count}} 個項目", "ko": "항목 {{count}}개", "ja": "{{count}} 件", "de": "{{count}} Einträge", "es": "{{count}} elementos", "fr": "{{count}} éléments", "it": "{{count}} elementi", "da": "{{count}} elementer", "pl": "{{count}} elementów", "ru": "Записей: {{count}}", "ar": "{{count}} عناصر", "no": "{{count}} elementer", "pt-BR": "{{count}} itens", "th": "{{count}} รายการ", "tr": "{{count}} öğe", "uk": "Записів: {{count}}"

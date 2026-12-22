@@ -63,9 +63,9 @@ describe('star-menu migration — the history row lives after perm and plan', ()
 });
 
 describe('Header dropdown removal — no dangling resume UI in the header', () => {
-  it('HeaderResumeDropdown is gone; the single-session branch keeps a plain HeaderProjectLabel', () => {
+  it('HeaderResumeDropdown is gone; the non-live fallback keeps a plain HeaderProjectLabel', () => {
     assert.ok(!/function HeaderResumeDropdown/.test(APPHEADER), 'HeaderResumeDropdown must be removed');
-    assert.ok(/<HeaderProjectLabel projectName=\{currentProject\} \/>/.test(APPHEADER), 'single-session branch must keep the plain project label');
+    assert.ok(/<HeaderProjectLabel projectName=\{currentProject\} \/>/.test(APPHEADER), 'non-live fallback must keep the plain project label');
   });
 
   it('HeaderProjectTabs no longer carries the hover dropdown / resumeOpen / ResumeSessionsList', () => {

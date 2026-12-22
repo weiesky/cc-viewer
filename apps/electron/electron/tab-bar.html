@@ -19,9 +19,9 @@
   }
   /* Theme variables */
   :root {
-    --bg: #1a1a1a;
+    --bg: #1e1e1e;
     --bg-tab: #111;
-    --bg-tab-active: #2a2a2a;
+    --bg-tab-active: #111;
     --bg-tab-hover: #2a2a2a;
     --text: #aaa;
     --text-active: #e5e5e5;
@@ -33,7 +33,7 @@
     --pending-ring: var(--accent);
   }
   [data-theme="light"] {
-    --bg: #f0f0f0;
+    --bg: #F9F9F9;
     --bg-tab: #e8e8e8;
     --bg-tab-active: #ffffff;
     --bg-tab-hover: #ffffff;
@@ -44,19 +44,21 @@
     --close-hover: rgba(0,0,0,0.08);
     --pending-ring: var(--accent);
   }
-  /* macOS traffic lights padding + drag area */
+  /* Align the menu with the 40px navigation rail. Only macOS needs the
+     adjacent space for native window controls. */
+  #menuSlot { display: none; }
+  body.multitab #menuSlot {
+    display: flex;
+    justify-content: center;
+    flex: 0 0 var(--menu-width, 40px);
+  }
+  #menuSlot .hdr-btn { min-width: 0; width: min(32px, 100%); padding: 0; }
   .traffic-light-spacer {
-    width: 70px;
+    width: 0;
     flex-shrink: 0;
     -webkit-app-region: drag;
-    transition: width 0.15s;
   }
-  /* Fullscreen 时 macOS 红黄绿按钮隐藏，占位也去掉 */
-  body.fullscreen .traffic-light-spacer {
-    width: 0;
-  }
-  /* Windows：无 traffic lights，70px 幽灵占位去掉 */
-  body.win32 .traffic-light-spacer { display: none; }
+  body.darwin:not(.fullscreen) .traffic-light-spacer { width: 70px; }
   /* Windows 品牌区(logo + 标题)：处于拖拽区，仅 win32 显示 */
   #winBrand {
     display: none;
@@ -180,9 +182,6 @@
     background: var(--pending-ring);
     box-sizing: border-box;
   }
-  .tab.has-pending:not(.active) .tab-pending::before {
-    animation: tab-pending-pulse 1.4s ease-in-out infinite;
-  }
   @keyframes tab-pending-pulse {
     0%, 100% { border-color: var(--pending-ring); }
     50% { border-color: var(--text); }
@@ -203,7 +202,6 @@
     transition: opacity 0.1s, background 0.1s;
     flex-shrink: 0;
   }
-  /* 关闭按钮只在选中的 tab 上显示，未选中的 tab hover 也不显示 */
   .tab.active .tab-close { opacity: 1; }
   .tab-close:hover { background: var(--close-hover); }
   .new-tab-btn {
@@ -225,6 +223,121 @@
     transition: background 0.1s;
   }
   .new-tab-btn:hover { background: var(--close-hover); color: var(--text-active); }
+  /* The native strip ends at the workspace edge. Paint the top half of
+     its shadow here since the sibling content view clips at that edge. */
+  body.multitab {
+    --surface-shadow: rgb(0 0 0 / 12%);
+    --content-scale: 1;
+    --workspace-radius: calc(12px * var(--content-scale));
+    --rail: 40px;
+    position: relative;
+    overflow: clip;
+    border-bottom: none;
+  }
+  body.multitab::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    left: var(--rail);
+    right: calc(6px * var(--content-scale));
+    top: 100%;
+    height: 24px;
+    border-radius: var(--workspace-radius) var(--workspace-radius) 0 0;
+    box-shadow: 0 0 calc(4px * var(--content-scale)) var(--surface-shadow);
+  }
+  /* Without native controls, keep the strip's left edge past the whole
+     workspace corner. The tab's curved foot fills the strip padding. */
+  body.multitab:not(.win32) .traffic-light-spacer {
+    min-width: var(--workspace-radius);
+  }
+  body.multitab .tab-container {
+    gap: 0;
+    min-width: 0;
+    padding: 0 8px;
+    align-items: flex-end;
+    scroll-padding-inline: 8px;
+  }
+  body.multitab .tab {
+    width: clamp(144px, 13vw, 200px);
+    min-width: 136px;
+    max-width: 200px;
+    height: 34px;
+    margin-bottom: 4px;
+    padding: 0 6px;
+    border-inline: 4px solid transparent;
+    border-radius: 14px / 10px;
+    color: var(--text);
+    background: transparent padding-box;
+    box-shadow: none;
+    opacity: 1;
+    transition: color .15s, background-color .15s;
+  }
+  body.multitab .tab:not(.active):hover {
+    background-color: color-mix(in srgb, var(--text-active) 7%, transparent);
+    color: var(--text-active);
+  }
+  body.multitab .tab:not(.active, :hover) + .tab:not(.active, :hover)::before {
+    content: '';
+    position: absolute;
+    left: -4px;
+    height: 16px;
+    width: 1px;
+    background: var(--text);
+    opacity: .4;
+  }
+  body.multitab .tab.active {
+    height: 38px;
+    margin-bottom: 0;
+    padding: 0 10px 4px;
+    border: none;
+    border-radius: 11px 11px 0 0;
+    color: var(--text-active);
+    background: var(--bg-tab-active);
+    font-weight: 600;
+    z-index: 1;
+    filter: drop-shadow(0 0 2px var(--surface-shadow));
+  }
+  body.multitab .tab.active::before,
+  body.multitab .tab.active::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    width: 8px;
+    height: 8px;
+    pointer-events: none;
+    background: radial-gradient(circle at var(--corner) top, transparent 7.5px, var(--bg-tab-active) 8px);
+  }
+  .tab.active::before { --corner: left; right: 100%; }
+  .tab.active::after { --corner: right; left: 100%; }
+  body.multitab .tab:not(.active, .has-pending) .tab-pending::before {
+    border-color: var(--text);
+    background: var(--text);
+    opacity: .65;
+  }
+  body.multitab .tab.loading .tab-pending::before {
+    background: transparent;
+    border-top-color: transparent;
+  }
+  @keyframes loading-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .tab.has-pending:not(.active) .tab-pending::before {
+      animation: tab-pending-pulse 1.4s ease-in-out infinite;
+    }
+    body.multitab .tab.loading .tab-pending::before {
+      animation: loading-spin .7s linear infinite;
+    }
+  }
+  body.multitab .tab-close {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: 16px;
+    color: inherit;
+  }
+  body.multitab .tab:is(:hover, :focus-within) .tab-close { opacity: 1; }
+  body.multitab .new-tab-btn { margin-inline: 0 6px; border-radius: 50%; }
+  .new-tab-btn[hidden] { display: none; }
+
   /* iPad 模式开关：窗口级，常驻 tab bar 右侧 */
   .mode-btn {
     width: 30px;
@@ -249,7 +362,7 @@
     display: flex; align-items: center; gap: 4px;
     flex-shrink: 0; -webkit-app-region: no-drag;
   }
-  #leftCluster { margin: 0 4px 0 10px; }
+  #leftCluster:not(:empty) { margin: 0 4px; }
   #rightCluster { margin: 0 2px; }
   .hdr-btn {
     height: 28px; min-width: 28px; padding: 0 7px;
@@ -275,8 +388,7 @@
   }
   /* 全屏下无法 resize → iPad 开关无意义：禁用并弱化，避免「点了没反应」。 */
   body.fullscreen .mode-btn { opacity: 0.4; pointer-events: none; }
-  /* iPad/移动模式：顶部工具栏只保留当前项目 tab + 模式开关，其余隐藏。
-     镜像 body.fullscreen 的做法，纯 CSS，不动 render()。 */
+  /* Device mode shows only the active project and the mode switch. */
   body.device-mode #leftCluster,
   body.device-mode #rightCluster,
   body.device-mode .tab:not(.active),
@@ -288,11 +400,13 @@
 </style>
 </head>
 <body>
+  <div id="menuSlot"></div>
   <div class="traffic-light-spacer"></div>
   <div id="winBrand" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><line x1="12" y1="2" x2="12" y2="4.2"/><line x1="12" y1="19.8" x2="12" y2="22"/><line x1="2" y1="12" x2="4.2" y2="12"/><line x1="19.8" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="6.5" y2="6.5"/><line x1="17.5" y1="17.5" x2="19.1" y2="19.1"/><line x1="4.9" y1="19.1" x2="6.5" y2="17.5"/><line x1="17.5" y1="6.5" x2="19.1" y2="4.9"/></svg><span>CC Viewer</span></div>
   <div id="menuBar" role="menubar"></div>
   <div class="hdr-cluster" id="leftCluster"></div>
-  <div class="tab-container" id="tabs"><!-- tabs + newBtn rendered here --></div>
+  <div class="tab-container" id="tabs"></div>
+  <button type="button" class="new-tab-btn" id="newBtn" hidden>+</button>
   <div class="tab-drag-fill"></div>
   <div class="hdr-cluster" id="rightCluster"></div>
   <button class="mode-btn" id="modeBtn" title="Switch to iPad mode" aria-pressed="false"></button>
@@ -300,10 +414,17 @@
 
 <script>
   let tabs = [];
+  let deviceOn = false;
   let activeTabId = null;
 
   const tabsEl = document.getElementById('tabs');
   const newBtn = document.getElementById('newBtn');
+  newBtn.addEventListener('click', () => window.tabAPI.newTab());
+
+  function revealActiveTab() {
+    tabsEl.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  new ResizeObserver(revealActiveTab).observe(tabsEl);
 
   // 平台 class:win32 时隐藏 traffic-light 占位、显示品牌区/HTML 菜单栏/原生窗控 overlay 占位(纯 CSS 接管)。
   const PLATFORM = (window.tabAPI.platform || '');
@@ -317,6 +438,10 @@
     // tab.name / tab.id 来自 main 进程，最终源头是用户输入的项目名 / 路径，可控字符串。
     // 用 textContent + setAttribute 替代 innerHTML 模板拼接，避免 `</span><img onerror=...>`
     // 之类的项目名逃逸属性 / 注入新元素。close 按钮的 ×（HTML 实体 &times;）改用 × 字面量。
+    document.body.classList.toggle('multitab', tabs.length > 0 && !deviceOn);
+    newBtn.hidden = !tabs.length;
+    newBtn.title = uiStrings.newTab || 'New project tab';
+    newBtn.setAttribute('aria-label', newBtn.title);
     tabsEl.replaceChildren();
     tabs.forEach(tab => {
       const el = document.createElement('div');
@@ -335,7 +460,7 @@
       const nameEl = document.createElement('span');
       nameEl.className = 'tab-name';
       nameEl.setAttribute('title', tab.name);
-      nameEl.textContent = (tab.status === 'loading' ? '⏳ ' : '') + tab.name;
+      nameEl.textContent = (deviceOn && tab.status === 'loading' ? '⏳ ' : '') + tab.name;
       el.appendChild(nameEl);
 
       const closeBtn = document.createElement('button');
@@ -354,15 +479,6 @@
       });
       tabsEl.appendChild(el);
     });
-    // "+" 仅在已有 tab 时显示：零 tab（初始化界面）本身就是项目选择器，再放「+」属交互重叠。
-    if (tabs.length > 0) {
-      const btn = document.createElement('button');
-      btn.className = 'new-tab-btn';
-      btn.title = uiStrings.newTab || 'New project tab';
-      btn.textContent = '+';
-      btn.addEventListener('click', () => window.tabAPI.newTab());
-      tabsEl.appendChild(btn);
-    }
   }
 
   window.tabAPI.onTabsUpdated((newTabs) => {
@@ -371,8 +487,10 @@
   });
 
   window.tabAPI.onTabActivated((tabId) => {
+    if (activeTabId === tabId) return;
     activeTabId = tabId;
     render();
+    revealActiveTab();
   });
 
   window.tabAPI.onThemeChanged((theme) => {
@@ -387,7 +505,6 @@
   const modeBtn = document.getElementById('modeBtn');
   const ICON_MONITOR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>';
   const ICON_PHONE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>';
-  let deviceOn = false;
   // iPad/PC 开关 tooltip:优先用活动 tab header 模型下发的(React t());无模型时用主进程
   // menu-model 附带的 uiStrings(server i18n);两者都没到时英文兜底。
   let modeTitles = { toIpad: 'Switch to iPad mode', toPc: 'Switch to PC mode' };
@@ -403,11 +520,13 @@
     deviceOn = !!on;
     renderModeBtn();
     document.body.classList.toggle('device-mode', deviceOn);
+    render();
   });
   renderModeBtn();
   window.tabAPI.requestDeviceMode?.();
 
   // ---- 从 React header 迁移过来的控件（active tab 推模型，这里渲染；点击回传 main → active tab）----
+  const menuSlot = document.getElementById('menuSlot');
   const leftCluster = document.getElementById('leftCluster');
   const rightCluster = document.getElementById('rightCluster');
   let headerModel = null;
@@ -473,12 +592,13 @@
     return b;
   }
   function renderClusters(){
+    menuSlot.replaceChildren();
     leftCluster.replaceChildren();
     rightCluster.replaceChildren();
     const m = headerModel;
     if (!m) return; // 无活动 tab（工作区选择器）→ 不显示任何迁移控件
     // 左侧：菜单（在 React 内打开下拉，避免被 50px 高的 tab bar 裁切）+ 代理 + IM 状态
-    leftCluster.appendChild(hBtn(HSVG.menu, (m.menu && m.menu.title) || uiStrings.menu || 'Menu', 'menuOpen'));
+    menuSlot.appendChild(hBtn(HSVG.menu, (m.menu && m.menu.title) || uiStrings.menu || 'Menu', 'menuOpen'));
     if (m.proxy && m.proxy.label) {
       leftCluster.appendChild(hBtn(HSVG.proxy + '<span>' + hEsc(m.proxy.label) + '</span>', m.proxy.label, 'proxy', { cls: 'proxy-btn' }));
     }
@@ -532,6 +652,11 @@
   }
   window.tabAPI.onHeaderModel?.((model, tabId) => {
     headerModel = model;
+    const scale = (Number(model?.displayScale) || 100) / 100;
+    const rail = model?.railWidth ?? 40;
+    document.body.style.setProperty('--menu-width', (rail || 40) + 'px');
+    document.body.style.setProperty('--rail', (model?.viewMode?.mode === 'raw' ? 6 * scale : rail) + 'px');
+    document.body.style.setProperty('--content-scale', String(scale));
     if (tabId != null) headerModelTabId = tabId;
     if (model && model.deviceMode) { modeTitles = model.deviceMode; modeTitlesFromModel = true; renderModeBtn(); } // 习得本地化的开关 tooltip
     renderClusters();

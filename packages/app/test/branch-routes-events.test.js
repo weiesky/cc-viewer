@@ -216,6 +216,22 @@ describe('POST /api/session-start-notify（/resume 会话切换信号）', () =>
     assert.equal(calls.length, 0);
   });
 
+  it('only forwards authenticated compact hooks, independently of the resume handler', async () => {
+    const payload = { source: 'compact', instanceKey: 'ccv-1234', sessionId: 's1', cwd: '/w' };
+    const calls = [];
+    const deps = {
+      INTERNAL_TOKEN: TOKEN,
+      onSessionStartNotify() { throw new Error('resume unavailable'); },
+      onAutoCompactionSessionStart(p) { calls.push(p); },
+    };
+    const body = JSON.stringify(payload);
+    await drive({ body, deps, token: 'wrong' });
+    await drive({ body, deps, isLocal: false });
+    assert.deepEqual(calls, []);
+    await drive({ body, deps });
+    assert.deepEqual(calls, [payload]);
+  });
+
   it('合法载荷 → 200 且原样递交 deps.onSessionStartNotify', async () => {
     const calls = [];
     const payload = { source: 'resume', sessionId: 's1', transcriptPath: '/t/orig.jsonl', cwd: '/w', ts: 1 };

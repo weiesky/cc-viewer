@@ -22,6 +22,9 @@ function localeBlockOf(key) {
 
 const KEYS = [
   'ui.contextCompaction.menuItem',
+  'ui.contextCompaction.forceThreshold',
+  'ui.contextCompaction.forceHint',
+  'ui.contextCompaction.resetThreshold',
   'ui.contextCompaction.title',
   'ui.contextCompaction.locked',
   'ui.contextCompaction.hint',
