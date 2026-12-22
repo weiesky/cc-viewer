@@ -731,13 +731,6 @@
   cursor: default;
 }
 
-/* /resume active-process chips: reuse .proxyProfileTag pill geometry, with a
-   tinted variant for resume children. The current project's main chip is never
-   rendered (excluded upstream), so there is no "current/disabled" state. */
-.activeProcessChip {
-  margin-inline-start: 4px;
-}
-
 /* Use the full header height so the selected tab meets the workspace.
    Only the strip scrolls. The add button and right-side controls stay put. */
 .headerBar:has(.projectTabsRow) {
