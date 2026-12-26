@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="ccv-bailing" data-palette="color" viewBox="0 0 480 480" width="100%" height="100%" aria-hidden="true">
+  <defs>
+    <linearGradient id="ccv-paint-plume" x1="0" y1="1" x2=".8" y2=".32">
+      <stop stop-color="#009AFF"/><stop offset="1" stop-color="#1D3CFF"/>
+    </linearGradient>
+    <linearGradient id="ccv-paint-body" x1="0" y1=".21" x2="0" y2=".59">
+      <stop stop-color="#009AFF"/><stop offset="1" stop-color="#1650FF"/>
+    </linearGradient>
+    <radialGradient id="ccv-paint-head" cx="0" cy="1" r=".92">
+      <stop stop-color="#009AFF" stop-opacity="0"/><stop offset=".95" stop-color="#009AFF"/>
+    </radialGradient>
+    <radialGradient id="ccv-paint-wing" cx="1" cy=".54" r=".77" gradientTransform="matrix(1 -.35 0 1 0 .35)">
+      <stop stop-color="#009AFF" stop-opacity="0" offset=".085"/><stop offset=".6" stop-color="#009AFF"/><stop offset="1" stop-color="#1650FF"/>
+    </radialGradient>
+    <radialGradient id="ccv-paint-iris-red" class="ccv-bailing-iris-paint" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="11.45">
+      <stop stop-color="#800000"/>
+      <stop offset=".2" stop-color="#820000"/>
+      <stop offset=".66" stop-color="#be0002"/>
+      <stop offset="1" stop-color="#a60000"/>
+    </radialGradient>
+  </defs>
+  <style>
+    .ccv-bailing[data-palette="mono"] .ccv-bailing-eye {
+      --ccv-bailing-red: #fff;
+      --ccv-bailing-purple: #fff;
+      --ccv-bailing-track: #000;
+      --ccv-bailing-center: #fff;
+    }
+    @property --ccv-bailing-sweep {
+      syntax: "&lt;number&gt;";
+      inherits: true;
+      initial-value: 1;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      /* cx-viewer/apps/web/src/img/chatgpt-loading.svg supplies the five eyes,
+         their palettes and their original 2.9s + .928s + 1.566s + .928s timing. */
+      .ccv-bailing {
+        --ccv-bailing-pair: 6.322s;
+        --ccv-bailing-close: 5.394s;
+        /* The eye reaches zero at 5.9305s, 391.5ms before the pair ends. */
+        --ccv-bailing-rim-offset: -.3915s;
+      }
+      /* Reveal the unchanged artwork around the inner ring, below the
+         viewBox center. Only the four leading edges move during entry. */
+      .ccv-bailing-vortex {
+        transform-origin: 240px 240px;
+        animation: ccv-bailing-swirl var(--ccv-bailing-pair) ease-in-out var(--ccv-bailing-rim-offset) infinite,
+                   ccv-bailing-enter .384s ease-in-out;
+      }
+      /* Each ribbon covers its own arc with the same 0–1 progress,
+         both on mount and in the first 384ms of the repeating sweep. */
+      .ccv-bailing-wing  { --start: 10deg;  --span: 302deg; }
+      .ccv-bailing-body  { --start: 189deg; --span: 152deg; }
+      .ccv-bailing-head  { --start: 70deg;  --span: 153deg; }
+      .ccv-bailing-plume { --start: 49deg;  --span: 30deg; }
+      .ccv-bailing-vortex path {
+        --front: calc(360deg - var(--span) * var(--ccv-bailing-sweep));
+        mask-origin: view-box;
+        mask-clip: view-box;
+        mask-image: var(--ccv-bailing-mask, conic-gradient(from var(--start) at 235px 278px,
+          transparent calc(var(--front) - 4deg), #000 var(--front)));
+      }
+      /* Use the reveal mask only during entry. Restore direct rendering
+         for the resting logo and the entire exit. */
+      @keyframes ccv-bailing-enter {
+        from, to { --ccv-bailing-mask: initial; }
+        0% { --ccv-bailing-sweep: 0; opacity: 0; animation-timing-function: cubic-bezier(.25,.32,.4,1); }
+        10% { opacity: 1; }
+        100% { --ccv-bailing-sweep: 1; opacity: 1; }
+      }
+      @keyframes ccv-bailing-swirl {
+        0% {
+          --ccv-bailing-sweep: 0;
+          transform: rotate(0deg) scale(1);
+          opacity: 0;
+          animation-timing-function: cubic-bezier(.25,.32,.4,1);
+        }
+        6.074027%, 100% { --ccv-bailing-sweep: 1; }
+        6.074027% { --ccv-bailing-mask: initial; animation-timing-function: step-start; }
+        100% { --ccv-bailing-mask: none; }
+        46.686175% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.7,0,.8,.35); }
+        59.340399%, 100% { transform: rotate(-350deg) scale(0); opacity: 0; }
+        0.607403%, 58.233154% { opacity: 1; }
+      }
+      @supports (d: path("M0 0")) {
+        .ccv-bailing-vortex path {
+          animation: ccv-bailing-fold var(--ccv-bailing-pair) ease-in-out var(--ccv-bailing-rim-offset) infinite;
+        }
+        @keyframes ccv-bailing-fold {
+          0%, 46.686175% { d: var(--rest); animation-timing-function: cubic-bezier(.7,0,.64,1); }
+          56.809554%, 100% { d: var(--coil); }
+        }
+        .ccv-bailing-plume {
+          --coil: path("M274 78 C295 80 315 85 338 97 Q342 99 344 102 L350 115 Q352 119 345 115 C322 106 302 98 279 92 Z");
+          --rest: path("M291 119 C318 95 361 71 394 63 Q400 62 404 66 L425 87 Q429 94 423 96 C386 103 353 113 326 126 Z");
+        }
+        .ccv-bailing-body {
+          --coil: path("M425 151 C443 177 454 208 454 240 C454 355 360 465 240 466 Q231 466 225 461 L221 454 C296 435 399 346 390 260 C386 212 369 175 339 144 Q385 114 425 151 Z");
+          --rest: path("M384 208 C399 234 405 262 404 289 C402 387 327 464 224 464 Q217 463 218 456 L223 424 C301 435 370 364 371 284 C371 244 351 205 314 177 Q348 146 384 208 Z");
+        }
+        .ccv-bailing-head {
+          --coil: path("M102 240 C95 122 172 62 240 62 C319 62 388 98 425 151 L425 151 Q422 158 413 164 L397 178 C382 186 365 166 339 144 C253 55 102 116 102 240 Z");
+          --rest: path("M104 260 C115 161 201 93 299 112 C347 121 387 150 407 185 L410 191 Q414 198 406 200 L384 208 C363 216 353 202 314 177 C238 129 135 151 104 260 Z");
+        }
+        .ccv-bailing-wing {
+          --coil: path("M240 14 C120 15 26 125 26 240 C26 336 121 418 240 418 C300 418 367 372 377 280 C378 267 379 254 378 240 C378 364 227 425 141 336 C111 305 94 268 90 220 C81 134 184 45 259 26 Q261 23 256 20 L248 15 Q244 14 240 14 Z");
+          --rest: path("M195 18 C114 73 54 155 54 250 C54 349 121 422 213 431 C302 437 372 365 372 284 C372 264 362 243 351 234 C380 342 305 408 219 401 C146 396 91 338 91 262 C91 164 161 102 258 50 Q263 46 256 43 L204 17 Q199 15 195 18 Z");
+        }
+      }
+      .ccv-bailing-eye {
+        animation: ccv-bailing-iris calc(5 * var(--ccv-bailing-pair)) ease-in-out infinite,
+                   ccv-bailing-spin-out var(--ccv-bailing-pair) linear infinite;
+        animation-delay: calc(var(--ccv-bailing-slot) * var(--ccv-bailing-pair) + 2.9s), var(--ccv-bailing-close);
+      }
+      @keyframes ccv-bailing-iris {
+        0%, 1.238532% { transform: rotate(0deg) scale(0); }
+        1.651376% { transform: rotate(0deg) scale(.36); }
+        /* Finish the full turn at the same speed as the closing spin. */
+        2.93578% { transform: rotate(0deg) scale(1); animation-timing-function: cubic-bezier(.3,0,.7,.65); }
+        7.889908% { transform: rotate(-360deg) scale(1); }
+        9.174312% { transform: rotate(-360deg) scale(.36); }
+        9.587156%, 100% { transform: rotate(-360deg) scale(0); }
+      }
+      /* Keep turning through the 536ms collapse, independently of scale easing. */
+      @keyframes ccv-bailing-spin-out {
+        0% { rotate: 0deg; }
+        8.47833% { rotate: -144deg; animation-timing-function: step-start; }
+        100% { rotate: 0deg; }
+      }
+      /* Fade red to the mono palette in 160ms. Reset only once the eye is hidden. */
+      .ccv-bailing-iris-paint stop,
+      .ccv-bailing[data-palette="color"] .ccv-bailing-center,
+      .ccv-bailing[data-palette="color"] .ccv-bailing-track {
+        animation: ccv-bailing-bleach var(--ccv-bailing-pair) ease-out var(--ccv-bailing-close) infinite;
+      }
+      .ccv-bailing[data-palette="color"] .ccv-bailing-track {
+        animation-name: ccv-bailing-darken;
+      }
+      @keyframes ccv-bailing-bleach {
+        2.530845%, 8.47833% { stop-color: #fff; fill: #fff; animation-timing-function: step-start; }
+      }
+      @keyframes ccv-bailing-darken {
+        2.530845%, 8.47833% { stroke: #000; animation-timing-function: step-start; }
+      }
+    }
+  </style>
+  <!-- Keep the original 26-unit eye geometry inside Bailing's 480-unit viewBox. -->
+  <g transform="translate(240 240) scale(18.46153846153846)" stroke-width="1.72" stroke-linecap="round" stroke-linejoin="round" stroke="none" fill="#000"
+     style="--ccv-bailing-red: url(#ccv-paint-iris-red) #b20000; --ccv-bailing-purple: #90829b; --ccv-bailing-track: #820000; --ccv-bailing-center: #a00000">
+    <g class="ccv-bailing-eye ccv-bailing-tomoe" transform="scale(0)" style="--ccv-bailing-slot: 0">
+      <circle r="12.35"/>
+      <circle r="11.45" fill="var(--ccv-bailing-red)"/>
+      <circle class="ccv-bailing-track" r="7.2" fill="none" stroke="var(--ccv-bailing-track)" stroke-width=".45"/>
+      <circle r="2.05"/>
+      <path transform="rotate(0)" d="M-7.2 1.6 Q-10.1 1.54 -10.52 -1.34 Q-9.93 -.2 -8.79 .13 A1.6 1.6 0 1 1 -7.2 1.6Z"/>
+      <path transform="rotate(120)" d="M-7.2 1.6 Q-10.1 1.54 -10.52 -1.34 Q-9.93 -.2 -8.79 .13 A1.6 1.6 0 1 1 -7.2 1.6Z"/>
+      <path transform="rotate(240)" d="M-7.2 1.6 Q-10.1 1.54 -10.52 -1.34 Q-9.93 -.2 -8.79 .13 A1.6 1.6 0 1 1 -7.2 1.6Z"/>
+    </g>
+    <g class="ccv-bailing-eye ccv-bailing-itachi" transform="scale(0)" style="--ccv-bailing-slot: 1">
+      <circle r="12.35"/>
+      <circle r="11.45" fill="var(--ccv-bailing-red)"/>
+      <path d="M2.2 -11.35 C-1.1 -6.06 -0.28 -3.94 2.84 -2.23 C7.56 0.42 10.25 3.63 8.82 7.13 C5.798 2.077 3.552 1.728 0.511 3.575 C-4.144 6.337 -8.269 7.062 -10.585 4.073 C-4.698 3.983 -3.272 2.212 -3.351 -1.345 C-3.416 -6.757 -1.981 -10.692 1.765 -11.203Z"/>
+      <circle class="ccv-bailing-center" r="1.72" fill="var(--ccv-bailing-center)"/>
+    </g>
+    <g class="ccv-bailing-eye ccv-bailing-star" transform="scale(0)" style="--ccv-bailing-slot: 2">
+      <circle r="12.35"/>
+      <!-- Fill all three lenses together so the strokes cross uninterrupted. -->
+      <path fill="var(--ccv-bailing-red)" stroke="#000" stroke-width=".6"
+            d="M0 -11.55 C5.45 -4.5 5.45 4.5 0 11.55 C-5.45 4.5 -5.45 -4.5 0 -11.55Z M10.003 5.775 C1.172 6.97 -6.622 2.47 -10.003 -5.775 C-1.172 -6.97 6.622 -2.47 10.003 5.775Z M-10.003 5.775 C-6.622 -2.47 1.172 -6.97 10.003 -5.775 C6.622 2.47 -1.172 6.97 -10.003 5.775Z"/>
+      <circle r="1.7"/>
+    </g>
+    <g class="ccv-bailing-eye ccv-bailing-ripples" transform="scale(0)" style="--ccv-bailing-slot: 3">
+      <circle r="12.35"/>
+      <circle r="11.45" fill="var(--ccv-bailing-purple)"/>
+      <g fill="none" stroke="#000" stroke-width=".44">
+        <circle r="9.1"/>
+        <circle r="6.6"/>
+        <circle r="3.35"/>
+      </g>
+      <circle r=".94"/>
+      <path transform="rotate(0) translate(0 -3.35)" d="M-.88 -.5 Q.2 -2.35 1.96 -.84 Q1.22 -1.08 .59 -.81 A1.02 1.02 0 1 1 -.88 -.5Z"/>
+      <path transform="rotate(120) translate(0 -3.35)" d="M-.88 -.5 Q.2 -2.35 1.96 -.84 Q1.22 -1.08 .59 -.81 A1.02 1.02 0 1 1 -.88 -.5Z"/>
+      <path transform="rotate(240) translate(0 -3.35)" d="M-.88 -.5 Q.2 -2.35 1.96 -.84 Q1.22 -1.08 .59 -.81 A1.02 1.02 0 1 1 -.88 -.5Z"/>
+      <path transform="rotate(60) translate(0 -6.6)" d="M-.88 -.5 Q.2 -2.35 1.96 -.84 Q1.22 -1.08 .59 -.81 A1.02 1.02 0 1 1 -.88 -.5Z"/>
+      <path transform="rotate(180) translate(0 -6.6)" d="M-.88 -.5 Q.2 -2.35 1.96 -.84 Q1.22 -1.08 .59 -.81 A1.02 1.02 0 1 1 -.88 -.5Z"/>
+      <path transform="rotate(300) translate(0 -6.6)" d="M-.88 -.5 Q.2 -2.35 1.96 -.84 Q1.22 -1.08 .59 -.81 A1.02 1.02 0 1 1 -.88 -.5Z"/>
+    </g>
+    <g class="ccv-bailing-eye ccv-bailing-koto" transform="scale(0)" style="--ccv-bailing-slot: 4">
+      <circle r="12.35"/>
+      <circle r="11.45" fill="var(--ccv-bailing-red)"/>
+      <path d="M1.95 -11.42 Q1.15 -8.85 1.18 -6.4 Q6.78 -3.03 11.42 1.95 Q8.85 1.15 6.4 1.18 Q3.03 6.78 -1.95 11.42 Q-1.15 8.85 -1.18 6.4 Q-6.78 3.03 -11.42 -1.95 Q-8.85 -1.15 -6.4 -1.18 Q-3.03 -6.78 1.95 -11.42Z"/>
+      <circle class="ccv-bailing-center" r="2.75" fill="var(--ccv-bailing-center)"/>
+      <circle r="1.04"/>
+    </g>
+  </g>
+  <g class="ccv-bailing-vortex">
+    <path class="ccv-bailing-plume" fill="url(#ccv-paint-plume)" d="M291 119 C318 95 361 71 394 63 Q400 62 404 66 L425 87 Q429 94 423 96 C386 103 353 113 326 126 Z"/>
+    <path class="ccv-bailing-body" fill="url(#ccv-paint-body)" d="M384 208 C399 234 405 262 404 289 C402 387 327 464 224 464 Q217 463 218 456 L223 424 C301 435 370 364 371 284 C371 244 351 205 314 177 Q348 146 384 208 Z"/>
+    <path class="ccv-bailing-head" fill="url(#ccv-paint-head)" d="M104 260 C115 161 201 93 299 112 C347 121 387 150 407 185 L410 191 Q414 198 406 200 L384 208 C363 216 353 202 314 177 C238 129 135 151 104 260 Z"/>
+    <path class="ccv-bailing-wing" fill="url(#ccv-paint-wing)" d="M195 18 C114 73 54 155 54 250 C54 349 121 422 213 431 C302 437 372 365 372 284 C372 264 362 243 351 234 C380 342 305 408 219 401 C146 396 91 338 91 262 C91 164 161 102 258 50 Q263 46 256 43 L204 17 Q199 15 195 18 Z"/>
+  </g>
+</svg>

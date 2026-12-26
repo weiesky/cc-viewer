@@ -2,6 +2,7 @@ import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react'
 import { usePreviewTip } from '../common/HoverPreviewTip';
 import { Empty, Popover, Modal, Tooltip } from 'antd';
 import ChatMessage from '../chat/ChatMessage';
+import InlineAvatarSvg from '../common/InlineAvatarSvg';
 import PortraitAvatar, { DefaultModelAvatar } from '../common/PortraitAvatar';
 import { getModelInfo } from '../../utils/helpers';
 import { getTeammateAvatar } from '../../utils/teammateAvatars';
@@ -482,7 +483,7 @@ function TeamModal({ session, requests, mainAgentSessions, collapseToolResults, 
           <div className={`${styles.teamAgentCard} ${styles.teamLeadCard}`}>
             <div className={styles.teamAgentCardHeader}>
               {modelInfo?.svg
-                ? <div className={styles.teamAgentAvatar} style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }} dangerouslySetInnerHTML={{ __html: modelInfo.svg }} />
+                ? <InlineAvatarSvg className={styles.teamAgentAvatar} style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }} svg={modelInfo.svg} />
                 : <DefaultModelAvatar className={styles.teamAgentAvatar} alt="lead" />
               }
               <div className={styles.teamAgentName}>team-lead</div>

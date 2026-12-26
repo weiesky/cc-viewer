@@ -14,6 +14,8 @@ import modelKimiAnimatedSvg from '../img/kimi/bounce.svg?raw';
 import modelDeepseekAnimatedSvg from '../img/deepseek/swim.svg?raw';
 import modelGlmAnimatedSvg from '../img/glm/relay.svg?raw';
 import modelQwenAnimatedSvg from '../img/qwen/iris.svg?raw';
+import modelBailingLoadingSvg from '../img/bailing/song.svg?raw';
+import { bailingAvatars } from './bailingAvatars.js';
 
 // 上下文窗口规则唯一事实源在 @ccv/core/context-rules(CLIENT-SAFE,无 node 依赖,
 // Vite 跨目录打包,先例见 toolsXmlFormatter.js)。前端一律经此处 re-export 取用,
@@ -313,6 +315,7 @@ function extractToolResultText(toolResult) {
 //   name         : 用于 avatar label 的短名
 //   color        : avatar 背景色（CSS 变量或 literal）
 //   svg          : 必填。静态 logo 字符串，由 dangerouslySetInnerHTML 渲染
+//   svgLoading   : 可选。等待首条回复时的动画，缺省时使用 svgAnimated。
 //   svgAnimated  : 可选。流式响应期间显示的动画 logo；缺省时 ModelAvatar 自动回退到 svg。
 //                  添加新动画版只需设置此字段，其他消费者无感。
 // Claude starburst logo path — single source for the two in-file renderings (the
@@ -369,6 +372,12 @@ const MODEL_PROVIDERS = [
     svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 8l4-4 4 4 4-4 4 4v8l-4 4-4-4-4 4-4-4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   },
   {
+    match: /百灵|bai[-_ ]?ling|(?:^|[/:._\s-])ling(?![a-z])/i,
+    name: 'Bailing',
+    ...bailingAvatars(modelBailingLoadingSvg),
+    color: 'var(--bg-model-avatar)',
+  },
+  {
     match: /deepseek/i,
     name: 'DeepSeek',
     svgAnimated: modelDeepseekAnimatedSvg,
@@ -394,6 +403,7 @@ export function getModelInfo(modelName) {
         color: provider.color,
         svg: provider.svg,
         svgAnimated: provider.svgAnimated || null,
+        svgLoading: provider.svgLoading || provider.svgAnimated || null,
       };
       break;
     }

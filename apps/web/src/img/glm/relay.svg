@@ -1,38 +1,211 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 217.2 200" width="100%" height="100%" fill="currentColor" aria-hidden="true">
+<svg class="ccv-glm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 217.2 200" width="100%" height="100%" fill="currentColor" aria-hidden="true">
   <style>
     @media (prefers-reduced-motion: no-preference) {
-      .ccv-glm-top { transform-origin: 114.3px 18px; animation: ccv-glm-tap 1.6s ease-in-out infinite; }
-      .ccv-glm-bottom { transform-origin: 104.9px 177px; animation: ccv-glm-tap 1.6s .8s ease-in-out infinite; }
-      .ccv-glm-front { transform-origin: 0 185.6px; animation: ccv-glm-front 1.6s linear infinite; }
-      .ccv-glm-back { animation: ccv-glm-back 1.6s linear infinite; }
-      .ccv-glm-pulse { animation: ccv-glm-pulse 1.6s linear infinite; }
-    }
-    @keyframes ccv-glm-tap {
-      0%, 33%, 100% { transform: scaleX(1); opacity: 1; }
-      14% { transform: scaleX(.42); opacity: .48; }
-      25% { transform: scaleX(1.04); opacity: 1; }
-    }
-    @keyframes ccv-glm-front {
-      0%, 15% { transform: scaleY(1); }
-      55%, 100% { transform: scaleY(0); }
-    }
-    @keyframes ccv-glm-back {
-      0%, 29% { transform: scaleY(0); }
-      69%, 100% { transform: scaleY(1); }
-    }
-    @keyframes ccv-glm-pulse {
-      0%, 22% { transform: translateY(0) scaleY(0); }
-      32% { transform: translateY(46.4px) scaleY(1); }
-      52% { transform: translateY(139.2px) scaleY(1); }
-      62%, 100% { transform: translateY(185.6px) scaleY(0); }
+      @supports not (d: path("M0 0L1 1")) {
+        .ccv-glm-mark {
+          transform-origin: 109.6px 97.4px;
+          animation: ccv-glm-spring 1.5s ease-in-out infinite;
+        }
+        @keyframes ccv-glm-spring {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(.9); }
+        }
+      }
+      @supports (d: path("M0 0L1 1")) {
+        .ccv-glm {
+          --ccv-glm-segment: 4s;
+          --ccv-glm-duration: calc(3 * var(--ccv-glm-segment));
+          --ccv-glm-cycle: var(--ccv-glm-duration) cubic-bezier(.5,0,.24,1) infinite;
+        }
+        /* Swap only on the complete logo. The relay occupies the first
+           1.33s of each segment, before the three contours start to fold. */
+        .ccv-glm-mark { animation: ccv-glm-show-mark var(--ccv-glm-segment) step-end infinite; }
+        .ccv-glm-relay { animation: ccv-glm-show-relay var(--ccv-glm-segment) step-end infinite; }
+        @keyframes ccv-glm-show-mark {
+          0%, 33.3%, 100% { visibility: visible; }
+          .1% { visibility: hidden; }
+        }
+        @keyframes ccv-glm-show-relay {
+          0%, 33.3%, 100% { visibility: hidden; }
+          .1% { visibility: visible; }
+        }
+
+        /* The top cap sends the pulse down the diagonal to the bottom cap. */
+        .ccv-glm-top, .ccv-glm-bottom {
+          animation: ccv-glm-tap var(--ccv-glm-segment) ease-in-out infinite;
+        }
+        .ccv-glm-top { transform-origin: 114.3px 18px; }
+        .ccv-glm-bottom {
+          transform-origin: 104.9px 177px;
+          animation-delay: calc(.2 * var(--ccv-glm-segment));
+        }
+        .ccv-glm-front {
+          transform-origin: 0 185.6px;
+          animation: ccv-glm-front var(--ccv-glm-segment) linear infinite;
+        }
+        .ccv-glm-back { animation: ccv-glm-back var(--ccv-glm-segment) linear infinite; }
+        .ccv-glm-pulse { animation: ccv-glm-pulse var(--ccv-glm-segment) linear infinite; }
+        @keyframes ccv-glm-tap {
+          0%, 13.2%, 100% { transform: scaleX(1); opacity: 1; }
+          5.6% { transform: scaleX(.42); opacity: .48; }
+          10% { transform: scaleX(1.04); opacity: 1; }
+        }
+        @keyframes ccv-glm-front {
+          0%, 6% { transform: scaleY(1); }
+          22%, 100% { transform: scaleY(0); }
+        }
+        @keyframes ccv-glm-back {
+          0%, 11.6% { transform: scaleY(0); }
+          27.6%, 100% { transform: scaleY(1); }
+        }
+        @keyframes ccv-glm-pulse {
+          0%, 8.8% { transform: translateY(0) scaleY(0); }
+          12.8% { transform: translateY(46.4px) scaleY(1); }
+          20.8% { transform: translateY(139.2px) scaleY(1); }
+          24.8%, 100% { transform: translateY(185.6px) scaleY(0); }
+        }
+
+        /* Interpolate the same three contours throughout. The four cubic curves
+           of the dot collapse onto straight edges in the other poses. */
+        .ccv-glm-slash {
+          animation: ccv-glm-signal var(--ccv-glm-cycle),
+                     ccv-glm-yield var(--ccv-glm-duration) step-end infinite;
+        }
+        .ccv-glm-echo { animation: ccv-glm-echo var(--ccv-glm-cycle); }
+        @keyframes ccv-glm-signal {
+          0%, 11.5%, 32.5%, 44.8%, 65.8%, 78.2%, 99.2%, 100% {
+            d: path("M131.3 4.8C131.3 4.8 131.3 4.8 131.3 4.8 131.3 4.8 217.1 4.8 217.1 4.8L86.8 190.4C86.8 190.4 86.8 190.4 86.8 190.4 86.8 190.4 0 190.4 0 190.4Z M212.8 190 L104.9 190 L119.8 168.4 C122.1 165.1 125.8 163.2 129.7 163.2 L171.2 163.2 L212.8 163.2 Z M6.4 4.8 L114.3 4.8 L99.4 26.3 C97.1 29.6 93.4 31.5 89.5 31.5 L48 31.5 L6.4 31.5 Z");
+            animation-timing-function: cubic-bezier(.38,0,.35,1);
+          }
+
+          /* The slash curls into a dot. Each bracket recoils on contact. */
+          16.5%, 28% {
+            d: path("M118.8 21.9C118.8 21.9 118.8 21.9 118.8 21.9 118.8 21.9 146.1 21.9 146.1 21.9L100.2 173.1C100.2 173.1 100.2 173.1 100.2 173.1 100.2 173.1 72.9 173.1 72.9 173.1Z M210.6 97.4 L163.8 151.4 L143.3 132.9 C154.1 121.2 163.8 109.5 174.5 97.4 L143.3 61.7 L163.8 43.2 Z M8.6 97.4 L55.4 43.4 L75.9 61.9 C65.1 73.6 55.4 85.3 44.7 97.4 L75.9 133.1 L55.4 151.6 Z");
+          }
+          18.5% {
+            d: path("M90 97C90 97 101 56 101 56 101 56 137 56 137 56L126 97C126 97 115 138 115 138 115 138 79 138 79 138Z M212.2 97L172.2 156 152.2 140C161.2 125.67 170.2 111.33 179.2 97L152.2 54 172.2 38Z M5 97L45 38 65 54C56 68.33 47 82.67 38 97L65 140 45 156Z");
+            animation-timing-function: cubic-bezier(.34,.25,.72,.69);
+          }
+          19.9%, 25.5% {
+            d: path("M38 97C38 84.3 45.16 74 54 74 62.84 74 70 84.3 70 97L70 97C70 109.7 62.84 120 54 120 45.16 120 38 109.7 38 97Z M206.2 97L164.2 145 145.2 126C154.2 116.33 163.2 106.67 172.2 97L145.2 68 164.2 49Z M2 97L30 35 55 48C47.33 64.33 39.67 80.67 32 97L55 146 30 159Z");
+            animation-timing-function: cubic-bezier(.28,.31,.66,.75);
+          }
+          20.6% {
+            d: path("M62 73C62 62.51 70.95 54 82 54 93.05 54 102 62.51 102 73L102 73C102 83.49 93.05 92 82 92 70.95 92 62 83.49 62 73Z M206.2 97L164.2 145 145.2 126C154.2 116.33 163.2 106.67 172.2 97L145.2 68 164.2 49Z M3 91L36 38 58 54C50.33 66.33 42.67 78.67 35 91L58 128 36 144Z");
+            animation-timing-function: linear;
+          }
+          21.3% {
+            d: path("M86.6 61C86.6 51.06 96.45 43 108.6 43 120.75 43 130.6 51.06 130.6 61L130.6 61C130.6 70.94 120.75 79 108.6 79 96.45 79 86.6 70.94 86.6 61Z M209.2 105L162.2 159 141.2 140C151.53 128.33 161.87 116.67 172.2 105L141.2 70 162.2 51Z M12 87L54 34 74 54C65.33 65 56.67 76 48 87L74 120 54 140Z");
+            animation-timing-function: linear;
+          }
+          22% {
+            d: path("M115.2 73C115.2 62.51 124.15 54 135.2 54 146.25 54 155.2 62.51 155.2 73L155.2 73C155.2 83.49 146.25 92 135.2 92 124.15 92 115.2 83.49 115.2 73Z M214.2 103L181.2 156 159.2 140C166.87 127.67 174.53 115.33 182.2 103L159.2 66 181.2 50Z M11 97L53 49 72 68C63 77.67 54 87.33 45 97L72 126 53 145Z");
+            animation-timing-function: cubic-bezier(.34,.25,.72,.69);
+          }
+          22.7% {
+            d: path("M147.2 97C147.2 84.3 154.36 74 163.2 74 172.04 74 179.2 84.3 179.2 97L179.2 97C179.2 109.7 172.04 120 163.2 120 154.36 120 147.2 109.7 147.2 97Z M215.2 97L187.2 159 162.2 146C169.87 129.67 177.53 113.33 185.2 97L162.2 48 187.2 35Z M11 97L53 49 72 68C63 77.67 54 87.33 45 97L72 126 53 145Z");
+            animation-timing-function: cubic-bezier(.28,.31,.66,.75);
+          }
+          23.4% {
+            d: path("M115.2 121C115.2 110.51 124.15 102 135.2 102 146.25 102 155.2 110.51 155.2 121L155.2 121C155.2 131.49 146.25 140 135.2 140 124.15 140 115.2 131.49 115.2 121Z M214.2 91L181.2 144 159.2 128C166.87 115.67 174.53 103.33 182.2 91L159.2 54 181.2 38Z M11 97L53 49 72 68C63 77.67 54 87.33 45 97L72 126 53 145Z");
+            animation-timing-function: linear;
+          }
+          24.1% {
+            d: path("M86.6 133C86.6 123.06 96.45 115 108.6 115 120.75 115 130.6 123.06 130.6 133L130.6 133C130.6 142.94 120.75 151 108.6 151 96.45 151 86.6 142.94 86.6 133Z M205.2 87L163.2 140 143.2 120C151.87 109 160.53 98 169.2 87L143.2 54 163.2 34Z M8 105L55 51 76 70C65.67 81.67 55.33 93.33 45 105L76 140 55 159Z");
+            animation-timing-function: linear;
+          }
+          24.8% {
+            d: path("M62 121C62 110.51 70.95 102 82 102 93.05 102 102 110.51 102 121L102 121C102 131.49 93.05 140 82 140 70.95 140 62 131.49 62 121Z M206.2 97L164.2 145 145.2 126C154.2 116.33 163.2 106.67 172.2 97L145.2 68 164.2 49Z M3 103L36 50 58 66C50.33 78.33 42.67 90.67 35 103L58 140 36 156Z");
+            animation-timing-function: cubic-bezier(.34,.25,.72,.69);
+          }
+          26.5% {
+            d: path("M86 92C86 79.3 94.95 69 106 69 117.05 69 126 79.3 126 92L126 92C126 104.7 117.05 115 106 115 94.95 115 86 104.7 86 92Z M212.2 97L172.2 156 152.2 140C161.2 125.67 170.2 111.33 179.2 97L152.2 54 172.2 38Z M5 97L45 38 65 54C56 68.33 47 82.67 38 97L65 140 45 156Z");
+            animation-timing-function: cubic-bezier(.27,.5,.48,1);
+          }
+
+          /* The three main waveform bars alternate with the outer pair. */
+          49.6%, 61% {
+            d: path("M96.1 41C96.1 41 96.1 41 96.1 41 96.1 41 123.1 41 123.1 41L123.1 153.9C123.1 153.9 123.1 153.9 123.1 153.9 123.1 153.9 96.1 153.9 96.1 153.9Z M166.1 97.4 L166.1 124.8 L139.1 124.8 C139.1 116.1 139.1 106.5 139.1 97.4 L139.1 69.8 L166.1 69.8 Z M53.1 97.4 L53.1 70 L80.1 70 C80.1 78.7 80.1 88.3 80.1 97.4 L80.1 125 L53.1 125 Z");
+          }
+          51.3%, 55.3%, 59.3% {
+            d: path("M95.9 9.8C95.9 9.8 95.9 9.8 95.9 9.8 95.9 9.8 123.3 9.8 123.3 9.8L123.3 185.2C123.3 185.2 123.3 185.2 123.3 185.2 123.3 185.2 95.9 185.2 95.9 185.2Z M167 97.4 L167 144.8 L139.6 144.8 C139.6 129.2 139.6 113.5 139.6 97.4 L139.6 49.8 L167 49.8 Z M52.2 97.4 L52.2 50 L79.6 50 C79.6 65.6 79.6 81.3 79.6 97.4 L79.6 145 L52.2 145 Z");
+          }
+          53.3%, 57.3% {
+            d: path("M95.7 59.4C95.7 59.4 95.7 59.4 95.7 59.4 95.7 59.4 123.5 59.4 123.5 59.4L123.5 135.6C123.5 135.6 123.5 135.6 123.5 135.6 123.5 135.6 95.7 135.6 95.7 135.6Z M167.6 97.4 L167.6 180 L139.9 180 C139.9 152.2 139.9 124.5 139.9 97.4 L139.9 14.6 L167.6 14.6 Z M51.6 97.4 L51.6 14.8 L79.3 14.8 C79.3 42.6 79.3 70.3 79.3 97.4 L79.3 180.2 L51.6 180.2 Z");
+          }
+
+          82.4%, 95% {
+            d: path("M116 38C116 38 116 38 116 38 116 38 150 38 150 38L102 158C102 158 102 158 102 158 102 158 68 158 68 158Z M205 38L157 158 123 158C123 158 171 38 171 38L171 38 205 38Z M13 158L61 38 95 38C95 38 47 158 47 158L47 158 13 158Z");
+          }
+        }
+
+        /* Hand off only while both drawings are identical parallel strokes. */
+        @keyframes ccv-glm-yield {
+          0%, 95% { visibility: inherit; }
+          82.4% { visibility: hidden; }
+        }
+        .ccv-glm-lanes { animation: ccv-glm-lanes var(--ccv-glm-duration) step-end infinite; }
+        @keyframes ccv-glm-lanes {
+          0%, 95% { visibility: hidden; }
+          82.4% { visibility: visible; }
+        }
+
+        /* Each stroke loads, stretches on takeoff, then rebounds on landing.
+           A single shear on the parent keeps the strokes and wakes parallel. */
+        .ccv-glm-lanes > g:nth-child(2) { --ccv-glm-lag: calc(var(--ccv-glm-duration) * .014); }
+        .ccv-glm-lanes > g:nth-child(3) { --ccv-glm-lag: calc(var(--ccv-glm-duration) * .028); }
+        .ccv-glm-lane { animation: ccv-glm-leap var(--ccv-glm-cycle) var(--ccv-glm-lag, 0s); }
+        .ccv-glm-wake { animation: ccv-glm-wake var(--ccv-glm-cycle) var(--ccv-glm-lag, 0s); }
+        @keyframes ccv-glm-leap {
+          0%, 82.4%, 92.2%, 100% { d: path("M-17 38 H17 V158 H-17 Z"); }
+          83.8% { d: path("M-19 118 H19 V178 H-19 Z"); animation-timing-function: cubic-bezier(.36,0,.62,.66); }
+          85% { d: path("M-16 38 H16 V141 H-16 Z"); animation-timing-function: cubic-bezier(.22,.55,.4,1); }
+          86.8% { d: path("M-17 10 H17 V68 H-17 Z"); animation-timing-function: ease-in; }
+          88.8% { d: path("M-16 56 H16 V169 H-16 Z"); animation-timing-function: ease-out; }
+          89.5% { d: path("M-19 128 H19 V179 H-19 Z"); animation-timing-function: cubic-bezier(.26,0,.26,1); }
+          91.2% { d: path("M-17 26 H17 V152 H-17 Z"); }
+        }
+        @keyframes ccv-glm-wake {
+          0%, 85% { d: path("M-15 176 H15 V176 H-15 Z"); opacity: 0; }
+          85.6% { d: path("M-15 128 H15 V171 H-15 Z"); opacity: .58; }
+          86.4% { d: path("M-14 93 H14 V135 H-14 Z"); opacity: .4; }
+          87.3%, 100% { d: path("M-12 101 H12 V119 H-12 Z"); opacity: 0; }
+        }
+
+        @keyframes ccv-glm-echo {
+          0%, 49%, 61.6%, 100% { d: path("M7 97.4 H35 V97.4 H7 Z M184 97.4 H212 V97.4 H184 Z"); }
+          52%, 56%, 60% { d: path("M7 55 H35 V140 H7 Z M184 55 H212 V140 H184 Z"); }
+          54%, 58% { d: path("M7 82 H35 V113 H7 Z M184 82 H212 V113 H184 Z"); }
+        }
+      }
     }
   </style>
-  <path class="ccv-glm-top" d="M99.4 26.3c-2.3 3.3-6 5.2-9.9 5.2H6.4V4.8h107.9Z"/>
-  <!-- Move the pulse along the slash in its local, unslanted coordinates. -->
-  <g transform="matrix(1 0 -.70744 1 131.3 4.8)">
-    <path class="ccv-glm-front" d="M0 0H85.8L86.8 185.6H0Z"/>
-    <path class="ccv-glm-back" transform="scale(1 0)" d="M0 0H85.8L86.8 185.6H0Z"/>
-    <rect class="ccv-glm-pulse" transform="scale(1 0)" y="-13" width="86.3" height="26" opacity=".55"/>
+  <g class="ccv-glm-mark">
+    <path class="ccv-glm-slash" d="M86.8,190.4H0L131.3,4.8h85.8L86.8,190.4h0ZM212.8,190h-107.9l14.9-21.6c2.3-3.3,6-5.2,9.9-5.2h83.1v26.8h0ZM99.4,26.3c-2.3,3.3-6,5.2-9.9,5.2H6.4V4.8h107.9l-14.9,21.6Z"/>
+    <path class="ccv-glm-echo"/>
+    <g class="ccv-glm-lanes" visibility="hidden" transform="matrix(1 0 -.4 1 39.2 0)">
+      <g transform="translate(54 0)">
+        <path class="ccv-glm-lane"/>
+        <path class="ccv-glm-wake"/>
+      </g>
+      <g transform="translate(109 0)">
+        <path class="ccv-glm-lane"/>
+        <path class="ccv-glm-wake"/>
+      </g>
+      <g transform="translate(164 0)">
+        <path class="ccv-glm-lane"/>
+        <path class="ccv-glm-wake"/>
+      </g>
+    </g>
   </g>
-  <path class="ccv-glm-bottom" d="M212.8 190H104.9l14.9-21.6c2.3-3.3 6-5.2 9.9-5.2h83.1Z"/>
+  <g class="ccv-glm-relay" visibility="hidden">
+    <path class="ccv-glm-top" d="M99.4 26.3c-2.3 3.3-6 5.2-9.9 5.2H6.4V4.8h107.9Z"/>
+    <!-- Move the pulse along the slash in its local, unslanted coordinates. -->
+    <g transform="matrix(1 0 -.70744 1 131.3 4.8)">
+      <path class="ccv-glm-front" d="M0 0H85.8L86.8 185.6H0Z"/>
+      <path class="ccv-glm-back" transform="scale(1 0)" d="M0 0H85.8L86.8 185.6H0Z"/>
+      <rect class="ccv-glm-pulse" transform="scale(1 0)" y="-13" width="86.3" height="26" opacity=".55"/>
+    </g>
+    <path class="ccv-glm-bottom" d="M212.8 190H104.9l14.9-21.6c2.3-3.3 6-5.2 9.9-5.2h83.1Z"/>
+  </g>
 </svg>
