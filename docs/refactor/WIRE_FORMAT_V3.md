@@ -81,6 +81,28 @@ bundle already carried (coverage = the bundle's `native.convSeqs`, keyed
 `sessionId\x00channel`, `{seqs, baseSeq}`; torn/unparseable lines are never
 covered so their complete re-send is not skipped).
 
+### Cold-read boundaries and controls
+
+After registering the attach buffer, the [reader](../../packages/app/server/lib/v2/meta-rows.js)
+captures [file identities and byte limits](../../packages/app/server/lib/v2/read-boundary.js)
+for the journal, responses and conversation epochs. A late response can change
+these limits without advancing the request sequence. Only reads with matching
+boundaries and options can share in-flight work. If a boundary becomes invalid
+during delivery or the attach buffer overflows, the server closes the stream
+so the client can reconnect.
+
+| Server setting | Default | Other modes |
+|---|---|---|
+| `CCV_COLD_STREAM` | Read frames on demand at 8 MiB of combined input | `force` for all sizes, `off` for buffered replay |
+| `CCV_COLD_WORKER` | Off | `auto` at the same threshold, `force` for all sizes |
+| `CCV_NATIVE_INDEX` | Off | `shadow` compares offsets, `auto` and `force` try native snapshot lookup with JavaScript fallback |
+| `CCV_FROZEN_INDEX` | Off | `shadow` compares frozen shard results and serves the full replay |
+
+Set all four to `off` and restart the server to disable these optimizations
+while keeping the v3 protocol and boundary checks. Run
+`CCV_AUDIT_STRICT=1 node docs/research/log-replay-audit.mjs` from the repository
+root to check replay and live updates with temporary synthetic sessions.
+
 ## 3. On-demand detail — `GET /api/v2-entry`
 
 `?file=v2:<project>/<dirToken>&seq=N[&sid=<uuid>]` → `{entry, prevMain}`.
