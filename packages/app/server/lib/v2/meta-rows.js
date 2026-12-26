@@ -15,11 +15,18 @@
  *  - mainAgent is `kind==='main' && !meta.leader` — the isMain semantics the
  *    mainAgentRing already pinned, dropping "main-looking" sub/misc bodies.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { captureSource, validateSource, changed, matchesRequest } from './read-boundary.js';
+import { orderedEpoch, orderedLines, orderedEvents, UnorderedReplay } from './ordered-replay.js';
+import { frameBuilder } from './cold-frames.js';
+import { isSupportedWireFormat } from './layout.js';
+import { openIndexedEpoch } from './native-index.js';
+import { ColdLane } from './cold-worker.js';
+import { channel } from 'node:diagnostics_channel';
+import { readFileSync, statSync, closeSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { readJsonlTolerant } from './replay.js';
 import { iterateJsonlLines } from './jsonl-read.js';
-import { iterateV2Items, findTeammateSessionDirs, scanV2Descriptors, buildDescriptorTsSeed } from './adapter.js';
+import { SessionSynthesizer, readV2SingleEntry, iterateV2Items, findTeammateSessionDirs, scanV2Descriptors, buildDescriptorTsSeed } from './adapter.js';
 import { SingleFlight } from './singleflight.js';
 import { reportSwallowed } from '../../lib/error-report.js';
 import { classifyRequest, withAgentNameSubType } from '@ccv/core/requestType';
@@ -79,17 +86,36 @@ function readMeta(dir) {
   try { return JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf-8')); } catch { return null; }
 }
 
+function requireVersion(version) {
+  if (!isSupportedWireFormat(version)) {
+    throw Object.assign(new Error('Unsupported session wire format'), { code: 'CCV_UNSUPPORTED_WIRE' });
+  }
+}
+
+function captureSources(sessionDir) {
+  const meta = readMeta(sessionDir);
+  const team = meta?.leader ? [] : findTeammateSessionDirs(sessionDir, meta?.sessionId);
+  return [captureSource(sessionDir, meta), ...team.map(({ dir, leader }) =>
+    ({ ...captureSource(dir, readMeta(dir)), leader }))];
+}
+
 /** Fold one session dir's journal into row skeletons (no bodies touched). */
-function foldDir(dir) {
+function foldDir(source, requests, completions) {
+  const { dir } = source;
   const meta = readMeta(dir);
+  requireVersion(meta?.wireFormat);
   const isTeammateDir = !!(meta && meta.leader);
   const sessionId = (meta && meta.sessionId) || basename(dir);
   const reqs = new Map();
   const dones = new Map();
-  for (const line of readJsonlTolerant(join(dir, 'journal.jsonl'))) {
+  for (const line of readJsonlTolerant(join(dir, 'journal.jsonl'), { source: source.journal })) {
+    if (line?.ph === 'meta') requireVersion(line.wireFormat);
+    if (!Number.isSafeInteger(line?.seq)) continue;
     if (line.ph === 'req' && !reqs.has(line.seq)) reqs.set(line.seq, line);
     else if (line.ph === 'done' && !dones.has(line.seq)) dones.set(line.seq, line);
   }
+  requests?.set(dir, reqs);
+  if (completions) for (const done of dones.values()) completions.push(done);
   const rows = [];
   for (const [seq, r] of reqs) {
     const d = dones.get(seq);
@@ -155,8 +181,8 @@ function foldDir(dir) {
  * @param {object} targetRow - the window's first mainAgent row
  * @returns {Promise<{tsSeed: (string|null)[], genTsSeed: (string|null)[]}|null>}
  */
-async function buildLeaderTsSeed(sessionDir, targetRow) {
-  const scan = await scanV2Descriptors(sessionDir);
+async function buildLeaderTsSeed(sessionDir, targetRow, snapshots, sources) {
+  const scan = await scanV2Descriptors(sessionDir, { snapshots, sources });
   const seed = buildDescriptorTsSeed(scan.recs, itemKey(targetRow.sessionId, targetRow.seq));
   return seed ? { tsSeed: seed.tsSeed, genTsSeed: seed.genTsSeed } : null;
 }
@@ -181,13 +207,9 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
   const limit = opts.limit || 0;
   const before = opts.before || null;
   const since = opts.since || null;
-  const meta = readMeta(sessionDir);
-  const leaderUuid = (meta && meta.sessionId) || basename(sessionDir);
-  const dirs = [sessionDir];
-  try { dirs.push(...findTeammateSessionDirs(sessionDir, leaderUuid).map((t) => t.dir)); } catch { /* leaderless */ } // items are {dir, leader}
-
+  const sources = opts.sources ?? captureSources(sessionDir);
   // k-way ordering parity: same (ts, sessionId, seq) comparator as iterateV2Items
-  const all = dirs.flatMap(foldDir);
+  const all = sources.flatMap(source => foldDir(source, opts.requests, opts.completions));
   all.sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : a.seq - b.seq));
 
   // dedup timestamp|url last-wins (nokey rows key on seq — stable, unlike array index)
@@ -212,6 +234,7 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
   // descriptor scan (conv-replay counts — identical to the v2 seed source), NOT the journal
   // msgTo, so it stays aligned with the client's conv replay even when a conv line is missing.
   // v3 mainAgent (kind==='main' && !leader) matches the descriptor isMain semantics exactly.
+  const snapshots = process.env.CCV_COLD_REUSE === 'off' ? undefined : new Map();
   if (opts.stampCheckpointTs && hasMore && !before) {
     // Target = the window's first STATE-BEARING mainAgent row (r.conv truthy). A conv-less main
     // row (a heartbeat / countTokens probe — hollow entry) has no conversation state, so the
@@ -220,7 +243,7 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
     // adapter's isOrganicCheckpoint gate — "conv-less main must never carry the seed").
     const target = rows.find((r) => r.mainAgent === true && r.conv);
     if (target) {
-      const seed = await buildLeaderTsSeed(sessionDir, target);
+      const seed = await buildLeaderTsSeed(sessionDir, target, snapshots, sources);
       // Crash-orphan guard: the journal's recorded wire count (msgTo) must equal the seed's
       // replayed length. A conv line whose journal req is missing (a write-order crash orphan)
       // produces a seed SHORTER than the client's assembled state — withhold rather than risk it.
@@ -237,10 +260,11 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
   if (since) rows = rows.filter((r) => !r.timestamp || r.timestamp >= since);
 
   if (opts.passB !== false && rows.length > 0) {
-    await attachBodyFields(sessionDir, rows);
+    await attachBodyFields(sessionDir, rows, snapshots, opts.mainAgentRing, sources);
   }
   // Strip the internal seed-validation field — the client never sees it.
   for (const r of rows) delete r._msgTo;
+  if (!opts.sources) for (const source of sources) validateSource(source);
   return { rows, totalCount, hasMore, oldestTimestamp };
 }
 
@@ -249,7 +273,22 @@ export async function readV2RequestsMeta(sessionDir, opts = {}) {
 // own full journal fold + Pass B + conv-file reads. cached:false — /events is
 // a live-attach caller (S10b F5b: a stale TTL window would widen the
 // cold-load→attach broadcast-loss gap), so callers only JOIN in-flight runs.
-const _coldBundleFlight = new SingleFlight({ ttlMs: 500 });
+const _coldBundleFlight = new SingleFlight({ ttlMs: 0 });
+const metrics = channel('ccv.cold');
+const workerLane = new ColdLane();
+// Distinct positions cannot share results. Serialize large replays per
+// process to keep a burst of resume/refresh requests from multiplying RSS.
+const largeLane = new ColdLane((dir, options, signal) =>
+  computeColdBundle(dir, { ...options, signal }));
+
+function largeInput(sources) {
+  let size = 0;
+  for (const source of sources) {
+    size += (source.journal?.size || 0) + (source.responses?.size || 0);
+    for (const c of source.channels) for (const file of c.epochs) size += file.size;
+  }
+  return size >= (8 << 20);
+}
 
 /**
  * The complete v3 cold read for one /events connection: windowed rows +
@@ -257,15 +296,72 @@ const _coldBundleFlight = new SingleFlight({ ttlMs: 500 });
  * returned `native.convSeqs` is the conv coverage the /events attach buffer
  * uses to avoid double-replaying conv lines (see attach-buffer.js).
  */
-export function readV2ColdBundle(sessionDir, { limit = 0, since = null, stampCheckpointTs = false } = {}) {
-  // stampCheckpointTs is in the key: a stamped and an unstamped bundle of the same window must
-  // never share a flight (the seed rides on the window's first mainAgent row).
-  const key = `bundle:${sessionDir}|${limit}|${since || ''}|${stampCheckpointTs ? 1 : 0}`;
-  return _coldBundleFlight.run(key, async () => {
-    const meta = await readV2RequestsMeta(sessionDir, { limit, since, stampCheckpointTs });
-    const native = await readV2NativeCold(sessionDir, meta.rows);
-    return { meta, native };
-  }, { cached: false });
+export async function readV2ColdBundle(sessionDir, {
+  limit = 0, since = null, stampCheckpointTs = false, signal, stream = false,
+} = {}) {
+  for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted();
+    try {
+      const sources = captureSources(sessionDir);
+      if (stream && !sources[0].journal) throw changed();
+      const options = { limit, since, stampCheckpointTs, sources, stream };
+      // A late subscriber can only join when its own attach buffer covers
+      // everything after this exact set of file positions.
+      const large = largeInput(sources);
+      const worker = process.env.CCV_COLD_WORKER;
+      const direct = jobSignal => large
+        ? largeLane.request(sessionDir, options, jobSignal)
+        : _coldBundleFlight.run(JSON.stringify([sessionDir, options]),
+          () => computeColdBundle(sessionDir, options), { cached: false });
+      const result = await (worker === 'force' || (worker === 'auto' && large)
+        ? workerLane.request(sessionDir, options, signal, direct) : direct(signal));
+      signal?.throwIfAborted();
+      for (const source of sources) validateSource(source);
+      return stream ? { ...result, sources } : result;
+    } catch (err) {
+      if (err.code !== 'CCV_SOURCE_CHANGED' || attempt >= 2) throw err;
+      metrics.publish({ coldRetry: attempt + 1 });
+      await new Promise(resolve => setTimeout(resolve, 10 * (attempt + 1)));
+    }
+  }
+}
+
+export async function computeColdBundle(sessionDir, {
+  limit, since, stampCheckpointTs, sources = captureSources(sessionDir), stream = false, signal,
+}, send) {
+  const start = performance.now();
+  const deferred = stream && process.env.CCV_COLD_STREAM !== 'off' &&
+    (process.env.CCV_COLD_STREAM === 'force' || largeInput(sources));
+  if (deferred && !since && sources.length === 1 && orderedEpoch(sources[0]) &&
+      !['auto', 'force', 'shadow'].includes(process.env.CCV_NATIVE_INDEX)) {
+    try {
+      const result = await orderedCold(sources[0], limit, stampCheckpointTs, signal);
+      validateSource(sources[0]);
+      if (metrics.hasSubscribers) metrics.publish({ rows: result.meta.rows.length, ordered: true,
+        replayMs: performance.now() - start, deferred, mode: sources[0].mode });
+      return result;
+    } catch (err) {
+      if (!(err instanceof UnorderedReplay)) throw err;
+      metrics.publish({ orderedFallback: true });
+    }
+  }
+  const mainAgentRing = [];
+  const requests = new Map();
+  const meta = await readV2RequestsMeta(sessionDir, { limit, since, stampCheckpointTs, mainAgentRing, sources, requests });
+  if (stream && sources.length > 1) {
+    // The tail window may contain only teammates. In that case the first
+    // leader page must still include the complete active leader tail.
+    let next = 0;
+    for (const seq of requests.get(sessionDir).keys()) next = Math.max(next, seq + 1);
+    meta.leaderNextSeq = next;
+  }
+  signal?.throwIfAborted();
+  const middle = performance.now();
+  const native = await readV2NativeCold(sessionDir, meta.rows, send, { sources, requests, deferred });
+  for (const source of sources) validateSource(source);
+  if (metrics.hasSubscribers) metrics.publish({ rows: meta.rows.length,
+    metaMs: middle - start, framesMs: performance.now() - middle, deferred, mode: sources[0].mode });
+  return { meta, native, mainAgentRing };
 }
 
 /**
@@ -273,7 +369,7 @@ export function readV2ColdBundle(sessionDir, { limit = 0, since = null, stampChe
  * per conv channel, raw lines from the LAST snapshot at-or-before the
  * window's oldest seq (per session) through the end; responses lines for
  * exactly the window member seqs. Lines are forwarded verbatim (string
- * concat, no parse/stringify round trip beyond seq/t sniffing).
+ * concat after validation, preserving the original JSON encoding).
  *
  * ASYNC with event-loop yields (review P1-4): a large session's conv files
  * total tens of MB — reading and snapshot-scanning them in one synchronous
@@ -281,14 +377,16 @@ export function readV2ColdBundle(sessionDir, { limit = 0, since = null, stampChe
  *
  * @param {string} sessionDir - leader dir (teammate dirs folded like the rows)
  * @param {object[]} rows - the window rows (readV2RequestsMeta output)
- * @returns {Promise<{convPayloads: string[], respPayloads: string[],
+ * @returns {Promise<{convPayloads: Array<string|object>, respPayloads: Array<string|object>,
  *   convSeqs: Map<string, {seqs: Set<number>, baseSeq: number}>}>}
- *   pre-serialized JSON payloads for `v3_conv` / `v3_resp` SSE frames, plus the
+ *   JSON payloads or deferred ranges for `v3_conv` / `v3_resp` SSE frames, plus the
  *   conv-line coverage keyed `${sessionId}\x00${channel}` — used by the /events
  *   attach buffer to skip replaying a v3_conv frame the cold bundle already
  *   carried (client conv replay is NOT idempotent; see attach-buffer.js).
  */
-export async function readV2NativeCold(sessionDir, rows) {
+export async function readV2NativeCold(sessionDir, rows, send, {
+  sources = captureSources(sessionDir), requests, deferred = false,
+} = {}) {
   const yieldLoop = () => new Promise((resolve) => setImmediate(resolve));
   const minSeqBySession = new Map();
   const memberSeqsBySession = new Map();
@@ -299,117 +397,94 @@ export async function readV2NativeCold(sessionDir, rows) {
     if (!set) { set = new Set(); memberSeqsBySession.set(r.sessionId, set); }
     set.add(r.seq);
   }
-  const meta = readMeta(sessionDir);
-  const leaderUuid = (meta && meta.sessionId) || basename(sessionDir);
-  const dirs = [sessionDir];
-  try { dirs.push(...findTeammateSessionDirs(sessionDir, leaderUuid).map((t) => t.dir)); } catch { /* leaderless */ } // items are {dir, leader}
-
   const convPayloads = [];
   const respPayloads = [];
   const convSeqs = new Map();
-  for (const dir of dirs) {
-    const dirMeta = readMeta(dir);
-    const sessionId = (dirMeta && dirMeta.sessionId) || basename(dir);
+  for (const source of sources) {
+    const { dir, channels, responses } = source;
+    const sessionId = readMeta(dir)?.sessionId || basename(dir);
     const minSeq = minSeqBySession.get(sessionId);
-    const memberSeqs = memberSeqsBySession.get(sessionId);
-    if (minSeq === undefined) continue; // no window rows from this session
-    // conv channels: raw lines from the channel's last snapshot ≤ minSeq
-    const convRoot = join(dir, 'conversations');
-    let keys = [];
-    try { keys = readdirSync(convRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { /* no conv dir */ }
-    for (const key of keys) {
-      let files = [];
-      try { files = readdirSync(join(convRoot, key)).filter((f) => /^e\d+\.jsonl$/.test(f)).sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0])); } catch { continue; }
-      const raws = [];
-      for (const f of files) {
-        // streamed line-by-line (issue #129): a conv epoch past Node's string
-        // cap must degrade to skipped lines, not lose the whole file silently
-        try { for (const trimmed of iterateJsonlLines(join(convRoot, key, f))) raws.push(trimmed); }
-        catch (err) { reportSwallowed('v2-native.conv-read-failed', err); }
-        await yieldLoop(); // one yield per conv file read (error path included)
-      }
-      // Single pass over the conv raws: pick the last snapshot at-or-before the
-      // window start AND collect the coverage seqs of every line at-or-past it.
-      // A separate coverage loop used to re-parse every window line with no
-      // event-loop yield, right after this scan had already parsed them.
-      let start = 0;
-      let covSeqs = [];
-      let covBase = Infinity;
-      for (let i = 0; i < raws.length; i++) {
+    if (minSeq === undefined) continue;
+    const members = memberSeqsBySession.get(sessionId);
+    const reqs = requests?.get(dir);
+    let work = 0, offset, bytes;
+    const onLine = (start, size) => { offset = start; bytes = size; };
+    for (const { key, epochs } of channels) {
+      const frames = frameBuilder({ sessionId, channel: key }, deferred);
+      const seqs = new Set();
+      const kinds = new Map();
+      let baseSeq = Infinity;
+      for (const file of epochs) {
+        const indexed = epochs.length === 1 && key === 'main' &&
+          statSync(file.path, { throwIfNoEntry: false })?.size === file.size
+          ? await openIndexedEpoch(file.path, minSeq) : null;
+        let jsOffset = 0;
         try {
-          const ev = JSON.parse(raws[i]);
-          if (ev.t === 'snapshot' && ev.seq <= minSeq) {
-            start = i;
-            covSeqs = [];
-            covBase = Infinity;
+          if (indexed && statSync(file.path, { throwIfNoEntry: false })?.size !== file.size) throw changed();
+          // Rust finds syntactic snapshots. Only the captured journal can
+          // authorize a nonzero seek (a crash may leave an orphan snapshot).
+          let startOffset = indexed?.startOffset ?? 0;
+          if (startOffset && reqs) {
+            const probe = iterateJsonlLines(file.path, { ...indexed, source: file, chunkBytes: 65536 });
+            try {
+              const ev = JSON.parse(probe.next().value);
+              const req = reqs.get(ev?.seq);
+              if (ev?.t !== 'snapshot' || ev.seq > minSeq || req?.evt !== 'snapshot' ||
+                  !matchesRequest(req, ev, key, file.epoch)) startOffset = 0;
+            } catch (err) {
+              if (!(err instanceof SyntaxError)) throw err;
+              startOffset = 0;
+            } finally { probe.return(); }
           }
-          if (ev.seq > minSeq) break;
-          // Only lines that PARSE with an integer seq are recorded — a torn
-          // trailing line (writer mid-append) is NOT covered: the live feed
-          // re-sends it complete and the replay must not skip it.
-          if (Number.isInteger(ev.seq)) {
-            covSeqs.push(ev.seq);
-            if (ev.seq < covBase) covBase = ev.seq;
+          for (const raw of iterateJsonlLines(file.path, { ...indexed, startOffset, source: file, onLine })) {
+            work += raw.length;
+            if (work >= 2 ** 20) { work = 0; await yieldLoop(); }
+            let ev;
+            try { ev = JSON.parse(raw); } catch { continue; } // isolate torn lines
+            if (!Number.isSafeInteger(ev?.seq)) continue;
+            const req = reqs?.get(ev.seq);
+            if (reqs && !matchesRequest(req, ev, key, file.epoch)) continue;
+            if (ev.t === 'snapshot' && ev.seq <= minSeq) {
+              jsOffset = offset;
+              frames.reset();
+              seqs.clear();
+              kinds.clear();
+              baseSeq = Infinity;
+            }
+            seqs.add(ev.seq);
+            baseSeq = Math.min(baseSeq, ev.seq);
+            if (ev.t === 'ctl') {
+              if (!kinds.has(ev.seq)) kinds.set(ev.seq, new Set());
+              kinds.get(ev.seq).add(ev.op);
+            }
+            frames.add(raw, file, offset, bytes);
           }
-        } catch { /* tolerate torn line */ }
-        if (i % 2000 === 1999) await yieldLoop();
-      }
-      const windowRaws = raws.slice(start);
-      // Record every conv line the cold bundle is about to send so the /events
-      // attach buffer can skip replaying it. baseSeq = the smallest seq in the
-      // window (the snapshot baseline is the first in seq order) — a replayed seq
-      // below it was already reflected in the cold assembly and must not be
-      // re-consumed either. A torn trailing line is excluded above so its
-      // complete re-send is not skipped (a skipped snapshot would corrupt the
-      // client's assembler).
-      {
-        const covKey = `${sessionId}\x00${key}`;
-        const slot = convSeqs.get(covKey);
-        if (!slot) {
-          convSeqs.set(covKey, { seqs: new Set(covSeqs), baseSeq: covBase === Infinity ? 0 : covBase });
-        } else {
-          for (const s of covSeqs) slot.seqs.add(s);
-          if (covBase < slot.baseSeq) slot.baseSeq = covBase;
-          if (!Number.isFinite(slot.baseSeq)) slot.baseSeq = 0;
+          if (indexed?.shadowOffset != null) metrics.publish({ nativeShadowMatch: indexed.shadowOffset === jsOffset });
+        } finally {
+          if (indexed) closeSync(indexed.fd);
         }
+        await yieldLoop();
       }
-      // Cap each frame at ~512KB of lines: a multi-MB single SSE event forces
-      // one giant synchronous JSON.parse on the client's main thread (no
-      // paint, no rAF — the loading UI freezes). Small frames are macrotask
-      // boundaries: the browser paints and the byte meter ticks between them.
-      pushChunked(convPayloads, windowRaws, (linesJson) => `{"sessionId":${JSON.stringify(sessionId)},"channel":${JSON.stringify(key)},"lines":[${linesJson}]}`);
+      await frames.drain('convPayloads', convPayloads, send);
+      convSeqs.set(itemKey(sessionId, key), { seqs, kinds, baseSeq: baseSeq === Infinity ? 0 : baseSeq });
     }
-    // responses: exactly the window member seqs — streamed (issue #129)
-    const respRaws = [];
-    try {
-      for (const trimmed of iterateJsonlLines(join(dir, 'responses.jsonl'))) {
-        const m = /"seq":\s*(\d+)/.exec(trimmed);
-        if (m && memberSeqs && memberSeqs.has(Number(m[1]))) respRaws.push(trimmed);
+    const frames = frameBuilder({ sessionId }, deferred);
+    if (responses) {
+      for (const raw of iterateJsonlLines(responses.path, { source: responses, onLine })) {
+        work += raw.length;
+        if (work >= 2 ** 20) { work = 0; await yieldLoop(); }
+        let resp;
+        try { resp = JSON.parse(raw); } catch { continue; }
+        if (!members.has(resp?.seq)) continue;
+        const req = reqs?.get(resp.seq);
+        if (req?.rid && resp.rid && resp.rid !== req.rid) continue;
+        frames.add(raw, responses, offset, bytes);
       }
-    } catch (err) { reportSwallowed('v2-native.responses-read-failed', err); }
+    }
+    await frames.drain('respPayloads', respPayloads, send);
     await yieldLoop();
-    pushChunked(respPayloads, respRaws, (linesJson) => `{"sessionId":${JSON.stringify(sessionId)},"lines":[${linesJson}]}`);
   }
   return { convPayloads, respPayloads, convSeqs };
-}
-
-const NATIVE_FRAME_BUDGET = 512 * 1024;
-
-/** Split raw lines into ≤~512KB payloads (see comment at the conv call site). */
-function pushChunked(out, raws, wrap) {
-  let buf = [];
-  let bytes = 0;
-  const flush = () => {
-    if (buf.length > 0) out.push(wrap(buf.join(',')));
-    buf = [];
-    bytes = 0;
-  };
-  for (const raw of raws) {
-    buf.push(raw);
-    bytes += raw.length + 1;
-    if (bytes >= NATIVE_FRAME_BUDGET) flush();
-  }
-  flush();
 }
 
 /**
@@ -418,7 +493,9 @@ function pushChunked(out, raws, wrap) {
  * Preflight/Plan detection reads nextReq), compute cacheLoss against the
  * retained previous mainAgent body, then drop the body.
  */
-async function attachBodyFields(sessionDir, rows) {
+async function attachBodyFields(sessionDir, rows, snapshots, mainAgentRing, sources, items) {
+  const targets = mainAgentRing ? rows.filter(r => r.mainAgent && !r.inProgress).slice(-3) : [];
+  const details = new Map(targets.map(r => [itemKey(r.sessionId, r.seq), null]));
   const rowByKey = new Map(rows.map((r) => [itemKey(r.sessionId, r.seq), r]));
   const materialize = (sessionId, seq) => rowByKey.has(itemKey(sessionId, seq));
   let pending = null;      // { row, entry, isMain } awaiting its nextReq for classify
@@ -452,7 +529,7 @@ async function attachBodyFields(sessionDir, rows) {
       prevMainFull = entry;
     }
   };
-  for (const item of iterateV2Items(sessionDir, { materialize })) {
+  for await (const item of items ?? iterateV2Items(sessionDir, { materialize, snapshots, sources })) {
     const row = rowByKey.get(itemKey(item.sessionId, item.seq));
     if (!row) continue;
     // main deltas carry only their appended slice — classification and
@@ -461,9 +538,85 @@ async function attachBodyFields(sessionDir, rows) {
     if (row.mainAgent && item.stateRef && entry.body) {
       entry = { ...entry, body: { ...entry.body, messages: item.stateRef } };
     }
+    // Match readV2SingleEntry's delta promotion, in window order. No previous
+    // main is required by the SSE KV/context consumers.
+    const key = itemKey(item.sessionId, item.seq);
+    if (details.has(key) && item.isMain && process.env.CCV_COLD_RING !== 'off') {
+      const full = item.stateRef && !entry._isCheckpoint
+        ? { ...entry, _isCheckpoint: true, _totalMessageCount: item.stateRef.length } : entry;
+      details.set(key, JSON.stringify(full));
+    }
     if (pending) finish(pending, entry);
     pending = { row, entry, isMain: item.isMain };
     if (++n % 20 === 0) await new Promise((resolve) => setImmediate(resolve));
   }
   if (pending) finish(pending, null);
+  for (const target of targets) {
+    const raw = details.get(itemKey(target.sessionId, target.seq)) ??
+      (await readV2SingleEntry(sessionDir, { ...target, sources }))?.entry;
+    if (raw) mainAgentRing.push(raw);
+  }
+}
+
+// One parse feeds descriptor counts, classification and wire ranges. Keep
+// the entire descriptor timeline: a later snapshot recovers message text
+// but cannot reconstruct the first timestamp of a folded prompt.
+async function orderedCold(source, limit, stampCheckpointTs, signal) {
+  const { dir, responses } = source;
+  const sources = [source], requests = new Map(), completions = [];
+  const meta = await readV2RequestsMeta(dir, { limit, sources, requests, completions, passB: false });
+  const reqs = requests.get(dir);
+  if (!meta.rows.length || meta.totalCount !== reqs.size || !meta.rows[0].mainAgent) throw new UnorderedReplay();
+  for (const req of reqs.values()) {
+    if (req.kind !== 'main' || req.conv !== 'main' || req.boundary === 'compact' ||
+        (req.evt !== 'append' && req.evt !== 'snapshot')) throw new UnorderedReplay();
+  }
+  const { sessionId, seq: min } = meta.rows[0];
+  const selected = new Set(meta.rows.map(r => r.seq));
+  const full = new SessionSynthesizer(dir, { deferMs: 0, materialize: (_, seq) => selected.has(seq) });
+  const descriptor = new SessionSynthesizer(dir, { deferMs: 0, descriptorOnly: true });
+  const conv = frameBuilder({ sessionId, channel: 'main' }, true);
+  const resp = frameBuilder({ sessionId }, true);
+  for (const done of completions) full.ingestJournalLine(done);
+  if (responses) {
+    for await (const { value, raw, start, bytes } of orderedLines(responses)) {
+      signal?.throwIfAborted();
+      if (!selected.has(value?.seq)) continue;
+      const req = reqs.get(value.seq);
+      if (req.rid && value.rid && req.rid !== value.rid) continue;
+      if (!full._responses.has(value.seq)) full._responses.set(value.seq, raw);
+      resp.add(raw, responses, start, bytes);
+    }
+  }
+  const file = orderedEpoch(source);
+  const recs = [], mainAgentRing = [];
+  const coverage = { seqs: new Set(), kinds: new Map(), baseSeq: 0 };
+  async function* items() {
+    for await (const { value, raw, start, bytes, req, record } of orderedEvents(file, reqs, descriptor)) {
+      signal?.throwIfAborted();
+      if (value.t === 'snapshot' && req.seq <= min) {
+        conv.reset();
+        coverage.seqs.clear();
+        coverage.baseSeq = req.seq;
+      }
+      coverage.seqs.add(req.seq);
+      conv.add(raw, file, start, bytes);
+      if (stampCheckpointTs && meta.hasMore && req.seq <= min) recs.push(record);
+      full.ingestConvLine('main', value);
+      full.ingestJournalLine(req);
+      yield* full.drain();
+    }
+  }
+  await attachBodyFields(dir, meta.rows, undefined, mainAgentRing, sources, items());
+  if (recs.length) {
+    const seed = buildDescriptorTsSeed(recs, itemKey(sessionId, min));
+    if (seed && seed.tsSeed.length === reqs.get(min).msgTo) {
+      meta.rows[0].tsSeed = seed.tsSeed;
+      meta.rows[0].generatedTsSeed = seed.genTsSeed;
+    }
+  }
+  const native = { convPayloads: [], respPayloads: [], convSeqs: new Map([[itemKey(sessionId, 'main'), coverage]]) };
+  await conv.drain('convPayloads', native.convPayloads);
+  await resp.drain('respPayloads', native.respPayloads);
+  return { meta, native, mainAgentRing };
 }

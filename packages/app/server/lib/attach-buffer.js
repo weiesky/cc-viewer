@@ -69,9 +69,7 @@ export function createAttachBufferClient({ project, instance, sid, maxBytes, onO
       if (client.destroyed || client.overflowed) return true;
       const len = text ? Buffer.byteLength(text, 'utf8') : 0;
       if (client.bytes + len > limit) {
-        // Overflow: degrade to today's pre-fix behavior (drop the window's
-        // increments) rather than risk an unbounded queue. Never replay a
-        // partial window — a truncated conv/row sequence would corrupt order.
+        // Invalidate the whole attach. The route closes this stream to resync.
         const at = client.bytes + len;
         client.overflowed = true;
         client._clear();
@@ -114,7 +112,7 @@ function _parseConvFrame(frameText) {
   if (!env || typeof env.sessionId !== 'string') return null;
   const channel = typeof env.channel === 'string' ? env.channel : 'main';
   const seq = env.line && Number.isInteger(env.line.seq) ? env.line.seq : null;
-  return { key: `${env.sessionId}\x00${channel}`, seq };
+  return { key: `${env.sessionId}\x00${channel}`, seq, op: env.line?.op };
 }
 
 /**
@@ -130,7 +128,11 @@ function _isCoveredConvFrame(frameText, convCoverage) {
   if (!parsed || parsed.seq === null) return false; // fail-open: replay
   const cov = convCoverage.get(parsed.key);
   if (!cov) return false;
-  if (cov.seqs && cov.seqs.has(parsed.seq)) return true;
+  if (cov.seqs && cov.seqs.has(parsed.seq)) {
+    // A snapshot alone does not cover a same-seq compact marker.
+    if (parsed.op && cov.kinds) return cov.kinds.get(parsed.seq)?.has(parsed.op) === true;
+    return true;
+  }
   if (Number.isInteger(cov.baseSeq) && parsed.seq < cov.baseSeq) return true;
   return false;
 }
@@ -138,7 +140,7 @@ function _isCoveredConvFrame(frameText, convCoverage) {
 /**
  * Replay the queued frames through the real sink (in emission order), skipping
  * any v3_conv frame the cold bundle already covered. Safe to call with a null
- * or overflowed client (no-op). Stops at the first dead sink or write error.
+ * client. Overflow, disconnect and write errors abort the swap.
  *
  * Credit-based (async): the cold-load window now spans real time (the mux cold load is
  * backpressured), so the replay may be multi-MB and must NOT dump synchronously into a
@@ -167,8 +169,12 @@ function _isCoveredConvFrame(frameText, convCoverage) {
  */
 export async function flushAttachBuffer(sink, client, convCoverage, onDrained, onAbort) {
   const result = { replayed: 0, skipped: 0 };
-  if (!client || client.overflowed || client.destroyed) {
-    if (client) client._clear();
+  if (client?.overflowed || client?.destroyed) {
+    client._clear();
+    onAbort?.();
+    return result;
+  }
+  if (!client) {
     if (onDrained) onDrained();
     return result;
   }
@@ -193,12 +199,16 @@ export async function flushAttachBuffer(sink, client, convCoverage, onDrained, o
     client.bytes -= Buffer.byteLength(frame, 'utf8');   // free the cap as the backlog drains
     if ((!ok || (typeof sink.needsDrain === 'function' && sink.needsDrain())) &&
         typeof sink.awaitDrain === 'function') {
-      await sink.awaitDrain();
+      try { await sink.awaitDrain(); } catch (err) {
+        reportSwallowed('sse.attach-buffer.drain', err);
+        return abort();
+      }
     }
   }
   // Swap synchronously at the end of the final pass (no yield after the last write): the
   // caller splices proxy→registrable and clears the proxy here, so nothing can land in a
   // cleared-but-still-registered proxy.
+  if (client.overflowed || client.destroyed || sink.alive?.() === false) return abort();
   if (onDrained) onDrained();
   else client._clear();
   return result;

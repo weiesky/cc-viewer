@@ -13,9 +13,12 @@
 // skipped (reported once per file via reportSwallowed) instead of throwing,
 // mirroring readJsonlTolerant's torn-tail tolerance (spec §14).
 
-import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs';
+import { changed, checkHandle } from './read-boundary.js';
+import { channel } from 'node:diagnostics_channel';
+import { existsSync, openSync, readSync, closeSync, fstatSync } from 'node:fs';
 import { reportSwallowed } from '../../lib/error-report.js';
 
+const ioMetrics = channel('ccv.jsonl');
 const DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024;
 // Node's max string length is 0x1fffffe8 (~512MiB) — a line this long can
 // never become a JS string, so it is unreadable by construction.
@@ -26,45 +29,49 @@ const DEFAULT_MAX_LINE_BYTES = 0x1fffffe8;
  * without ever holding the whole file in one string.
  *
  * @param {string} path
- * @param {{maxLineBytes?: number, chunkBytes?: number}} [opts] - test seams;
+ * @param {{maxLineBytes?: number, chunkBytes?: number, fd?: number, source?: object|null, endOffset?: number, startOffset?: number, onLine?: (offset: number, bytes: number) => void}} [opts] - test seams;
  *   production callers use the defaults.
  * @yields {string} one trimmed non-empty line
  */
 export function* iterateJsonlLines(path, opts = {}) {
   const maxLineBytes = opts.maxLineBytes || DEFAULT_MAX_LINE_BYTES;
   const chunkBytes = opts.chunkBytes || DEFAULT_CHUNK_BYTES;
-  if (!existsSync(path)) return;
+  if (opts.source === null) return; // absent at the captured boundary
+  if (opts.fd == null && !opts.source && !existsSync(path)) return;
   let fd;
   try {
-    fd = openSync(path, 'r');
+    fd = opts.fd ?? openSync(path, 'r');
   } catch (err) {
+    if (opts.source) throw err.code === 'ENOENT' ? changed() : err;
     // ENOENT = vanished mid-scan (benign TOCTOU); anything else (EBUSY/EPERM
     // Windows locks, EMFILE) silently rendering a session empty is
     // diagnostic-worthy — CLAUDE.md swallow rule.
     if (err && err.code !== 'ENOENT') reportSwallowed('v2-read.open-failed', err);
     return;
   }
+  let pos = opts.startOffset ?? 0;
   try {
     // Cap the chunk to the file's actual size (like the sibling readers):
     // a fixed 8MB zero-filled alloc per call is a ~2600x regression over the
     // old readFileSync for the KB-scale journals startup scans walk.
-    let capBytes = chunkBytes;
-    try { capBytes = Math.min(chunkBytes, Math.max(statSync(path).size, 1)); }
-    catch { /* stat raced a delete — keep the full chunk; the read loop decides */ }
-    const chunk = Buffer.alloc(capBytes);
+    if (opts.source) checkHandle(fd, opts.source);
+    const end = Math.min(opts.endOffset ?? Infinity, opts.source?.size ?? fstatSync(fd).size);
+    const chunk = Buffer.alloc(Math.min(chunkBytes, Math.max(end - pos, 1)));
     let carry = [];       // Buffer fragments of the current (incomplete) line
     let carryBytes = 0;
     let skipping = false; // inside an oversized line — drop bytes until \n
     let reported = false; // one report per file, not per oversized line
-    let pos = 0;
     const reportOnce = (err) => {
       if (reported) return;
       reported = true;
       reportSwallowed('v2-read.jsonl-line-too-long', err);
     };
-    while (true) {
-      const n = readSync(fd, chunk, 0, chunk.length, pos);
-      if (n === 0) break;
+    while (pos < end) {
+      const n = readSync(fd, chunk, 0, Math.min(chunk.length, end - pos), pos);
+      if (n === 0) {
+        if (opts.source) throw changed();
+        break;
+      }
       pos += n;
       const view = chunk.subarray(0, n);
       let from = 0;
@@ -90,6 +97,7 @@ export function* iterateJsonlLines(path, opts = {}) {
         if (skipping) {
           skipping = false; // the oversized line ends at this newline
         } else {
+          const lineStart = pos - n + from - carryBytes;
           const seg = view.subarray(from, nl);
           let text = null;
           try {
@@ -106,7 +114,7 @@ export function* iterateJsonlLines(path, opts = {}) {
           carryBytes = 0;
           if (text !== null) {
             const t = text.trim();
-            if (t) yield t;
+            if (t) { opts.onLine?.(lineStart, pos - n + nl - lineStart); yield t; }
           }
         }
         from = nl + 1;
@@ -118,10 +126,11 @@ export function* iterateJsonlLines(path, opts = {}) {
       try { text = Buffer.concat(carry).toString('utf-8'); } catch (err) { reportOnce(err); }
       if (text !== null) {
         const t = text.trim();
-        if (t) yield t;
+        if (t) { opts.onLine?.(pos - carryBytes, carryBytes); yield t; }
       }
     }
   } finally {
-    closeSync(fd);
+    if (opts.fd == null) closeSync(fd);
+    if (ioMetrics.hasSubscribers) ioMetrics.publish({ bytes: pos - (opts.startOffset ?? 0) });
   }
 }

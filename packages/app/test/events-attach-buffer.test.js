@@ -14,7 +14,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -238,7 +238,29 @@ describe('events attach buffer: cold-load window no longer loses live deltas', (
     req.emit('close');
   });
 
-  it('overflow: a tiny byte cap degrades to dropping the window but still registers the client', async () => {
+  it('never commits a batch if the conversation is replaced after rows have been sent', async () => {
+    const sid = await seedV2([mainAgentEntry('2026-06-06T01:00:00.000Z', 100)]);
+    const root = join(logRoot, projectName, 'sessions');
+    const dir = join(root, readdirSync(root).find(name => name.endsWith(sid)));
+    const main = join(dir, 'conversations', 'main');
+    const req = new EventEmitter(); req.headers = {};
+    const deps = eventsDeps();
+    let moved = false;
+    const res = makeRes({ onWrite(text) {
+      if (text.startsWith('event: v2_requests\n')) {
+        renameSync(main, main + '.old');
+        moved = true;
+      }
+    } });
+    await events(req, res, url('/events'), true, deps);
+    assert.equal(moved, true);
+    assert.equal(res.ended, true);
+    assert.equal(bodyStr(res).includes('event: load_end'), false);
+    assert.equal(deps.clients.length, 0);
+    req.emit('close');
+  });
+
+  it('overflow: close this stream for resync without publishing a partial history', async () => {
     const sid = await seedV2([mainAgentEntry('2026-06-06T01:00:00.000Z', 100)]);
     const req = new EventEmitter(); req.headers = {};
     const res = makeRes();
@@ -247,9 +269,10 @@ describe('events attach buffer: cold-load window no longer loses live deltas', (
     sendEventToClients(deps.clients, 'v2_requests_delta', rowDeltaFrame(sid, 9)); // exceeds 8 bytes
     await p;
     const frames = parseFrames(bodyStr(res));
-    assert.equal(frames.find(f => f.event === 'v2_requests_delta'), undefined, 'overflowed window not replayed (degrades to pre-fix)');
-    assert.ok(frames.find(f => f.event === 'load_end'), 'cold load still completed');
-    assert.equal(deps.clients.includes(res), true, 'real client still registered after overflow');
+    assert.equal(frames.find(f => f.event === 'v2_requests_delta'), undefined, 'overflowed window not replayed');
+    assert.equal(frames.some(f => f.event === 'load_end'), false);
+    assert.equal(res.ended, true);
+    assert.equal(deps.clients.includes(res), false);
     assert.equal(deps.clients.some(c => c && c._ccvAttachBuffer === true), false);
     req.emit('close');
   });

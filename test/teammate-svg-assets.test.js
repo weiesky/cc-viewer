@@ -1,8 +1,8 @@
 /**
- * Structural validation for the animated teammate avatar SVGs in src/img/teammates/.
+ * Structural validation for teammate, subagent and fallback avatars.
  *
  * These files are ?raw-imported and injected inline via dangerouslySetInnerHTML at
- * multiple sites simultaneously, so they must obey the DESIGN.md v2 authoring rules:
+ * multiple sites simultaneously, so they must obey the DESIGN.md authoring rules:
  * duplicate-instance safety (no document-global features like id/<style>), theme
  * safety (no currentColor — a site CSS rule sets `svg { fill: currentColor }`),
  * one-shot SMIL that degrades to the finished portrait, and a size budget (the raw
@@ -24,7 +24,7 @@ const ROLES = [
 ];
 
 const MAX_BYTES = 10240;
-// Matches DESIGN.md's "total timeline <= 1.2s" ceiling (current real max: 1.08s).
+// Matches the timeline ceiling in DESIGN.md.
 const MAX_DUR_SECONDS = 1.2;
 
 // Substrings banned by DESIGN.md rule A2 (document-global or theme-unsafe features).
@@ -77,7 +77,13 @@ describe('marvel set stays unwired (likeness/IP safety)', () => {
   });
 });
 
-for (const { label, dir } of SETS) for (const role of ROLES) {
+const PORTRAITS = [
+  ...SETS.map(set => ({ ...set, roles: ROLES })),
+  { label: 'subagents', dir: new URL('../subagents/', DIR), roles: ['relay', 'search', 'plan', 'forge', 'terminal', 'orbit'] },
+  { label: 'fallback', dir: new URL('../', DIR), roles: ['default-avatar', 'default-model-avatar'] },
+];
+
+for (const { label, dir, roles } of PORTRAITS) for (const role of roles) {
   describe(`${label}/${role}.svg`, () => {
     const url = new URL(`${role}.svg`, dir);
     const src = readFileSync(fileURLToPath(url), 'utf8');
@@ -129,7 +135,15 @@ for (const { label, dir } of SETS) for (const role of ROLES) {
     });
 
     it('uses the shared ink hex and only the two sanctioned stroke widths (rules A4/A5)', () => {
-      assert.ok(src.includes('#2b2233'), 'shared ink hex #2b2233 required');
+      if (label === 'subagents') {
+        assert.ok(src.includes('#202020'), 'graphite outlines required');
+        for (const [, paint] of src.matchAll(/(?:stroke|fill)="([^"]+)"/g)) {
+          if (paint === 'none' || paint === 'freeze') continue;
+          assert.match(paint, /^#([0-9a-f]{2})\1\1$/i, 'robot paint must be grayscale');
+        }
+      } else {
+        assert.ok(src.includes('#2b2233'), 'shared ink hex #2b2233 required');
+      }
       const widths = new Set([...src.matchAll(/stroke-width="([^"]+)"/g)].map((m) => m[1]));
       for (const w of widths) {
         assert.ok(w === '3.5' || w === '2.5', `stroke-width ${w} outside the sanctioned {3.5, 2.5}`);
@@ -150,6 +164,18 @@ for (const { label, dir } of SETS) for (const role of ROLES) {
     });
 
     it('keeps the static markup as the finished portrait (degradation rule)', () => {
+      for (const [, attrs, body] of src.matchAll(/<path\b([^/>]*)>([\s\S]*?)<\/path>/g)) {
+        for (const [tag] of body.matchAll(/<animate\b[^>]+\/>/g)) {
+          if (!tag.includes('attributeName="d"')) continue;
+          const frames = tag.match(/values="([^"]+)"/)[1].split(';');
+          const restingPath = attrs.match(/\bd="([^"]+)"/)[1];
+          assert.equal(frames.at(-1), restingPath, 'gesture must settle on the static path');
+          const commands = d => d.match(/[a-z]/gi);
+          for (const frame of frames) {
+            assert.deepEqual(commands(frame), commands(restingPath), 'path commands must interpolate');
+          }
+        }
+      }
       // Hidden states must live inside <animate> only — never as static attributes.
       assert.ok(!/<path[^>]*stroke-dashoffset=/.test(src),
         'static stroke-dashoffset would blank the portrait in non-SMIL renderers');

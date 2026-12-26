@@ -8,6 +8,7 @@ export function getPreviewKind(name, type) {
   if (category === 'directory') return null;
   if (PREVIEW_KINDS.has(category)) return category;
   const ext = getExt(name);
+  if (ext === 'csv') return 'csv';
   if (ext === 'html' || ext === 'htm') return 'html';
   if (ext === 'md' || ext === 'markdown') return 'markdown';
   if (category === 'binary' || category === 'office') return 'binary';

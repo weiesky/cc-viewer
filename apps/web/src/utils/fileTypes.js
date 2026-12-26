@@ -27,7 +27,7 @@ const EXT_CATEGORY = {
   html: 'markup', htm: 'markup', xml: 'markup',
   css: 'markup', scss: 'markup', sass: 'markup', less: 'markup',
   // data / config
-  json: 'data', yml: 'data', yaml: 'data', toml: 'data',
+  json: 'data', yml: 'data', yaml: 'data', toml: 'data', csv: 'data',
   ini: 'data', env: 'data', conf: 'data', lock: 'data', map: 'data',
   // document / text
   md: 'document', markdown: 'document', txt: 'document', rst: 'document', log: 'document',

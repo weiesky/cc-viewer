@@ -7,8 +7,7 @@ import {
   resolveAgentIdentity,
 } from '../../utils/activeAgents';
 import { fmtDuration } from '../../utils/workflowFormat';
-import { getSvgAvatar } from '../../utils/helpers';
-import { getTeammateAvatar } from '../../utils/teammateAvatars';
+import { getSubAgentAvatar, getTeammateAvatar } from '../../utils/teammateAvatars';
 import styles from './ActiveAgentsBar.module.css';
 
 /**
@@ -16,16 +15,9 @@ import styles from './ActiveAgentsBar.module.css';
  * top-right in `--sdk` mode, rendered as a collapsible card (title + count +
  * one row per active task: identity avatar, name, current-tool pill, elapsed).
  *
- * Avatar: every row uses the teammate portrait pipeline (getTeammateAvatar —
- * name-hash background + role SVG). The card is SDK-gated (ChatView mounts it
- * only when sdkMode is set), so sdkMode is always true here and every row —
- * subagent or teammate — is routed through the portrait pipeline; the
- * `row.kind === 'teammate'` check and the getSvgAvatar(avatarType) glyph
- * fallback are defensive (unreachable today). The avatar hash input is the
- * teammate's name or the stable task key (`row.key`) — never the mutable
- * display title nor the localized fallback label, so colors neither flip
- * mid-task nor depend on the UI language. Row avatars never pulse (the header
- * liveDot carries the liveness affordance); pending rows are dimmed instead.
+ * Static portraits match the conversation. Teammates use their names and
+ * subagents use their subtype and spawn key. The header carries the activity
+ * indicator, so the one-second timer never replays a portrait animation.
  *
  * Data: the SDK relays task_started/progress/updated/notification as WS
  * `sdk-task` frames → sdkTaskTracker → taskStore. This component derives the
@@ -44,7 +36,7 @@ import styles from './ActiveAgentsBar.module.css';
  *
  * Interaction: read-only. The header toggles collapse.
  */
-export default function ActiveAgentsBar({ requests, onVisibleChange, sdkMode = false }) {
+export default function ActiveAgentsBar({ requests, onVisibleChange }) {
   const [snapshot, setSnapshot] = useState(getSnapshot);
   const [collapsed, setCollapsed] = useState(false);
   // 1s clock so each row's elapsed time keeps moving between task frames.
@@ -104,7 +96,7 @@ export default function ActiveAgentsBar({ requests, onVisibleChange, sdkMode = f
       </button>
       {!collapsed && (
         <div className={styles.rows} tabIndex={0}>
-          {rows.map((row) => <Row key={row.taskId} row={row} now={now} sdkMode={sdkMode} />)}
+          {rows.map((row) => <Row key={row.taskId} row={row} now={now} />)}
         </div>
       )}
     </div>
@@ -114,20 +106,12 @@ export default function ActiveAgentsBar({ requests, onVisibleChange, sdkMode = f
 // One active task: identity avatar | name (+ current-tool pill) | elapsed.
 // `queued` (pending) rows show neither a tool pill nor a duration — only the
 // waiting state, since no tool has run and the client clock only marks arrival.
-function Row({ row, now, sdkMode }) {
+function Row({ row, now }) {
   const queued = row.status === 'pending';
   const label = row.title || row.name || t('ui.stats.subAgent');
-  // Avatar hash input: never the localized fallback label (colors must not
-  // depend on the UI language). Teammates hash their name; subagents hash the
-  // stable task key (`sa:<taskId>`) so the portrait can't flip color/role when
-  // the transcript tool_use join rewrites the display title mid-task.
-  const avatarName = (row.kind === 'teammate' ? row.name : null) || row.key;
-  // The card is SDK-gated, so sdkMode is always true here and every row takes
-  // the teammate portrait pipeline. The kind check and the glyph fallback are
-  // defensive (unreachable today).
-  const tmAvatar = (row.kind === 'teammate' || sdkMode)
-    ? getTeammateAvatar(avatarName, { animated: false })
-    : null;
+  const portrait = row.kind === 'teammate'
+    ? getTeammateAvatar(row.name || row.key, { animated: false })
+    : getSubAgentAvatar(row.avatarType, row.key, { animated: false });
   const doing = !queued && row.lastToolName ? row.lastToolName : '';
   const dur = !queued && row.createdAt != null
     ? fmtDuration(Math.max(0, now - row.createdAt))
@@ -137,10 +121,10 @@ function Row({ row, now, sdkMode }) {
     <div className={styles.row}>
       <span
         className={`${styles.rowAvatar}${queued ? ` ${styles.rowAvatarQueued}` : ''}`}
-        style={{ background: tmAvatar ? tmAvatar.color : 'var(--bg-sub-avatar)' }}
+        style={{ background: portrait.color }}
         role="img"
         aria-label={statusLabel}
-        dangerouslySetInnerHTML={{ __html: tmAvatar ? tmAvatar.svg : getSvgAvatar(row.avatarType) }}
+        dangerouslySetInnerHTML={{ __html: portrait.svg }}
       />
       <span className={styles.labelCell}>
         <span className={styles.label} title={label}>{label}</span>

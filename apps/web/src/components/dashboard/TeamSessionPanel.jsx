@@ -2,10 +2,10 @@ import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react'
 import { usePreviewTip } from '../common/HoverPreviewTip';
 import { Empty, Popover, Modal, Tooltip } from 'antd';
 import ChatMessage from '../chat/ChatMessage';
+import PortraitAvatar, { DefaultModelAvatar } from '../common/PortraitAvatar';
 import { getModelInfo } from '../../utils/helpers';
 import { getTeammateAvatar } from '../../utils/teammateAvatars';
 import { renderMarkdown } from '../../utils/markdown';
-import defaultModelAvatarUrl from '../../img/default-model-avatar.svg';
 import { extractTeamSessions, isStrongTerminal, END_REASON } from '../../utils/teamSessionParser';
 import { buildTeamModalData } from '../../utils/teamModalBuilder';
 import { t } from '../../i18n';
@@ -483,7 +483,7 @@ function TeamModal({ session, requests, mainAgentSessions, collapseToolResults, 
             <div className={styles.teamAgentCardHeader}>
               {modelInfo?.svg
                 ? <div className={styles.teamAgentAvatar} style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }} dangerouslySetInnerHTML={{ __html: modelInfo.svg }} />
-                : <img src={defaultModelAvatarUrl} className={styles.teamAgentAvatar} alt="lead" />
+                : <DefaultModelAvatar className={styles.teamAgentAvatar} alt="lead" />
               }
               <div className={styles.teamAgentName}>team-lead</div>
             </div>
@@ -534,7 +534,7 @@ function TeamModal({ session, requests, mainAgentSessions, collapseToolResults, 
               >
                 <div className={`${styles.teamAgentCard} ${styles.teamAgentCardClickable} ${activeAgentCard === i ? styles.teamAgentCardActive : ''}`}>
                   <div className={styles.teamAgentCardHeader}>
-                    {(() => { const _a = getTeammateAvatar(ag.name); return <div className={styles.teamAgentAvatar} style={{ background: _a.color }} dangerouslySetInnerHTML={{ __html: _a.svg }} />; })()}
+                    <PortraitAvatar className={styles.teamAgentAvatar} portrait={getTeammateAvatar(ag.name)} />
                     <div className={styles.teamAgentName}>{ag.name}</div>
                   </div>
                   <div className={styles.teamAgentType}>{ag.type}</div>
@@ -573,7 +573,7 @@ function TeamModal({ session, requests, mainAgentSessions, collapseToolResults, 
                 {entry.type === 'teammate-report' && (
                   <div className={styles.teammateReportEntry}>
                     <div className={styles.teammateReportHeader}>
-                      {(() => { const _a = getTeammateAvatar(entry.agentName); return <div className={styles.teamAgentAvatar} style={{ background: _a.color }} dangerouslySetInnerHTML={{ __html: _a.svg }} />; })()}
+                      <PortraitAvatar className={styles.teamAgentAvatar} portrait={getTeammateAvatar(entry.agentName)} />
                       <span className={styles.teammateReportName}>{entry.agentName}</span>
                       <span className={styles.teammateReportSummary}>{entry.summary}</span>
                     </div>

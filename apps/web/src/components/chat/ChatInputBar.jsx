@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Popconfirm, Popover } from 'antd';
 import Loading from '../common/Loading';
+import { UserAvatar } from '../common/PortraitAvatar';
 import { uploadFileAndGetPath } from '../terminal/TerminalPanel';
 import { apiUrl, withViewParams } from '../../utils/apiUrl';
 import { isMobile, isPad } from '../../env';
@@ -801,12 +802,7 @@ function ChatInputBar({ inputRef, inputEmpty, inputSuggestion, terminalVisible, 
                 title={t('ui.userPromptNav')}
                 aria-label={t('ui.userPromptNav')}
               >
-                <img
-                  src={promptNavPopover.avatarSrc}
-                  className={styles.plusBtnAvatar}
-                  alt=""
-                  aria-hidden="true"
-                />
+                <UserAvatar src={promptNavPopover.avatarSrc} className={styles.plusBtnAvatar} alt="" />
               </button>
             </Popover>
           )}

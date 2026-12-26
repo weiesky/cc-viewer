@@ -44,17 +44,34 @@ describe('isTeammateAvatarItem', () => {
     assert.equal(isTeammateAvatarItem({ role: 'sub-agent', sdkMode: true, subAgentTaskId: 't1' }), true);
   });
 
-  it('rejects non-teammate rows', () => {
-    assert.equal(isTeammateAvatarItem({ role: 'sub-agent-chat', isTeammate: false }), false);
-    // sdkMode without a resolved task id → glyph fallback, NOT animation-managed.
-    assert.equal(isTeammateAvatarItem({ role: 'sub-agent-chat', isTeammate: false, sdkMode: true }), false);
-    assert.equal(isTeammateAvatarItem({ role: 'sub-agent' }), false);
+  it('animates legacy robots without a spawn id and leaves main-agent rows separate', () => {
+    assert.equal(isTeammateAvatarItem({ role: 'sub-agent-chat', isTeammate: false }), true);
+    assert.equal(isTeammateAvatarItem({ role: 'sub-agent-chat', sdkMode: true }), true);
+    assert.equal(isTeammateAvatarItem({ role: 'sub-agent' }), true);
     assert.equal(isTeammateAvatarItem({ role: 'assistant' }), false);
     assert.equal(isTeammateAvatarItem(undefined), false);
   });
 });
 
 describe('applyAvatarAnimationTargets', () => {
+  it('limits user and unknown-model entrances even when there are no teammates', () => {
+    const row = (role, props = {}) => React.createElement('ChatMessage', {
+      role, timestamp: iso(-90_000), ...props,
+    });
+    const known = row('assistant', { modelInfo: { svg: '<svg/>' } });
+    const im = row('assistant', { imAgent: { name: 'IM' } });
+    const recent = mkAssistant(iso(0));
+    const out = applyAvatarAnimationTargets([
+      row('user'), row('user', { userProfile: { avatar: 'may-fail.png' } }),
+      row('assistant', { modelInfo: { svg: null } }), row('plan-prompt'),
+      row('task-notification'), known, im, recent,
+    ]);
+    for (const stale of out.slice(0, 5)) assert.equal(stale.props.animateAvatar, false);
+    assert.equal(out[5], known);
+    assert.equal(out[6], im);
+    assert.equal(out[7], recent);
+  });
+
   it('clones only stale teammate rows; recent and newest keep their references', () => {
     const stale = mkTeammate(iso(-300_000));
     const recent = mkTeammate(iso(-30_000));

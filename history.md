@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- feat(web): Give subagents six grayscale robot portraits with one-shot gestures, matching static task cards and role filters. Keep animal portraits for teammates.
+
+- feat(web): Show an animated human portrait for missing or broken user photos and a robot for unrecognized models. Share the teammate entrance effects and respect reduced motion.
+
+- feat(web): Redraw all 17 teammate avatars as animal portraits. Each pops up with a color-matched ripple, sparkles and a brief role-specific gesture. Respect reduced motion.
+
+- fix(web+electron): Give workspace tab loading indicators a continuous circular track in the tab's status color.
+
+- fix(web): Size standalone chat bubbles to the visible tool summary when a long command is truncated.
+
+- feat(web): Animate Kimi's blue dot, DeepSeek's whale, GLM's diagonal stroke and the complete Qwen logo during chat loading and streaming. Keep completed messages static and respect reduced motion for all four animations.
+
+- feat(web): Open CSV files in table mode by default, with a pinned header and row numbers. Search and line links highlight the matching record. Switch to source to edit the text or see the exact match. Terminal editor sessions still open in source mode.
+
+- fix(server+web): Keep a consistent history boundary while sessions grow or rotate, recover the correct messages on late completion, and prevent gaps when paging across shards. Stream large v3 histories under backpressure and reconnect on an interrupted replay.
+
+- perf(server): Reuse cold session replay, assemble recent main-agent details in one pass and release large payloads after delivery. Add opt-in worker execution and a read-only Rust snapshot index with a JavaScript fallback.
+
 - fix(web): Avoid workspace-wide style recalculation when opening and scrolling Markdown files with many code blocks in long conversations.
 
 - feat(server+web): Configure automatic compaction in the settings gear by percentage (default 90%) or token count (K). The server enforces the threshold for Claude Code SDK and PTY sessions. Resume interrupted work only after confirmed forced compaction. Manual and reminder-based compactions do not auto-resume.

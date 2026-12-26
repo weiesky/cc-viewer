@@ -1,3 +1,12 @@
+import userSvg from '../img/default-avatar.svg?raw';
+import modelSvg from '../img/default-model-avatar.svg?raw';
+import relaySvg from '../img/subagents/relay.svg?raw';
+import terminalSvg from '../img/subagents/terminal.svg?raw';
+import forgeSvg from '../img/subagents/forge.svg?raw';
+import orbitSvg from '../img/subagents/orbit.svg?raw';
+import searchSvg from '../img/subagents/search.svg?raw';
+import planSvg from '../img/subagents/plan.svg?raw';
+
 import analystSvg from '../img/teammates/analyst.svg?raw';
 import auditorSvg from '../img/teammates/auditor.svg?raw';
 import builderSvg from '../img/teammates/builder.svg?raw';
@@ -108,24 +117,16 @@ function resolveRole(name) {
   }
 
   // Hash fallback: same name always maps to same role
-  if (lower.length > 0) {
-    let hash = 0;
-    for (let i = 0; i < lower.length; i++) hash = lower.charCodeAt(i) + ((hash << 5) - hash);
-    return ROLE_KEYS[((hash % ROLE_KEYS.length) + ROLE_KEYS.length) % ROLE_KEYS.length];
-  }
-
-  return 'default';
+  return lower ? ROLE_KEYS[hashIndex(lower, ROLE_KEYS.length)] : 'default';
 }
 
-// 20 个 CSS 变量引用：背景色由 global.css 按当前主题（曜石黑 / 雪山白）决定。
-// 运行时不做主题判定，避免初次渲染时 data-theme 未就绪导致的误判。
-// 索引对应 `--avatar-bg-0..19`，顺序由 nameToColorIndex 决定。
+// Keep this count in sync with both theme palettes in global.css.
 const AVATAR_BG_VAR_COUNT = 20;
 
-function nameToColorIndex(name) {
+function hashIndex(name, count) {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  return ((hash % AVATAR_BG_VAR_COUNT) + AVATAR_BG_VAR_COUNT) % AVATAR_BG_VAR_COUNT;
+  return ((hash % count) + count) % count;
 }
 
 // Removes SMIL <animate> elements from an avatar SVG string. DESIGN.md's
@@ -140,20 +141,49 @@ export function stripSvgAnimations(svg) {
   return svg.replace(/<animate\b[^>]*\/>/g, '');
 }
 
-// Static (animation-stripped) variant per role, computed once so the strip
+// Static (animation-stripped) variant per asset, computed once so the strip
 // regex does not rerun on every render of every old row.
 const _staticSvgCache = new Map();
+const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-function getStaticSvg(role, svg) {
-  let cached = _staticSvgCache.get(role);
+function portraitSvg(svg, animated) {
+  if (animated && !reducedMotion?.matches) return svg;
+  let cached = _staticSvgCache.get(svg);
   if (cached === undefined) {
     cached = stripSvgAnimations(svg);
-    _staticSvgCache.set(role, cached);
+    _staticSvgCache.set(svg, cached);
   }
   return cached;
 }
 
-// Policy: a teammate avatar plays its one-shot draw-in only when its message
+// Keep the two fallbacks out of ROLE_MAP so name hashing stays stable.
+const fallbacks = {
+  user: { svg: userSvg, color: 'var(--avatar-bg-7)' },
+  model: { svg: modelSvg, color: 'var(--avatar-bg-2)' },
+};
+
+export function getFallbackAvatar(type, animated = true) {
+  const { svg, color } = fallbacks[type];
+  return { color, svg: portraitSvg(svg, animated) };
+}
+
+// Keep specialist silhouettes fixed. General robots vary by immutable spawn
+// identity, so a changing task description never changes the portrait.
+const generalRobots = [relaySvg, terminalSvg, forgeSvg, orbitSvg];
+
+export function getSubAgentAvatar(avatarType, identityKey, { animated = true } = {}) {
+  let svg;
+  if (avatarType === 'sub-search' || avatarType === 'sub-explore') svg = searchSvg;
+  else if (avatarType === 'sub-plan') svg = planSvg;
+  else svg = generalRobots[identityKey ? hashIndex(identityKey, generalRobots.length) : 0];
+  return {
+    svg: portraitSvg(svg, animated),
+    color: 'var(--bg-sub-avatar)',
+    monochrome: true,
+  };
+}
+
+// Policy: a teammate avatar plays its one-shot gesture only when its message
 // timestamp is within windowMs of the newest item's timestamp. Missing or
 // unparseable timestamps animate (today's behavior). latestTs may be an ISO
 // string or epoch ms.
@@ -188,7 +218,7 @@ export function getTeammateAvatar(name, { animated = true } = {}) {
   const role = resolveRole(clean);
   const entry = ROLE_MAP[role];
   // SVG 表达角色，CSS 变量引用表达个体身份——浏览器按当前 [data-theme] 选值
-  const color = `var(--avatar-bg-${nameToColorIndex(clean)})`;
-  const svg = animated ? entry.svg : getStaticSvg(role, entry.svg);
+  const color = `var(--avatar-bg-${hashIndex(clean, AVATAR_BG_VAR_COUNT)})`;
+  const svg = portraitSvg(entry.svg, animated);
   return { svg, color, role };
 }

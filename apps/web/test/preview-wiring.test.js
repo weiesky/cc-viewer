@@ -44,6 +44,19 @@ describe('download-only preview wiring', () => {
     assert.ok(wrapper.includes('setReadOnlyEncoding(data.encoding || data.readOnly ? { path: filePath, encoding: data.encoding } : null)'));
   });
 
+  it('defaults CSV opens and line jumps to the table, reserving source for explicit edits', () => {
+    const chat = read('src/components/chat/ChatView.jsx');
+    assert.ok(wrapper.includes("kind === 'csv' && !props.editorSession"));
+    assert.ok(wrapper.includes('const showCsv = csv && csvSourceFor !== fileOpenId;'));
+    assert.ok(wrapper.includes('onClick={() => setCsvSourceFor(fileOpenId)}'));
+    assert.ok(wrapper.includes('onClick={() => setCsvSourceFor(null)}'));
+    assert.ok(wrapper.includes('<CsvPreview key={fileOpenId}'));
+    assert.ok(wrapper.includes('line={scrollToLine}'));
+    assert.ok(chat.includes('fileOpenId={this.state.fileOpenId}'));
+    const treeClick = chat.slice(chat.indexOf('onFileClick={(path) =>'), chat.indexOf('expandedPaths={this.state.fileExplorerExpandedPaths}'));
+    assert.ok(treeClick.includes('fileOpenId: prev.fileOpenId + 1'));
+  });
+
   it('provides scoped download without loading, editing, or injecting content', () => {
     assert.ok(viewer.includes('`/api/download-file?path=${encodeURIComponent(filePath)}`'));
     assert.ok(viewer.includes('apiUrl(withViewParams('));
@@ -66,7 +79,7 @@ describe('download-only preview wiring', () => {
   });
 
   it('defines every preview message in all 18 locales', () => {
-    for (const key of ['title', 'download', 'contentBinary', 'utf16ReadOnly', 'kind.audio', 'kind.video', 'kind.font', 'kind.pdf', 'kind.binary', 'kind.unknown', 'audio.hint', 'audio.error', 'subtitle.listView', 'subtitle.rawView', 'subtitle.hint', 'subtitle.error', 'subtitle.cueLimit', 'subtitle.byteLimit', 'subtitle.empty', 'subtitle.encoding']) {
+    for (const key of ['title', 'download', 'contentBinary', 'utf16ReadOnly', 'kind.audio', 'kind.video', 'kind.font', 'kind.pdf', 'kind.binary', 'kind.unknown', 'audio.hint', 'audio.error', 'subtitle.listView', 'subtitle.rawView', 'subtitle.hint', 'subtitle.error', 'subtitle.cueLimit', 'subtitle.byteLimit', 'subtitle.empty', 'subtitle.encoding', 'csv.table', 'csv.raw', 'csv.size', 'csv.empty', 'csv.unavailable']) {
       const match = i18n.match(new RegExp(`^  "ui\\.filePreview\\.${key.replace('.', '\\.')}": \\{\\n([\\s\\S]*?)^  \\},`, 'm'));
       assert.ok(match, key);
       for (const locale of LOCALES) assert.ok(match[1].includes(`"${locale}":`), `${key} ${locale}`);

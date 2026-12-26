@@ -167,7 +167,7 @@ describe('/events?sid&shardBefore (route level)', () => {
       assert.ok(Array.isArray(arr) && arr.length === 1, 'one entry per chunk');
     }
     assert.ok(frames.find((f) => f.event === 'load_end'), 'load_end present');
-    assert.equal(deps.clients.includes(res), false, 'the real res never becomes a live client on a shard stream');
+    assert.equal(deps.clients.length, 0, 'a shard stream must leave neither a subscriber nor a proxy');
     req.emit('close');
   });
 
@@ -183,6 +183,29 @@ describe('/events?sid&shardBefore (route level)', () => {
     // Normal cold load: no prepend flag (a baseline, not a shard page).
     assert.ok(!startData.shard || startData.shard.prepend !== true, 'not treated as a shard prepend load');
     req.emit('close');
+  });
+
+  it('a one-row window can reach every older leader seq exactly once across cuts', async () => {
+    async function page(query) {
+      const req = new EventEmitter(); req.headers = {};
+      const res = makeRes();
+      await eventsHandler(req, res, url('/events', { sid: SID, ...query }), true, eventsDeps());
+      req.emit('close');
+      return parseFrames(bodyStr(res));
+    }
+    const first = await page({ limit: '1' });
+    const [row] = JSON.parse(first.find(f => f.event === 'v2_requests').data).rows;
+    let cursor = JSON.parse(first.find(f => f.event === 'load_start').data).shard;
+    assert.equal(cursor.oldestSeq, row.seq);
+    const seqs = [row.seq];
+    while (cursor.hasMore) {
+      const older = await page({ limit: '2', shardBefore: String(cursor.oldestSeq) });
+      const next = JSON.parse(older.find(f => f.event === 'load_start').data).shard;
+      assert.ok(next.oldestSeq < cursor.oldestSeq);
+      seqs.unshift(...older.filter(f => f.event === 'load_chunk').map(f => JSON.parse(f.data)[0]._seq));
+      cursor = next;
+    }
+    assert.deepEqual(seqs, Array.from({ length: row.seq }, (_, i) => i + 1));
   });
 
   it('cold load on a sharded session exposes the initial shard cursor (hasMore + oldestSeq + sid)', async () => {

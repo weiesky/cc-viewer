@@ -31,12 +31,16 @@ const MAX_CACHE_ENTRIES = 8;
 
 export class SingleFlight {
   /**
-   * @param {{ttlMs?: number, now?: () => number}} [opts] - ttlMs bounds the
+   * @param {{ttlMs?: number, now?: () => number, weight?: (value: any) => number,
+   *   maxBytes?: number, maxItemBytes?: number}} [opts] - ttlMs bounds the
    *   micro-cache; now is clock injection for tests.
    */
   constructor(opts = {}) {
     this._ttlMs = typeof opts.ttlMs === 'number' ? opts.ttlMs : 500;
     this._now = opts.now || Date.now;
+    this._weight = opts.weight || (() => 0);
+    this._maxBytes = opts.maxBytes ?? Infinity;
+    this._maxItemBytes = opts.maxItemBytes ?? this._maxBytes;
     this._inflight = new Map(); // key → Promise
     this._cache = new Map();    // key → {value, expiresAt}
   }
@@ -68,8 +72,15 @@ export class SingleFlight {
       // before the slot is even registered, stranding it.
       try {
         const value = await Promise.resolve().then(fn);
-        this._cache.set(key, { value, expiresAt: this._now() + this._ttlMs });
-        this._evict();
+        this._cache.delete(key);
+        const bytes = this._weight(value);
+        if (this._ttlMs > 0 && bytes <= this._maxItemBytes) {
+          const slot = { value, bytes, expiresAt: this._now() + this._ttlMs };
+          this._cache.set(key, slot);
+          this._evict();
+          // Avoid capturing the slot/value itself in the timer closure.
+          this._expire(key, slot.expiresAt);
+        }
         return value;
       } finally {
         this._inflight.delete(key); // errors are never cached; slot always released
@@ -77,6 +88,12 @@ export class SingleFlight {
     })();
     this._inflight.set(key, p);
     return p;
+  }
+
+  _expire(key, deadline) {
+    setTimeout(() => {
+      if (this._cache.get(key)?.expiresAt === deadline) this._sweep();
+    }, this._ttlMs + 1).unref();
   }
 
   /** Drop expired cache entries — values can be large (window objects), so
@@ -91,8 +108,11 @@ export class SingleFlight {
   /** Enforce the size cap: Map preserves insertion order, so the first keys are
    *  the oldest — evict them until at/under MAX_CACHE_ENTRIES. */
   _evict() {
-    while (this._cache.size > MAX_CACHE_ENTRIES) {
+    let bytes = 0;
+    for (const slot of this._cache.values()) bytes += slot.bytes;
+    while (this._cache.size > MAX_CACHE_ENTRIES || bytes > this._maxBytes) {
       const oldest = this._cache.keys().next().value;
+      bytes -= this._cache.get(oldest).bytes;
       this._cache.delete(oldest);
     }
   }

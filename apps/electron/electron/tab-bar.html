@@ -310,13 +310,12 @@
   .tab.active::before { --corner: left; right: 100%; }
   .tab.active::after { --corner: right; left: 100%; }
   body.multitab .tab:not(.active, .has-pending) .tab-pending::before {
-    border-color: var(--text);
-    background: var(--text);
+    --pending-ring: var(--text);
     opacity: .65;
   }
   body.multitab .tab.loading .tab-pending::before {
     background: transparent;
-    border-top-color: transparent;
+    border-top-color: color-mix(in srgb, var(--pending-ring) 45%, transparent);
   }
   @keyframes loading-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: no-preference) {

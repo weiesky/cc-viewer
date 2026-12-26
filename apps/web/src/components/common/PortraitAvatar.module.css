@@ -1,0 +1,76 @@
+.user {
+  display: block;
+}
+
+/* The composer also sizes generic button icons. Fill the whole photo slot. */
+span.user > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Leave the identity disc in place while the face springs up over it.
+   Only transform and opacity change, so the message row keeps its size. */
+@media (prefers-reduced-motion: no-preference) {
+  .enter {
+    position: relative;
+  }
+
+  .enter > svg {
+    position: relative;
+    animation: arrive 640ms cubic-bezier(.22, .7, .32, 1);
+  }
+
+  .enter::before,
+  .enter::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .enter::before {
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff9df 15%, transparent 70%);
+    box-shadow: 0 0 0 1.5px var(--portrait-color), 0 0 6px var(--portrait-color);
+    animation: ripple 680ms ease-out;
+  }
+
+  .enter::after {
+    inset: -18%;
+    background: url('../../img/teammate-sparkles.svg') center / contain no-repeat;
+    animation: sparkle 660ms 100ms ease-out;
+  }
+
+  .enter[data-monochrome]::before {
+    background: radial-gradient(circle, white 15%, transparent 70%);
+    box-shadow: 0 0 0 1.5px #999, 0 0 6px #999;
+  }
+
+  .enter[data-monochrome]::after {
+    filter: grayscale(1) drop-shadow(0 0 1px #777);
+  }
+}
+
+@keyframes arrive {
+  0%   { transform: translateY(15%) rotate(-12deg) scale(.62); }
+  34%  { transform: translateY(-6%) rotate(5deg) scale(1.12); }
+  60%  { transform: translateY(2%) rotate(-3deg) scale(.95); }
+  80%  { transform: translateY(-1%) scale(1.025); }
+  100% { transform: none; }
+}
+
+@keyframes ripple {
+  0%   { transform: scale(.72); opacity: 0; }
+  28%  { opacity: .9; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+@keyframes sparkle {
+  0%   { transform: scale(.72) rotate(-14deg); opacity: 0; }
+  28%  { transform: scale(.98) rotate(-4deg); opacity: 1; }
+  55%  { opacity: 1; }
+  100% { transform: scale(1.13) rotate(9deg); opacity: 0; }
+}

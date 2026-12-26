@@ -1,6 +1,6 @@
 {
   "name": "cc-viewer",
-  "version": "1.9.54",
+  "version": "1.9.55",
   "description": "Claude Code logging, visualization, and management toolkit — launch a web viewer alongside Claude Code with full request/response tracing, proxy, and mobile support",
   "license": "MIT",
   "main": "server.js",
@@ -50,6 +50,10 @@
     "findcc.js",
     "interceptor.js",
     "server/",
+    "native/darwin-arm64/ccv-index",
+    "native/darwin-x64/ccv-index",
+    "native/linux-x64/ccv-index",
+    "native/win32-x64/ccv-index.exe",
     "plugins/",
     "concepts/",
     "ultraAgents/"

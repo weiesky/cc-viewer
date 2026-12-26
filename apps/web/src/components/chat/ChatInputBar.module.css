@@ -307,7 +307,7 @@
 
 /* 独立圆钮内共享图标统一尺寸（UltraplanIcon/TrashIcon 等不自带宽高；
    移动端 23px / pad 16px 的媒体查询按既有选择器继续覆盖） */
-.plusBtn svg {
+.plusBtn > svg {
   width: 16px;
   height: 16px;
 }
@@ -316,6 +316,7 @@
    sidebar's navAvatarImg), kept circular inside the 28px round button. 22px gives the
    avatar more presence than the 16px SVG glyph size used by sibling .plusBtn buttons. */
 .plusBtnAvatar {
+  flex-shrink: 0;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -687,7 +688,7 @@
     height: 47px;
   }
 
-  .plusBtn svg,
+  .plusBtn > svg,
   .micBtn svg {
     width: 23px;
     height: 23px;
@@ -773,7 +774,7 @@
 :global(html.pad-mode) .chatInputBottom { padding: 4px 6px 6px; gap: 4px; }
 :global(html.pad-mode) .plusBtn,
 :global(html.pad-mode) .micBtn { width: 28px; height: 28px; }
-:global(html.pad-mode) .plusBtn svg,
+:global(html.pad-mode) .plusBtn > svg,
 :global(html.pad-mode) .micBtn svg { width: 16px; height: 16px; }
 :global(html.pad-mode) .interimPreview { left: 14px; right: 14px; bottom: 4px; font-size: 12px; max-height: 100%; padding-top: 8px; }
 :global(html.pad-mode) .plusMenu { bottom: 36px; }

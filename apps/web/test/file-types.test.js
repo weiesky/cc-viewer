@@ -34,7 +34,7 @@ describe('getFileType', () => {
   });
 
   it('data family', () => {
-    for (const f of ['a.json', 'a.yml', 'a.yaml', 'a.toml', 'a.ini', 'a.env', 'a.conf', 'a.lock', 'a.map']) {
+    for (const f of ['a.json', 'a.yml', 'a.yaml', 'a.toml', 'a.csv', 'a.CSV', 'a.ini', 'a.env', 'a.conf', 'a.lock', 'a.map']) {
       assert.equal(getFileType(f, 'file'), 'data', f);
     }
   });

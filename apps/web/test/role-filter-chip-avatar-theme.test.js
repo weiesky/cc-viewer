@@ -39,9 +39,10 @@ describe('role filter chip avatar theme pairing', () => {
       chatViewSrc.indexOf('const chipAvatarBg'),
       chatViewSrc.indexOf('const collectedRoles ='),
     );
-    // user / system / sub-agent fallbacks and the assistant no-modelInfo fallback.
-    const uses = section.match(/color:\s*chipAvatarBg|color:\s*modelInfo\?\.color\s*\|\|\s*chipAvatarBg|color:\s*tmA\s*\?\s*tmA\.color\s*:\s*chipAvatarBg/g) || [];
-    assert.equal(uses.length, 4, `expected 4 chipAvatarBg-backed color sites, found ${uses.length}`);
+    // user / system fallbacks and the assistant no-modelInfo fallback.
+    const uses = section.match(/color:\s*chipAvatarBg|color:\s*modelInfo\?\.color\s*\|\|\s*chipAvatarBg/g) || [];
+    assert.ok(section.includes('avatarSvg: portrait.svg, color: portrait.color'));
+    assert.equal(uses.length, 3, `expected 3 chipAvatarBg-backed color sites, found ${uses.length}`);
     assert.doesNotMatch(section, /color:\s*'rgba\(255,255,255,0\.1\)'/, 'no hardcoded white backdrop remains');
   });
 });

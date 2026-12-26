@@ -10,7 +10,15 @@ permissions:
   contents: write
 
 jobs:
+  native-index:
+    if: vars.CCV_SHIP_NATIVE_INDEX == '1'
+    uses: ./.github/workflows/native-index.yml
+    permissions:
+      contents: read
+
   build:
+    needs: native-index
+    if: ${{ !cancelled() && (needs.native-index.result == 'success' || needs.native-index.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,12 +67,20 @@ jobs:
 
       - run: pnpm run build
 
+      - name: Build matching optional desktop helper
+        if: vars.CCV_SHIP_NATIVE_INDEX == '1'
+        run: pnpm run build:native
+
       - name: Assemble Electron staging
         # The root build above assembled packages/app/dist; this composes
         # apps/electron/stage (app payload + shell + generated package.json),
         # which the electron-builder steps below pack. Runs on every OS so each
         # matrix runner packs a fresh stage.
         run: node apps/electron/scripts/assemble-app.mjs
+
+      - name: Verify staged desktop helper
+        if: vars.CCV_SHIP_NATIVE_INDEX == '1'
+        run: node scripts/check-native.mjs apps/electron/stage
 
       - name: Build Electron (mac)
         if: matrix.platform == 'mac'
@@ -77,6 +93,15 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: MUNC45J2DU
+
+      - name: Verify signed macOS helper and app
+        if: matrix.platform == 'mac' && vars.CCV_SHIP_NATIVE_INDEX == '1'
+        run: |
+          APP=$(find apps/electron/electron-dist -name 'CC Viewer.app' -print -quit)
+          test -n "$APP"
+          codesign --verify --strict "$APP/Contents/Resources/app/native/darwin-$(node -p process.arch)/ccv-index"
+          codesign --verify --deep --strict "$APP"
+          xcrun stapler validate "$APP"
 
       - name: Build Electron (win)
         if: matrix.platform == 'win'
@@ -107,12 +132,13 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.build.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
 
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: release-*
           merge-multiple: true
 
       - name: List artifacts
@@ -135,7 +161,7 @@ jobs:
   npm-publish:
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.build.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     permissions:
       id-token: write      # required for OIDC token exchange with npm
       contents: read
@@ -168,6 +194,20 @@ jobs:
       # stays because OIDC trusted publishing is npm-only (pnpm has no support).
       - run: pnpm run build
 
+      - name: Collect opt-in platform helpers
+        if: vars.CCV_SHIP_NATIVE_INDEX == '1'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: index-*
+          path: packages/app/native
+          merge-multiple: true
+      - name: Restore executable modes and verify all targets
+        if: vars.CCV_SHIP_NATIVE_INDEX == '1'
+        run: |
+          chmod 755 packages/app/native/{darwin-arm64,darwin-x64,linux-x64}/ccv-index
+          test -s packages/app/native/win32-x64/ccv-index.exe
+          node scripts/check-native.mjs
+
       # L4: the tarball's physical layout is a public contract — diff the dry-run pack
       # file list against the committed baseline before the real pack ships it.
       - run: pnpm run verify:tarball
@@ -180,6 +220,16 @@ jobs:
           [ "$PKG_VERSION" = "${GITHUB_REF_NAME#v}" ] || { echo "::error::tag ${GITHUB_REF_NAME} != packages/app version ${PKG_VERSION}"; exit 1; }
 
       - run: cd packages/app && npm pack
+
+      - name: Smoke test the exact release tarball
+        if: vars.CCV_SHIP_NATIVE_INDEX == '1'
+        run: |
+          CHECK=$(mktemp -d)
+          tar -xzf "packages/app/cc-viewer-${GITHUB_REF_NAME#v}.tgz" -C "$CHECK"
+          test -x "$CHECK/package/native/darwin-arm64/ccv-index"
+          test -x "$CHECK/package/native/darwin-x64/ccv-index"
+          test -s "$CHECK/package/native/win32-x64/ccv-index.exe"
+          node scripts/check-native.mjs "$CHECK/package"
 
       - name: Publish to npm
         # GITHUB_REF_NAME is the tag (vX.Y.Z); ${...#v} strips the leading v — the
@@ -239,7 +289,7 @@ jobs:
     needs: npm-publish
     # Explicit needs.npm-publish.result: a custom if would drop the implicit success() gate,
     # causing this job to run even when the npm publish fails (bumping a non-existent release).
-    if: ${{ needs.npm-publish.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !cancelled() && needs.npm-publish.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     uses: ./.github/workflows/bump-homebrew.yml
     with:
       version: ${{ github.ref_name }}   # vX.Y.Z; the callee strips the leading 'v'

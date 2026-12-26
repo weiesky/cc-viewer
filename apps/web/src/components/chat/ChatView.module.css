@@ -626,6 +626,16 @@
   opacity: 0;
 }
 
+.streamingLogo {
+  width: 20px;
+  height: 20px;
+  color: var(--model-logo-mono);
+}
+
+.streamingSpinnerHidden .streamingLogo * {
+  animation-play-state: paused;
+}
+
 .sessionDivider {
   border-color: var(--border-secondary);
   margin: 16px 0;

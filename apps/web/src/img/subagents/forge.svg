@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<path d="M27 85Q29 71 50 71T73 85Q50 101 27 85Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M35 80Q50 85 65 80L61 87Q50 92 39 87Z" fill="#bdbdbd"/>
+<path d="M45 86H55" fill="none" stroke="#202020" stroke-width="3.5"/>
+<path d="M8 53a7 12 0 1 0 14 0a7 12 0 1 0 -14 0ZM78 53a7 12 0 1 0 14 0a7 12 0 1 0 -14 0Z" fill="#bdbdbd" stroke="#202020" stroke-width="3.5"/>
+<path d="M10 50V55M90 50V55" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+<path d="M17 45H83V62L70 79H30L17 62Z" fill="#bdbdbd" stroke="#202020" stroke-width="3.5"/>
+<path d="M19 46H81L78 59L65 68H35L22 59Z" fill="#202020"/>
+<path d="M29 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0ZM59 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0Z" fill="#ffffff"><animate attributeName="d" values="M29 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0ZM59 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0Z;M29 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0ZM59 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0Z;M29 54a6 1.5 0 1 0 12 0a6 1.5 0 1 0 -12 0ZM59 54a6 1.5 0 1 0 12 0a6 1.5 0 1 0 -12 0Z;M29 54a6 1.5 0 1 0 12 0a6 1.5 0 1 0 -12 0ZM59 54a6 1.5 0 1 0 12 0a6 1.5 0 1 0 -12 0Z;M29 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0ZM59 54a6 4 0 1 0 12 0a6 4 0 1 0 -12 0Z" keyTimes="0;.51;.63;.71;1" dur="0.61s" begin="0s" fill="freeze"/></path>
+<path d="M32 63H68L63 81H37Z" fill="#e3e3e3" stroke="#202020" stroke-width="3.5"/>
+<path d="M43 70V75M50 70V75M57 70V75" fill="none" stroke="#202020" stroke-width="3.5"/>
+<path d="M19 38Q22 14 50 14Q78 14 81 38Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M27 35Q28 23 37 20L35 35ZM73 35Q72 23 63 20L65 35Z" fill="#bdbdbd"/>
+<path d="M40 35V16Q40 10 46 10H54Q60 10 60 16V35Z" fill="#e3e3e3" stroke="#202020" stroke-width="3.5"/>
+<path d="M50 18V27" fill="none" stroke="#202020" stroke-width="3.5"><animate attributeName="opacity" values="0.2;1;0.2;1" keyTimes="0;.25;.57;1" dur="0.91s" begin="0s" fill="freeze"/></path>
+<path d="M16 37Q50 31 84 37L87 44L50 49L13 44Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M63 39L69 39L66 44L60 44Z" fill="#bdbdbd"><animate attributeName="d" values="M23 40L29 40L26 44L20 44Z;M63 39L69 39L66 44L60 44Z" keyTimes="0;1" dur="0.86s" begin="0s" fill="freeze"/></path>
+</svg>

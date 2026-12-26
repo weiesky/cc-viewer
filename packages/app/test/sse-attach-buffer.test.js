@@ -148,6 +148,22 @@ describe('attach-buffer: flushAttachBuffer', () => {
     assert.equal(r.replayed, 2);
   });
 
+  it('aborts the swap if live traffic overflows during drain', async () => {
+    const client = createAttachBufferClient({ maxBytes: 8 });
+    client.write('one');
+    client.write('two');
+    let aborts = 0;
+    const sink = {
+      write: () => false,
+      awaitDrain: async () => client.write('over the cap'),
+    };
+    const stats = await flushAttachBuffer(sink, client, null, () => assert.fail('partial swap'), () => aborts++);
+    assert.equal(stats.replayed, 1);
+    assert.equal(aborts, 1);
+    assert.equal(client.bytes, 0);
+    assert.equal(client.overflowed, true);
+  });
+
   it('is a no-op for a null, overflowed, or destroyed client', async () => {
     const sink = makeSink();
     assert.deepEqual(await flushAttachBuffer(sink, null, null), { replayed: 0, skipped: 0 });

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<path d="M25 83L30 67H70L75 83Q50 101 25 83Z" fill="#bdbdbd" stroke="#202020" stroke-width="3.5"/>
+<path d="M37 82H39M47 82H49M57 82H63" fill="none" stroke="#202020" stroke-width="3.5"/>
+<path d="M14 39Q14 27 23 24L60 14Q68 12 73 17L84 28Q87 31 87 39V61Q87 69 79 73L69 77H28Q14 77 14 63Z" fill="#bdbdbd" stroke="#202020" stroke-width="3.5"/>
+<path d="M20 28L53 17Q65 12 71 18L78 25L62 32Z" fill="#ffffff"/>
+<path d="M14 37Q14 26 25 26H64Q75 26 75 37V65Q75 77 64 77H25Q14 77 14 65Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M21 42Q21 33 30 33H59Q68 33 68 42V57Q68 66 59 66H30Q21 66 21 57Z" fill="#202020"/>
+<path d="M23 43Q23 35 31 35H52L24 58Z" fill="#393939"/>
+<path d="M32 41L42 49L32 57" fill="none" stroke="#ffffff" stroke-width="3.5"><animate attributeName="d" values="M32 41L42 49L32 57;M37 41L47 49L37 57;M32 41L42 49L32 57" keyTimes="0;.43;1" calcMode="spline" keySplines=".25 0 .27 1;.3 0 .2 1" dur="0.68s" begin="0s" fill="freeze"/></path>
+<path d="M48 57H59" fill="none" stroke="#ffffff" stroke-width="3.5"><animate attributeName="opacity" values="0;1;1;0;1" keyTimes="0;.2;.51;.64;1" dur="0.93s" begin="0s" fill="freeze"/></path>
+<path d="M80 39V53M28 71H33" fill="none" stroke="#838383" stroke-width="2.5"/>
+<path d="M60 71a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z" fill="#202020"/>
+</svg>
