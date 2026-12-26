@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(web): Redraw all 17 teammate avatars as animal portraits. Each pops up with a color-matched ripple, sparkles and a brief role-specific gesture. Respect reduced motion.
+
 - fix(web+electron): Give workspace tab loading indicators a continuous circular track in the tab's status color.
 
 - fix(web): Size standalone chat bubbles to the visible tool summary when a long command is truncated.

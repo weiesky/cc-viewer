@@ -2,7 +2,7 @@
  * Structural validation for the animated teammate avatar SVGs in src/img/teammates/.
  *
  * These files are ?raw-imported and injected inline via dangerouslySetInnerHTML at
- * multiple sites simultaneously, so they must obey the DESIGN.md v2 authoring rules:
+ * multiple sites simultaneously, so they must obey the DESIGN.md authoring rules:
  * duplicate-instance safety (no document-global features like id/<style>), theme
  * safety (no currentColor — a site CSS rule sets `svg { fill: currentColor }`),
  * one-shot SMIL that degrades to the finished portrait, and a size budget (the raw
@@ -24,7 +24,7 @@ const ROLES = [
 ];
 
 const MAX_BYTES = 10240;
-// Matches DESIGN.md's "total timeline <= 1.2s" ceiling (current real max: 1.08s).
+// Matches the timeline ceiling in DESIGN.md.
 const MAX_DUR_SECONDS = 1.2;
 
 // Substrings banned by DESIGN.md rule A2 (document-global or theme-unsafe features).
@@ -150,6 +150,18 @@ for (const { label, dir } of SETS) for (const role of ROLES) {
     });
 
     it('keeps the static markup as the finished portrait (degradation rule)', () => {
+      for (const [, attrs, body] of src.matchAll(/<path\b([^/>]*)>([\s\S]*?)<\/path>/g)) {
+        for (const [tag] of body.matchAll(/<animate\b[^>]+\/>/g)) {
+          if (!tag.includes('attributeName="d"')) continue;
+          const frames = tag.match(/values="([^"]+)"/)[1].split(';');
+          const restingPath = attrs.match(/\bd="([^"]+)"/)[1];
+          assert.equal(frames.at(-1), restingPath, 'gesture must settle on the static path');
+          const commands = d => d.match(/[a-z]/gi);
+          for (const frame of frames) {
+            assert.deepEqual(commands(frame), commands(restingPath), 'path commands must interpolate');
+          }
+        }
+      }
       // Hidden states must live inside <animate> only — never as static attributes.
       assert.ok(!/<path[^>]*stroke-dashoffset=/.test(src),
         'static stroke-dashoffset would blank the portrait in non-SMIL renderers');

@@ -4,7 +4,7 @@ import { shouldAnimateTeammateAvatar, pickAvatarAnimationTargets } from './teamm
 /**
  * Avatar animation loading strategy — post-pass applied at the end of
  * ChatView.buildAllItems, once every item (and the out-of-band Last Response
- * timestamp) is known. Teammate rows animate their one-shot draw-in only when
+ * timestamp) is known. Teammate rows play their one-shot gesture only when
  * within the 60s window of the newest item's timestamp; the single newest
  * teammate row always animates ("welcome flourish" on historic logs). Losers
  * get cloneElement({ animateAvatar: false }) — winners keep their original

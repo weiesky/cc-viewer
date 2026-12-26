@@ -2253,7 +2253,7 @@ class ChatView extends React.Component {
   // via ChatMessage's teammate branch) instead of the model identity — a model
   // logo + model name on those rows reads as the MainAgent speaking in the
   // teammate's own log. animateAvatar:false keeps a long historic transcript
-  // from mass-playing draw-ins (the fallback path returns before the
+  // from playing all avatar gestures at once (the fallback path returns before the
   // avatar-animation post-pass, and raw body.messages carry no timestamps).
   _getResponseThinkingIndex(requests) {
     if (this._responseThinkingRequests !== requests) {

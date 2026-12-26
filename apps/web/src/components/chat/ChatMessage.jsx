@@ -32,6 +32,7 @@ import DiffView from './DiffView';
 import ToolResultView, { ToolResultImage } from '../viewers/ToolResultView';
 
 import ChatImage from '../common/ChatImage';
+import TeammateAvatar from '../common/TeammateAvatar';
 import defaultAvatarUrl from '../../img/default-avatar.svg';
 import defaultModelAvatarUrl from '../../img/default-model-avatar.svg';
 import styles from './ChatMessage.module.css';
@@ -1571,7 +1572,7 @@ class ChatMessage extends React.Component {
     return (
       <div className={styles.messageRow}>
         {ta
-          ? <div className={styles.avatar} style={{ background: ta.color }} dangerouslySetInnerHTML={{ __html: ta.svg }} />
+          ? this.renderAgentAvatar(ta)
           : (imAgent ? this.renderImAgentAvatar(imAgent) : <ModelAvatar modelInfo={modelInfo} streaming={!!showTrailingCursor} />)}
         <div className={styles.contentCol}>
           <AssistantLabel
@@ -1616,6 +1617,17 @@ class ChatMessage extends React.Component {
     return null;
   }
 
+  renderAgentAvatar(portrait) {
+    if (portrait) {
+      return <TeammateAvatar className={styles.avatar} portrait={portrait} animated={this.props.animateAvatar !== false} />;
+    }
+    return (
+      <div className={styles.avatar} style={{ background: 'var(--bg-sub-avatar)' }}
+        dangerouslySetInnerHTML={{ __html: getSvgAvatar(this._getSubAvatarType()) }}
+      />
+    );
+  }
+
   renderSubAgentChatMessage() {
     const { content, toolResultMap = {} } = this.props;
     const innerContent = this.renderAssistantContent(content, toolResultMap);
@@ -1648,23 +1660,16 @@ class ChatMessage extends React.Component {
           </div>
           {this.renderHighlightBubble(styles.bubbleAssistant, innerContent)}
         </div>
-        {(() => { const ta = this._getSubAgentPortrait(); return (
-          <div className={styles.avatar} style={{ background: ta ? ta.color : 'var(--bg-sub-avatar)' }}
-            dangerouslySetInnerHTML={{ __html: ta ? ta.svg : getSvgAvatar(this._getSubAvatarType()) }}
-          />
-        ); })()}
+        {this.renderAgentAvatar(this._getSubAgentPortrait())}
       </div>
     );
   }
 
   renderSubAgentMessage() {
     const { label, resultText, toolName, toolInput, images, workflow } = this.props;
-    const tmAvatar = this._getSubAgentPortrait();
     return (
       <div className={styles.messageRow}>
-        <div className={styles.avatar} style={{ background: tmAvatar ? tmAvatar.color : 'var(--bg-sub-avatar)' }}
-          dangerouslySetInnerHTML={{ __html: tmAvatar ? tmAvatar.svg : getSvgAvatar(this._getSubAvatarType()) }}
-        />
+        {this.renderAgentAvatar(this._getSubAgentPortrait())}
         <div className={styles.contentCol}>
           {this.renderLabel(label)}
           <div className={styles.bubbleSubAgent}>
@@ -1692,9 +1697,7 @@ class ChatMessage extends React.Component {
             <MarkdownBlock text={text || ''} />
           ))}
         </div>
-        <div className={styles.avatar} style={{ background: ta ? ta.color : 'var(--bg-sub-avatar)' }}
-          dangerouslySetInnerHTML={{ __html: ta ? ta.svg : getSvgAvatar('sub') }}
-        />
+        {this.renderAgentAvatar(ta)}
       </div>
     );
   }

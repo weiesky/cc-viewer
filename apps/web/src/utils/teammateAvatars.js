@@ -143,6 +143,7 @@ export function stripSvgAnimations(svg) {
 // Static (animation-stripped) variant per role, computed once so the strip
 // regex does not rerun on every render of every old row.
 const _staticSvgCache = new Map();
+const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 function getStaticSvg(role, svg) {
   let cached = _staticSvgCache.get(role);
@@ -153,7 +154,7 @@ function getStaticSvg(role, svg) {
   return cached;
 }
 
-// Policy: a teammate avatar plays its one-shot draw-in only when its message
+// Policy: a teammate avatar plays its one-shot gesture only when its message
 // timestamp is within windowMs of the newest item's timestamp. Missing or
 // unparseable timestamps animate (today's behavior). latestTs may be an ISO
 // string or epoch ms.
@@ -189,6 +190,6 @@ export function getTeammateAvatar(name, { animated = true } = {}) {
   const entry = ROLE_MAP[role];
   // SVG 表达角色，CSS 变量引用表达个体身份——浏览器按当前 [data-theme] 选值
   const color = `var(--avatar-bg-${nameToColorIndex(clean)})`;
-  const svg = animated ? entry.svg : getStaticSvg(role, entry.svg);
+  const svg = animated && !reducedMotion?.matches ? entry.svg : getStaticSvg(role, entry.svg);
   return { svg, color, role };
 }
