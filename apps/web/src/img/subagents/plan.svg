@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<path d="M27 85Q29 71 50 71T73 85Q50 101 27 85Z" fill="#bdbdbd" stroke="#202020" stroke-width="3.5"/>
+<path d="M35 80Q50 85 65 80L61 87Q50 92 39 87Z" fill="#bdbdbd"/>
+<path d="M45 86H55" fill="none" stroke="#202020" stroke-width="3.5"/>
+<path d="M28 32L23 23L32 15L42 30M62 26L73 15L78 21L72 34Z" fill="#e3e3e3" stroke="#202020" stroke-width="3.5"/>
+<path d="M34 25V17Q34 10 41 10H59Q66 10 66 17V25Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M44 17H56" fill="none" stroke="#838383" stroke-width="3.5"/>
+<path d="M18 32L27 24H73L82 32V65L70 78H30L18 65Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M20 60L30 69H70L80 60V64L69 76H31L20 64Z" fill="#bdbdbd"/>
+<path d="M22 36H78V53Q78 63 68 63H32Q22 63 22 53Z" fill="#202020"/>
+<path d="M22 36H52L25 60L22 54Z" fill="#393939"/>
+<path d="M31 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0ZM59 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0Z" fill="#ffffff"><animate attributeName="d" values="M31 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0ZM59 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0Z;M31 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0ZM59 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0Z;M31 49a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0ZM59 49a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0Z;M31 49a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0ZM59 49a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0Z;M31 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0ZM59 49a5 7 0 1 0 10 0a5 7 0 1 0 -10 0Z" keyTimes="0;.51;.63;.71;1" dur="0.61s" begin="0s" fill="freeze"/></path>
+<path d="M44 71H56" fill="none" stroke="#202020" stroke-width="2.5"/>
+<path d="M57 60H79Q83 60 83 64V76L71 86H57Q54 86 54 82V64Q54 60 57 60Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M62 61H74" fill="none" stroke="#838383" stroke-width="3.5"/>
+<path pathLength="1" stroke-dasharray="1" d="M60 72L66 78L77 67" fill="none" stroke="#202020" stroke-width="3.5"><animate attributeName="stroke-dashoffset" values="1;1;0" keyTimes="0;.41;1" dur="0.9s" begin="0s" fill="freeze"/></path>
+</svg>

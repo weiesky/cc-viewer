@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- feat(web): Give subagents six grayscale robot portraits with one-shot gestures, matching static task cards and role filters. Keep animal portraits for teammates.
+
+- feat(web): Show an animated human portrait for missing or broken user photos and a robot for unrecognized models. Share the teammate entrance effects and respect reduced motion.
+
 - feat(web): Redraw all 17 teammate avatars as animal portraits. Each pops up with a color-matched ripple, sparkles and a brief role-specific gesture. Respect reduced motion.
 
 - fix(web+electron): Give workspace tab loading indicators a continuous circular track in the tab's status color.

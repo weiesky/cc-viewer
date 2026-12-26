@@ -399,7 +399,7 @@ export function getModelInfo(modelName) {
     }
   }
   if (!info) {
-    // 未知模型，不设 svg，由 renderModelAvatar 使用兜底头像
+    // Leave the SVG empty so ModelAvatar can render the fallback portrait.
     info = { name: modelName, provider: modelName, color: 'var(--bg-model-avatar)', svg: null };
   }
   _modelInfoCache.set(modelName, info);

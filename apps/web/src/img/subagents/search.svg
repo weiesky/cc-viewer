@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<path d="M27 85Q29 71 50 71T73 85Q50 101 27 85Z" fill="#e3e3e3" stroke="#202020" stroke-width="3.5"/>
+<path d="M35 80Q50 85 65 80L61 87Q50 92 39 87Z" fill="#bdbdbd"/>
+<path d="M45 86H55" fill="none" stroke="#202020" stroke-width="3.5"/>
+<path d="M34 28L27 17Q46 3 66 14L61 25Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M40 17L54 14" fill="none" stroke="#838383" stroke-width="3.5"/>
+<path d="M12 48Q15 22 49 21T88 48L84 68Q78 77 50 79Q22 77 16 68Z" fill="#bdbdbd" stroke="#202020" stroke-width="3.5"/>
+<path d="M14 49Q19 24 49 23Q78 23 86 49L80 55L20 55Z" fill="#ffffff"/>
+<path d="M18 55L23 60M82 55L77 60" fill="none" stroke="#202020" stroke-width="3.5"/>
+<path d="M20 51a30 30 0 1 0 60 0a30 30 0 1 0 -60 0Z" fill="#393939" stroke="#202020" stroke-width="3.5"/>
+<path d="M25 51a25 25 0 1 0 50 0a25 25 0 1 0 -50 0Z" fill="#e3e3e3"/>
+<path d="M29 51a21 21 0 1 0 42 0a21 21 0 1 0 -42 0Z" fill="#202020"/>
+<path d="M31 51A19 19 0 0 1 61 36L35 62Q31 58 31 51Z" fill="#393939"/>
+<path d="M39 51a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z" fill="#ffffff"><animate attributeName="d" values="M39 51a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z;M46 51a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z;M33 51a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z;M39 51a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z" keyTimes="0;.29;.67;1" dur="1.05s" begin="0s" fill="freeze"/></path>
+<path d="M44 51a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="#202020"><animate attributeName="d" values="M44 51a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z;M51 51a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z;M38 51a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z;M44 51a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" keyTimes="0;.29;.67;1" dur="1.05s" begin="0s" fill="freeze"/></path>
+<path d="M45 47a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z" fill="#ffffff"><animate attributeName="d" values="M45 47a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z;M52 47a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z;M39 47a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z;M45 47a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z" keyTimes="0;.29;.67;1" dur="1.05s" begin="0s" fill="freeze"/></path>
+<path d="M67 31L70 34M30 68L33 71" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+</svg>

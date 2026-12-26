@@ -17,8 +17,8 @@ import { formatPromptNavTime, formatHms } from '../../utils/formatters';
 import { buildFullPromptIndex, shouldUseComposerPromptNav } from '../../utils/promptNav';
 import { shouldUseComposerScheduleNav } from '../../utils/scheduleComposerNav';
 import { IMAGE_REF_PLACEHOLDER } from '../../utils/userImageRefs';
-import { getTeammateAvatar } from '../../utils/teammateAvatars';
-import { resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap } from '../../utils/activeAgents';
+import { getFallbackAvatar, getSubAgentAvatar, getTeammateAvatar } from '../../utils/teammateAvatars';
+import { resolveSubAgentIdentity, subAgentChatLabel, buildAgentToolUseMap, subAgentAvatarKey } from '../../utils/activeAgents';
 import { applyAvatarAnimationTargets } from '../../utils/avatarAnimationPostPass';
 import { mergeToolRuns } from '../../utils/toolRunMerge';
 import { buildResponseThinkingIndex, buildSessionThinkingDisplay, filterDisplayedResponseThinking } from '../../utils/responseThinking';
@@ -112,7 +112,7 @@ import {
 import { tryOpenWithSystem } from '../../utils/fileOpen';
 import { checkPathsExist, dedupePaths, peekPathExists, MD_PATH_CANDIDATE_ATTR, MD_FILE_VERIFIED_ATTR } from '../../utils/mdCodePathVerify';
 import { BUILTIN_PRESETS } from '../../utils/builtinPresets';
-import defaultAvatarUrl from '../../img/default-avatar.svg';
+import { UserAvatar } from '../common/PortraitAvatar';
 import loadingPetUrl from '../../img/loading-pet.gif';
 import Loading from '../common/Loading';
 // 用 <object type="image/svg+xml"> 替代 <img>：WeChat / Android WebView 在 <img> 的 image 路径
@@ -2569,7 +2569,9 @@ class ChatView extends React.Component {
       const tmModelResolver = (ts, role) => (role === 'assistant' ? tmModelInfo : null);
       const tmLabel = formatTeammateLabel(name, session.model);
       const { items: msgs } = this.renderSessionMessages(session.messages, `tm${si}`, tmModelResolver, {}, this._reqScanCache.requestCacheTokenMap, 0, { label: tmLabel });
-      allItems.push(...msgs);
+      // This transcript bypasses the avatar post-pass and lacks timestamps.
+      allItems.push(...msgs.map(item => item?.props?.role === 'user'
+        ? React.cloneElement(item, { animateAvatar: false }) : item));
 
       // 渲染 response content（如果有）
       if (si === teammateMap.size - 1 && session.response?.body?.content) {
@@ -2791,25 +2793,16 @@ class ChatView extends React.Component {
     }
 
     let subIdx = 0;
-    // SDK mode: a subagent bubble hashes the SAME `sa:<toolUseId>` portrait as the
-    // active-agents card. The id is resolved per sub row by resolveSubAgentIdentity
-    // (conv channel / own prompt first; the positional scan is only a last-resort
-    // fallback) — immune to interleaving.
-    const sdkSubAgent = !!this.props.sdkMode;
     // Spawn tool_use map, memoized by the requests reference (the same map the
     // card memoizes) so buildAllItems does not re-scan the whole transcript every
     // pass (streaming / local-log auto-fill can call this many times per second).
     const agentToolUseMap = this._memoAgentToolUseMap(requests);
-    // Resolve a sub-agent row's spawn identity + display label + glyph once;
-    // reused by both render loops below. Teammates keep their name label; subagents
-    // get a description-based label (all modes), a subtype glyph (all modes), and a
-    // portrait key (SDK only). The glyph comes from the spawn's subagent_type, NOT
-    // by re-parsing the free-text label.
+    // Keep the same spawn identity across chat turns and the SDK task card.
     const resolveSaIdentity = (sa) => {
       if (sa.isTeammate) return { toolUseId: null, label: sa.label, avatarType: 'teammate' };
       const identity = resolveSubAgentIdentity(requests, sa.req, sa.requestIndex, agentToolUseMap);
       const { label, avatarType } = subAgentChatLabel(identity, sa.label);
-      return { toolUseId: sdkSubAgent ? identity.toolUseId : null, label, avatarType };
+      return { toolUseId: identity.toolUseId, label, avatarType };
     };
     // 仅展示当前会话：跳过更早 session 的 SubAgent entries，避免它们 bleed 进当前 session 顶部
     //（下方 forEach 对更早 session 直接 return，不会推进 subIdx，故这里先把游标快进到当前 session 起点）。
@@ -3036,10 +3029,9 @@ class ChatView extends React.Component {
           const subCacheTotal = sa.requestIndex != null
             ? (requestCacheTokenMap?.get(sa.requestIndex) ?? 0)
             : null;
-          // The subagent's spawn tool_use id (null → glyph fallback) + subtype glyph.
           const { toolUseId: saToolUseId, label: saLabel, avatarType: saAvatarType } = resolveSaIdentity(sa);
           rawAllItems.push(
-            <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={saLabel} avatarType={saAvatarType} isTeammate={sa.isTeammate} sdkMode={this.props.sdkMode} subAgentTaskId={saToolUseId} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
+            <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={saLabel} avatarType={saAvatarType} isTeammate={sa.isTeammate} subAgentTaskId={saToolUseId} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
           );
           subIdx++;
         }
@@ -3061,7 +3053,7 @@ class ChatView extends React.Component {
           : null;
         const { toolUseId: saToolUseId, label: saLabel, avatarType: saAvatarType } = resolveSaIdentity(sa);
         rawAllItems.push(
-          <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={saLabel} avatarType={saAvatarType} isTeammate={sa.isTeammate} sdkMode={this.props.sdkMode} subAgentTaskId={saToolUseId} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
+          <ChatMessage key={`sub-${sa.requestIndex}-${sa.timestamp}`} role="sub-agent-chat" content={sa.content} toolResultMap={sa.toolResultMap} label={saLabel} avatarType={saAvatarType} isTeammate={sa.isTeammate} subAgentTaskId={saToolUseId} timestamp={sa.timestamp} collapseToolResults={collapseToolResults} expandThinking={expandThinking} showFullToolContent={showFullToolContent} minimalChat={this.props.minimalChat} requestIndex={sa.requestIndex} cacheTotalTokens={subCacheTotal} onViewRequest={onViewRequest} onOpenFile={this.handleOpenToolFilePath} isHistoryLog={isHistoryLog} />
         );
         subIdx++;
       }
@@ -3162,7 +3154,7 @@ class ChatView extends React.Component {
     // 镜像本轮最末活跃 lpid 给 componentDidUpdate 派生 pendingPtyPlan 用
     this._currentLastPendingPlanId = buildLpid;
 
-    // Avatar animation loading strategy: stale teammate rows are cloned to
+    // Avatar animation loading strategy: stale portrait rows are cloned to
     // static so a refresh of a long session does not start hundreds of SMIL
     // timelines at once (see avatarAnimationPostPass.js for the policy).
     applyAvatarAnimationTargets(allItems, lastResponseTs);
@@ -5797,12 +5789,7 @@ class ChatView extends React.Component {
             overlayInnerStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-light)', padding: 0 }}
           >
             <button className={styles.navBtn} title={t('ui.userPromptNav')}>
-              <img
-                src={this.props.userProfile?.avatar || defaultAvatarUrl}
-                className={styles.navAvatarImg}
-                alt="User"
-                onError={(e) => { e.target.onerror = null; e.target.src = defaultAvatarUrl; }}
-              />
+              <UserAvatar src={this.props.userProfile?.avatar} className={styles.navAvatarImg} alt="User" />
             </button>
           </Popover>
         )}
@@ -6155,11 +6142,11 @@ class ChatView extends React.Component {
       const role = item.props.role;
       if (role === 'user' || role === 'plan-prompt') {
         if (!collectedRolesMap.has('user')) {
-          collectedRolesMap.set('user', { key: 'user', name: userProfile?.name || 'User', avatarType: 'user', color: chipAvatarBg, avatarImg: userProfile?.avatar || null });
+          collectedRolesMap.set('user', { key: 'user', name: userProfile?.name || 'User', avatarType: 'user', color: chipAvatarBg, avatarImg: userProfile?.avatar || null, avatarSvg: getFallbackAvatar('user', false).svg });
         }
       } else if (role === 'assistant') {
         if (!collectedRolesMap.has('assistant')) {
-          collectedRolesMap.set('assistant', { key: 'assistant', name: modelInfo?.short || modelInfo?.name || 'Claude', avatarType: 'agent', color: modelInfo?.color || chipAvatarBg, avatarSvg: modelInfo?.svg || null });
+          collectedRolesMap.set('assistant', { key: 'assistant', name: modelInfo?.short || modelInfo?.name || 'Claude', avatarType: 'agent', color: modelInfo?.color || chipAvatarBg, avatarSvg: modelInfo?.svg || getFallbackAvatar('model', false).svg });
         }
       } else if (role === 'system') {
         if (!collectedRolesMap.has('system')) {
@@ -6179,8 +6166,11 @@ class ChatView extends React.Component {
             // Chip label = the subtype (Search/Plan/general), not the description.
             chipName = { 'sub-search': 'Search', 'sub-plan': 'Plan', sub: 'SubAgent' }[avatarType] || 'SubAgent';
           }
-          const tmA = isTeammate ? getTeammateAvatar(label, { animated: false }) : null;
-          collectedRolesMap.set(key, { key, name: chipName.length > 12 ? chipName.slice(0, 12) + '…' : chipName, avatarType, avatarSvg: tmA ? tmA.svg : undefined, color: tmA ? tmA.color : chipAvatarBg });
+          const taskId = item.props.subAgentTaskId;
+          const portrait = isTeammate
+            ? getTeammateAvatar(label, { animated: false })
+            : getSubAgentAvatar(avatarType, taskId && subAgentAvatarKey(taskId), { animated: false });
+          collectedRolesMap.set(key, { key, name: chipName.length > 12 ? chipName.slice(0, 12) + '…' : chipName, avatarType, avatarSvg: portrait.svg, color: portrait.color });
         }
       }
     }
@@ -6403,13 +6393,11 @@ class ChatView extends React.Component {
     // historical session (?sid=): in all three the visible rows belong to an older
     // session, but the card's agents come from the LIVE one, so it is hidden.
     // Rendered in BOTH the empty and loaded branches below so its visibility
-    // effect always runs. sdkMode is passed through so every row (subagent or
-    // teammate) is routed through the teammate avatar pipeline.
+    // effect always runs.
     const showActiveAgentsBar = this.props.sdkMode && !this.state.roleFilterOpen && this.props.sessionUpperBoundTs == null && this.props.attachedSid == null;
     const activeAgentsBar = showActiveAgentsBar ? (
       <ActiveAgentsBar
         requests={this.props.requests}
-        sdkMode={this.props.sdkMode}
         onVisibleChange={this._handleActiveAgentsVisibility}
       />
     ) : null;
@@ -7036,7 +7024,7 @@ class ChatView extends React.Component {
                 content: this._buildUserPromptNav(),
                 // Same avatar asset as the sidebar entry — keeps the "this is your prompts"
                 // visual metaphor after the move into the composer.
-                avatarSrc: this.props.userProfile?.avatar || defaultAvatarUrl,
+                avatarSrc: this.props.userProfile?.avatar,
               } : null}
               scheduleNavProps={(this._useComposerScheduleNav() && this.props.cliMode && !this.props.isLocalLog && (this.props.viewProject || this.props.projectName)) ? {
                 project: this.props.viewProject || this.props.projectName || null,

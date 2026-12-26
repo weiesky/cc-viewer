@@ -13,8 +13,8 @@ import WebSearchResultsView from '../viewers/WebSearchResultsView';
 import MarkdownBlock from '../viewers/MarkdownBlock';
 import { IM_SOURCE_ICONS } from '../settings/imPlatforms';
 import { parseImOrigin } from '../../utils/imOrigin';
-import { getTeammateAvatar } from '../../utils/teammateAvatars';
-import { subAgentAvatarKey } from '../../utils/activeAgents';
+import { getSubAgentAvatar, getTeammateAvatar } from '../../utils/teammateAvatars';
+import { subAgentAvatarKey, subAgentChatLabel } from '../../utils/activeAgents';
 import { renderAssistantText } from '../../utils/systemTags';
 import { apiUrl } from '../../utils/apiUrl';
 import { segmentUserTextWithImages } from '../../utils/userImageRefs';
@@ -32,9 +32,7 @@ import DiffView from './DiffView';
 import ToolResultView, { ToolResultImage } from '../viewers/ToolResultView';
 
 import ChatImage from '../common/ChatImage';
-import TeammateAvatar from '../common/TeammateAvatar';
-import defaultAvatarUrl from '../../img/default-avatar.svg';
-import defaultModelAvatarUrl from '../../img/default-model-avatar.svg';
+import PortraitAvatar, { DefaultModelAvatar, UserAvatar } from '../common/PortraitAvatar';
 import styles from './ChatMessage.module.css';
 
 // IM-source badge icons/colors come from the platform registry (imPlatforms.js): the id captured
@@ -92,7 +90,7 @@ const SimplifiedToolImages = React.memo(function SimplifiedToolImages({ images }
 //   → renderAssistantMessage 把 showTrailingCursor 透传为 <ModelAvatar streaming>
 //   → 这里的 memo 浅比较 streaming bool 变化 → 切换 svgAnimated / svg
 //   → streaming 变 false 时自动切回静态 svg
-const ModelAvatar = React.memo(function ModelAvatar({ modelInfo, streaming }) {
+const ModelAvatar = React.memo(function ModelAvatar({ modelInfo, streaming, animated }) {
   const svgSource = (streaming && modelInfo?.svgAnimated) || modelInfo?.svg;
   if (svgSource) {
     return (
@@ -101,7 +99,7 @@ const ModelAvatar = React.memo(function ModelAvatar({ modelInfo, streaming }) {
       />
     );
   }
-  return <img src={defaultModelAvatarUrl} className={styles.avatarImg} alt={modelInfo?.name || 'Agent'} />;
+  return <DefaultModelAvatar className={styles.avatar} animated={animated} alt={modelInfo?.name || 'Agent'} />;
 });
 
 // 上下文 token 总量格式化：始终带 K 单位（与全站 formatTokenCount 行为不同：后者 0/<1000 不带 K）。
@@ -186,7 +184,7 @@ class ChatMessage extends React.Component {
       p.activePlanPrompt !== n.activePlanPrompt || p.activeDangerousPrompt !== n.activeDangerousPrompt ||
       p.activePtyPlanId !== n.activePtyPlanId ||
       p.requestIndex !== n.requestIndex || p.cacheTotalTokens !== n.cacheTotalTokens || p.label !== n.label || p.isTeammate !== n.isTeammate ||
-      p.sdkMode !== n.sdkMode || p.subAgentTaskId !== n.subAgentTaskId ||
+      p.avatarType !== n.avatarType || p.subAgentTaskId !== n.subAgentTaskId ||
       p.animateAvatar !== n.animateAvatar ||
       p.isHistoryLog !== n.isHistoryLog ||
       p.isUltraplan !== n.isUltraplan ||
@@ -270,17 +268,6 @@ class ChatMessage extends React.Component {
     );
   }
 
-  renderModelAvatar(modelInfo) {
-    if (modelInfo?.svg) {
-      return (
-        <div className={styles.avatar} style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }}
-          dangerouslySetInnerHTML={{ __html: modelInfo.svg }}
-        />
-      );
-    }
-    return <img src={defaultModelAvatarUrl} className={styles.avatarImg} alt={modelInfo?.name || 'Agent'} />;
-  }
-
   // IM 对话记录里，助手（MainAgent）一侧的身份用所属 IM 平台的 logo + 名称呈现（imAgent = {name, Icon, color}）。
   // 平台图标是 currentColor 单色 svg，套进圆形头像容器：用 span 包一层避免命中 `.avatar > svg{width:100%}` 被撑满。
   renderImAgentAvatar(imAgent) {
@@ -294,13 +281,9 @@ class ChatMessage extends React.Component {
   }
 
   // override = 该条消息的发送者身份（IM 来源时按 senderId 查到的 {name, avatar}）；缺省回落全局 userProfile。
-  renderUserAvatar(bgColor, override) {
+  renderUserAvatar(override) {
     const profile = override || this.props.userProfile;
-    if (profile?.avatar) {
-      return <img src={profile.avatar} className={styles.avatarImg} alt={profile.name || 'User'}
-        onError={(e) => { e.target.onerror = null; e.target.src = defaultAvatarUrl; }} />;
-    }
-    return <img src={defaultAvatarUrl} className={styles.avatarImg} alt={profile?.name || 'User'} />;
+    return <UserAvatar src={profile?.avatar} className={styles.avatarImg} alt={profile?.name || 'User'} animated={this.props.animateAvatar} />;
   }
 
   getUserName(override) {
@@ -1087,7 +1070,7 @@ class ChatMessage extends React.Component {
               />
             ))}
           </div>
-          {this.renderUserAvatar('#1e40af', senderProfile)}
+          {this.renderUserAvatar(senderProfile)}
         </div>
       );
     }
@@ -1124,7 +1107,7 @@ class ChatMessage extends React.Component {
           </div>
           {this.renderHighlightBubble(styles.bubbleUser, bubbleContent)}
         </div>
-        {this.renderUserAvatar('#1e40af', senderProfile)}
+        {this.renderUserAvatar(senderProfile)}
       </div>
     );
   }
@@ -1573,7 +1556,7 @@ class ChatMessage extends React.Component {
       <div className={styles.messageRow}>
         {ta
           ? this.renderAgentAvatar(ta)
-          : (imAgent ? this.renderImAgentAvatar(imAgent) : <ModelAvatar modelInfo={modelInfo} streaming={!!showTrailingCursor} />)}
+          : (imAgent ? this.renderImAgentAvatar(imAgent) : <ModelAvatar modelInfo={modelInfo} streaming={!!showTrailingCursor} animated={this.props.animateAvatar} />)}
         <div className={styles.contentCol}>
           <AssistantLabel
             name={ta ? label : (imAgent ? imAgent.name : (modelInfo?.name || 'MainAgent'))}
@@ -1589,43 +1572,16 @@ class ChatMessage extends React.Component {
     );
   }
 
-  _getSubAvatarType() {
-    if (this.props.isTeammate) return 'teammate';
-    // Prefer the explicit subtype glyph from the resolver (spawn's subagent_type).
-    // The label is free text (`SubAgent: <description>`), so re-parsing it for a
-    // subtype would mis-glyph (a General agent described "Search for X"). The
-    // regex stays only as a fallback for legacy rows labelled `SubAgent:<subType>`.
-    if (this.props.avatarType) return this.props.avatarType;
-    const label = this.props.label || '';
-    const match = label.match(/SubAgent:\s*(\w+)/i);
-    const st = match ? match[1].toLowerCase() : '';
-    if (st === 'explore' || st === 'search') return 'sub-search';
-    if (st === 'plan') return 'sub-plan';
-    return 'sub';
-  }
-
-  // Portrait for a sub-agent/teammate chat row. Teammates hash their cleaned
-  // label. In --sdk mode a subagent with a resolved spawn tool_use id hashes the
-  // SAME `sa:<toolUseId>` the active-agents card uses, so the bubble and the card
-  // show the identical portrait. Returns null when neither applies (glyph fallback).
   _getSubAgentPortrait() {
     const animated = this.props.animateAvatar !== false;
     if (this.props.isTeammate) return getTeammateAvatar(this.props.label, { animated });
-    if (this.props.sdkMode && this.props.subAgentTaskId) {
-      return getTeammateAvatar(subAgentAvatarKey(this.props.subAgentTaskId), { animated });
-    }
-    return null;
+    const { avatarType, label, subAgentTaskId } = this.props;
+    const type = avatarType || subAgentChatLabel(null, label).avatarType;
+    return getSubAgentAvatar(type, subAgentTaskId && subAgentAvatarKey(subAgentTaskId), { animated });
   }
 
   renderAgentAvatar(portrait) {
-    if (portrait) {
-      return <TeammateAvatar className={styles.avatar} portrait={portrait} animated={this.props.animateAvatar !== false} />;
-    }
-    return (
-      <div className={styles.avatar} style={{ background: 'var(--bg-sub-avatar)' }}
-        dangerouslySetInnerHTML={{ __html: getSvgAvatar(this._getSubAvatarType()) }}
-      />
-    );
+    return <PortraitAvatar className={styles.avatar} portrait={portrait} animated={this.props.animateAvatar !== false} />;
   }
 
   renderSubAgentChatMessage() {
@@ -1724,7 +1680,7 @@ class ChatMessage extends React.Component {
 
     return (
       <div className={styles.messageRow}>
-        {this.renderModelAvatar(modelInfo)}
+        <ModelAvatar modelInfo={modelInfo} animated={this.props.animateAvatar} />
         <div className={styles.contentColLimited}>
           {this.renderLabel(modelInfo?.name || 'MainAgent', ' (Plan)')}
           <div className={styles.bubblePlan}>
@@ -1836,7 +1792,7 @@ class ChatMessage extends React.Component {
 
     return (
       <div className={styles.messageRow}>
-        {this.renderModelAvatar(modelInfo)}
+        <ModelAvatar modelInfo={modelInfo} animated={this.props.animateAvatar} />
         <div className={styles.contentCol}>
           {this.renderLabel(modelInfo?.name || 'MainAgent')}
           {this.renderHighlightBubble(styles.bubbleAssistant, innerContent)}

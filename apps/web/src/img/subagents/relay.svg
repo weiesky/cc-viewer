@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<path d="M27 85Q29 71 50 71T73 85Q50 101 27 85Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M35 80Q50 85 65 80L61 87Q50 92 39 87Z" fill="#bdbdbd"/>
+<path d="M45 86H55" fill="none" stroke="#202020" stroke-width="3.5"/>
+<path d="M8 53a7 12 0 1 0 14 0a7 12 0 1 0 -14 0ZM78 53a7 12 0 1 0 14 0a7 12 0 1 0 -14 0Z" fill="#bdbdbd" stroke="#202020" stroke-width="3.5"/>
+<path d="M10 50V55M90 50V55" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+<path d="M50 29L50 14" fill="none" stroke="#202020" stroke-width="3.5"><animate attributeName="d" values="M50 29L50 14;M50 29L40 16;M50 29L50 14" keyTimes="0;.43;1" calcMode="spline" keySplines=".25 0 .27 1;.3 0 .2 1" dur="0.82s" begin="0s" fill="freeze"/></path>
+<path d="M44 13a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"><animate attributeName="d" values="M44 13a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z;M34 15a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z;M44 13a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" keyTimes="0;.43;1" calcMode="spline" keySplines=".25 0 .27 1;.3 0 .2 1" dur="0.82s" begin="0s" fill="freeze"/></path>
+<path d="M15 45Q15 24 36 24H64Q85 24 85 45V61Q85 78 64 78H36Q15 78 15 61Z" fill="#ffffff" stroke="#202020" stroke-width="3.5"/>
+<path d="M17 53Q18 70 38 70H62Q82 70 83 53V61Q83 76 63 76H37Q17 76 17 61Z" fill="#bdbdbd"/>
+<path d="M22 51Q22 35 37 35H63Q78 35 78 51Q78 67 63 67H37Q22 67 22 51Z" fill="#202020"/>
+<path d="M24 51Q24 37 38 37H53L29 60Q24 58 24 51Z" fill="#393939"/>
+<path d="M31 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0ZM59 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0Z" fill="#ffffff"><animate attributeName="d" values="M31 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0ZM59 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0Z;M31 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0ZM59 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0Z;M31 50a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0ZM59 50a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0Z;M31 50a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0ZM59 50a5 1.5 0 1 0 10 0a5 1.5 0 1 0 -10 0Z;M31 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0ZM59 50a5 8 0 1 0 10 0a5 8 0 1 0 -10 0Z" keyTimes="0;.51;.63;.71;1" dur="0.61s" begin="0s" fill="freeze"/></path>
+<path d="M45 56q5 5 10 0" fill="none" stroke="#ffffff" stroke-width="2.5"><animate attributeName="d" values="M45 56q5 5 10 0;M44 55q6 9 12 0;M45 56q5 5 10 0" keyTimes="0;.43;1" calcMode="spline" keySplines=".25 0 .27 1;.3 0 .2 1" dur="0.9s" begin="0s" fill="freeze"/></path>
+<path d="M44 30H56" fill="none" stroke="#bdbdbd" stroke-width="2.5"/>
+</svg>

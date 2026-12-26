@@ -294,7 +294,9 @@ export function resolveSubAgentIdentity(requests, req, requestIndex, map) {
  */
 export function subAgentChatLabel(identity, fallbackLabel) {
   const label = identity && identity.description ? `SubAgent: ${identity.description}` : fallbackLabel;
-  const avatarType = avatarTypeFromSubType(identity && identity.subagentType);
+  // Legacy rows can have only a subtype label. Never infer a role from prose.
+  const subtype = identity?.subagentType || fallbackLabel?.match(/^SubAgent:\s*(Explore|Search|Plan)$/i)?.[1];
+  const avatarType = avatarTypeFromSubType(subtype);
   return { label, avatarType };
 }
 
@@ -310,11 +312,7 @@ function parseNamePrefix(text) {
   return name;
 }
 
-/**
- * Map an Agent tool_use subagent_type to the getSvgAvatar() sub-* icon type.
- * Mirrors ChatMessage._getSubAvatarType (explore|search→sub-search,
- * plan→sub-plan, else sub). Used internally by resolveAgentIdentity.
- */
+// Shared robot categories for the conversation, task card and filter chips.
 export function avatarTypeFromSubType(subType) {
   const st = String(subType || '').toLowerCase();
   if (st === 'explore' || st === 'search') return 'sub-search';

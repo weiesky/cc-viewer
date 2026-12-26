@@ -94,8 +94,7 @@ export function runIdentityOf(props) {
   // can share a label (e.g. unresolved PTY rows labelled "SubAgent:General"),
   // and merging them would clone the LAST member's props — putting one agent's
   // portrait over another's content. Fold the per-task spawn id into the run
-  // identity; rows without one (PTY / unresolved) keep the legacy label-only
-  // behavior. (SDK rows carry a description-based label AND a spawn id.)
+  // identity. Unresolved rows retain the legacy label-only behavior.
   if (props.role === 'sub-agent-chat') {
     return `sub:${props.label || 'SubAgent'}|${props.subAgentTaskId || ''}`;
   }

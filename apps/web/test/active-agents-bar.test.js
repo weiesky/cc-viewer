@@ -10,8 +10,7 @@
  *   4. re-introduce the click-to-filter props (onSelect/onShowAll/selectedKey)
  *      or the (ALL) chip — both were deliberately removed in the card refactor
  *   5. drop a row column (identity avatar / name / doing pill / elapsed), or
- *      break the avatar rule (every row → getTeammateAvatar; the kind check +
- *      non-sdk getSvgAvatar glyph fallback are defensive, unreachable today)
+ *      mix up teammate portraits and static subagent robots
  *   6. drop the 1s clock tick (or leave it running while collapsed/hidden)
  *   7. change the absolute top-right / frosted-glass positioning
  *   8. add a !important anywhere (repo-wide prohibition)
@@ -103,24 +102,11 @@ describe('ActiveAgentsBar source contract', () => {
     assert.ok(!jsx.includes('stateGlyph'), 'glyph status dot removed');
     // Strip comments so identity assertions can't be satisfied by the JSDoc.
     const code = jsx.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/mg, '');
-    assert.ok(code.includes('getTeammateAvatar(') && code.includes('{ animated: false }'),
-      'teammate-avatar pipeline (static SVG — the card re-renders on a 1s tick)');
-    assert.ok(/row\.kind === 'teammate' \|\| sdkMode/.test(code),
-      'teammate kind OR sdkMode → teammate avatar (card is SDK-gated → all rows portrait)');
-    assert.ok(/<Row[^>]*sdkMode=\{sdkMode\}/.test(code), '<Row> receives sdkMode (else the rule never fires)');
-    // Bind the call to its args, not just the import: a stray import would
-    // satisfy a bare `getTeammateAvatar(` and `avatarName` must be the input.
-    assert.ok(/getTeammateAvatar\(\s*avatarName\s*,\s*\{\s*animated:\s*false\s*\}\)/.test(code),
-      'getTeammateAvatar(avatarName, { animated: false }) — avatarName is the hash input');
-    assert.ok(code.includes('getSvgAvatar(row.avatarType)'), 'non-sdk subagent glyph fallback');
-    assert.ok(code.includes('dangerouslySetInnerHTML'), 'avatar SVG injection');
-    // Wire the selection ternaries (not just the helpers' presence).
-    assert.ok(code.includes("tmAvatar ? tmAvatar.svg : getSvgAvatar(row.avatarType)"),
-      'render picks the portrait svg over the glyph fallback');
-    assert.ok(code.includes("tmAvatar ? tmAvatar.color : 'var(--bg-sub-avatar)'"),
-      'render picks the portrait color over the sub-avatar bg fallback');
-    assert.ok(/const avatarName = \(row\.kind === 'teammate' \? row\.name : null\) \|\| row\.key;/.test(code),
-      'stable, language-independent avatar name: teammate name, else task key (never the mutable title or localized label)');
+    assert.ok(code.includes("row.kind === 'teammate'"));
+    assert.ok(code.includes('getTeammateAvatar(row.name || row.key, { animated: false })'));
+    assert.ok(code.includes('getSubAgentAvatar(row.avatarType, row.key, { animated: false })'));
+    assert.ok(code.includes('dangerouslySetInnerHTML={{ __html: portrait.svg }}'));
+    assert.ok(code.includes('background: portrait.color'));
     assert.ok(code.includes('styles.label'), 'name column');
     assert.ok(code.includes('title={label}'), 'label hover reveal (truncation)');
     assert.ok(code.includes("row.status === 'pending'"), 'pending → queued mapping');

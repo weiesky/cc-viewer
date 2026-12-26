@@ -4,7 +4,7 @@ import { shouldAnimateTeammateAvatar, pickAvatarAnimationTargets } from './teamm
 /**
  * Avatar animation loading strategy — post-pass applied at the end of
  * ChatView.buildAllItems, once every item (and the out-of-band Last Response
- * timestamp) is known. Teammate rows play their one-shot gesture only when
+ * timestamp) is known. Portrait rows play their one-shot gesture only when
  * within the 60s window of the newest item's timestamp; the single newest
  * teammate row always animates ("welcome flourish" on historic logs). Losers
  * get cloneElement({ animateAvatar: false }) — winners keep their original
@@ -17,7 +17,7 @@ import { shouldAnimateTeammateAvatar, pickAvatarAnimationTargets } from './teamm
  * @param {Array} items - freshly built ChatMessage element array; mutated in place
  * @param {string|null} lastResponseTs - session.entryTimestamp of the Last
  *   Response block, which lives OUTSIDE items but must count toward "newest"
- * @returns {Array} the same array, with stale teammate rows cloned to static
+ * @returns {Array} the same array, with stale portrait rows cloned to static
  */
 export function applyAvatarAnimationTargets(items, lastResponseTs = null) {
   const scanEntries = items.map((item) => ({
@@ -26,29 +26,28 @@ export function applyAvatarAnimationTargets(items, lastResponseTs = null) {
   }));
   if (lastResponseTs) scanEntries.push({ ts: lastResponseTs, isTeammateAvatar: false });
   const { latestMs, newestTeammateIdx } = pickAvatarAnimationTargets(scanEntries);
-  if (newestTeammateIdx === -1) return items;
   for (let i = 0; i < items.length; i++) {
-    if (!scanEntries[i].isTeammateAvatar) continue;
-    const animate = i === newestTeammateIdx ||
-      shouldAnimateTeammateAvatar(items[i].props.timestamp, latestMs);
-    if (!animate) items[i] = React.cloneElement(items[i], { animateAvatar: false });
+    const props = items[i]?.props;
+    if (!props || props.animateAvatar === false || i === newestTeammateIdx) continue;
+    if (!scanEntries[i].isTeammateAvatar && !canShowFallback(props)) continue;
+    if (!shouldAnimateTeammateAvatar(props.timestamp, latestMs)) {
+      items[i] = React.cloneElement(items[i], { animateAvatar: false });
+    }
   }
   return items;
 }
 
-// Mirrors ChatMessage.render()'s portrait-avatar branches:
-// renderSubAgentChatMessage (role 'sub-agent-chat'), renderSubAgentMessage
-// (role 'sub-agent' — currently never constructed, covered defensively), and
-// renderTeammateMessage (role 'teammate-message'). If ChatMessage gains a new
-// portrait-avatar branch, add it here — rows missed by this predicate default
-// to animated forever. A sub-agent row also renders a portrait (not a glyph)
-// when --sdk mode resolved its task id (sdkMode + subAgentTaskId), matching the
-// active-agents card — those rows must be animation-managed too.
+// A custom photo can still fail after mount. Keep the fallback on that row
+// subject to the same time window, without changing the newest teammate.
+function canShowFallback(props) {
+  if (props.role === 'user') return true;
+  if (props.role === 'assistant' && (props.imAgent || props.isTeammate)) return false;
+  return !props.modelInfo?.svg && (props.role === 'assistant' ||
+    props.role === 'plan-prompt' || props.role === 'task-notification');
+}
+
+// All subagent rows have robot portraits, including legacy rows with no
+// spawn ID. Apply the same one-shot policy as teammate messages.
 export function isTeammateAvatarItem(props) {
-  if (!props) return false;
-  if (props.role === 'teammate-message') return true;
-  if (props.role === 'sub-agent-chat' || props.role === 'sub-agent') {
-    return !!(props.isTeammate || (props.sdkMode && props.subAgentTaskId));
-  }
-  return false;
+  return props?.role === 'teammate-message' || props?.role === 'sub-agent-chat' || props?.role === 'sub-agent';
 }

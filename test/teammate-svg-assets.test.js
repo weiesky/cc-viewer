@@ -1,5 +1,5 @@
 /**
- * Structural validation for the animated teammate avatar SVGs in src/img/teammates/.
+ * Structural validation for teammate, subagent and fallback avatars.
  *
  * These files are ?raw-imported and injected inline via dangerouslySetInnerHTML at
  * multiple sites simultaneously, so they must obey the DESIGN.md authoring rules:
@@ -77,7 +77,13 @@ describe('marvel set stays unwired (likeness/IP safety)', () => {
   });
 });
 
-for (const { label, dir } of SETS) for (const role of ROLES) {
+const PORTRAITS = [
+  ...SETS.map(set => ({ ...set, roles: ROLES })),
+  { label: 'subagents', dir: new URL('../subagents/', DIR), roles: ['relay', 'search', 'plan', 'forge', 'terminal', 'orbit'] },
+  { label: 'fallback', dir: new URL('../', DIR), roles: ['default-avatar', 'default-model-avatar'] },
+];
+
+for (const { label, dir, roles } of PORTRAITS) for (const role of roles) {
   describe(`${label}/${role}.svg`, () => {
     const url = new URL(`${role}.svg`, dir);
     const src = readFileSync(fileURLToPath(url), 'utf8');
@@ -129,7 +135,15 @@ for (const { label, dir } of SETS) for (const role of ROLES) {
     });
 
     it('uses the shared ink hex and only the two sanctioned stroke widths (rules A4/A5)', () => {
-      assert.ok(src.includes('#2b2233'), 'shared ink hex #2b2233 required');
+      if (label === 'subagents') {
+        assert.ok(src.includes('#202020'), 'graphite outlines required');
+        for (const [, paint] of src.matchAll(/(?:stroke|fill)="([^"]+)"/g)) {
+          if (paint === 'none' || paint === 'freeze') continue;
+          assert.match(paint, /^#([0-9a-f]{2})\1\1$/i, 'robot paint must be grayscale');
+        }
+      } else {
+        assert.ok(src.includes('#2b2233'), 'shared ink hex #2b2233 required');
+      }
       const widths = new Set([...src.matchAll(/stroke-width="([^"]+)"/g)].map((m) => m[1]));
       for (const w of widths) {
         assert.ok(w === '3.5' || w === '2.5', `stroke-width ${w} outside the sanctioned {3.5, 2.5}`);

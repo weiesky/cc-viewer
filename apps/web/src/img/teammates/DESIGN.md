@@ -37,13 +37,25 @@ The surrounding circle still identifies the individual by name.
   role gesture, then settle within 1.2 seconds. Use absolute begin="0s" and
   fill="freeze". Every animated path must end at its static geometry. Keep
   path commands in the same order across all keyframes for interpolation.
-- TeammateAvatar adds a shared entrance in chat and the team panel. The
+- PortraitAvatar adds a shared entrance in chat and the team panel. The
   face springs up over the fixed identity disc. A matching ripple and
   sparkles fade by 760ms. Allow room for these decorations outside the disc.
   Keep them off static rows and respect reduced motion for both CSS and SVG.
+- The user fallback is a human portrait in a teal hoodie. The unknown-model
+  fallback is a robot with a moving antenna. Both live outside the role
+  directory so neither can be assigned to a teammate by the name hash.
 - The complete resting portrait must survive removal of every self-closing
   animate element. This is how teammateAvatars.js caches static portraits
   for history, compact surfaces and reduced motion.
+
+## Subagent robots
+
+Subagents have their own six grayscale SVGs in `../subagents/`. Search and
+Explore use the moving lens. Plan uses the checklist. General tasks use the
+spawn key to select the relay, terminal, forge or orbit robot. A conversation
+without a spawn key uses the relay. Keep the order stable across releases.
+The task card and filter chips use the static versions. The shared entrance
+uses a neutral ripple and grayscale sparkles for robots.
 
 ## Inline SVG constraints
 
@@ -57,7 +69,7 @@ document. Run `node --test test/teammate-svg-assets.test.js` from the root.
 - A3. Give every path an explicit fill, including fill="none" for lines.
   The team panel sets a fill on the root SVG.
 - A4. Use #2b2233 for ink and light highlights to separate the face from
-  vivid and pastel identity backgrounds.
+  vivid and pastel identity backgrounds. Robots use #202020 ink and neutral grays.
 - A5. Use 3.5-unit outlines and 2.5-unit details with round caps and joins.
 - A6. Keep each file within 10 KiB, including animation data.
 
