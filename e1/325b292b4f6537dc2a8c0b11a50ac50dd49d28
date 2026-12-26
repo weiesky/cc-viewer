@@ -1,0 +1,73 @@
+.changeset/browser-workspace-tabs.md
+  s_861f182fde9e2f::t_e4717c5aa4d892 1-5
+apps/web/src/AppBase.jsx
+  s_861f182fde9e2f::t_d7b9dfbd732fd7 219,958
+apps/web/src/components/dashboard/AppHeader.jsx
+  s_861f182fde9e2f::t_c856690dfa2823 35,117,134-136,394,397-398,405-406,427,432,434-437,441
+apps/web/src/utils/resumeSessions.js
+  s_861f182fde9e2f::t_7f5d68fb59f34a 211-213
+apps/web/test/live-processes-refresh.test.js
+  s_861f182fde9e2f::t_ac13cbf7e9cd60 4-5,213-219,221
+apps/web/test/resume-history-menu.test.js
+  s_861f182fde9e2f::t_45b518963b88fb 66,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.1",
+  "base_commit_sha": "e1325b292b4f6537dc2a8c0b11a50ac50dd49d28",
+  "prompts": {},
+  "sessions": {
+    "s_861f182fde9e2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29b90-5944-7123-8abb-151f8f175fdd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0929c799e5452c": 28,
+    "t_0bcc8fbc7d0dbd": 28,
+    "t_0e3cb7798b8ec4": 26,
+    "t_0eb7e17b8307a5": 25,
+    "t_0fd1013bb89df5": 5,
+    "t_1f1c4fab6d44f2": 5,
+    "t_1f99b1c1e1cd89": 29,
+    "t_1fae54dcea72d5": 27,
+    "t_224f762188f190": 27,
+    "t_233b383393147b": 30,
+    "t_247891b267fd37": 32,
+    "t_33b39f7c9e616c": 5,
+    "t_36058d2011b330": 27,
+    "t_39760e6b0c14bb": 27,
+    "t_3aedc5610bcdaa": 28,
+    "t_4184b56b618908": 27,
+    "t_479589396cd430": 30,
+    "t_4addcb2754bf08": 5,
+    "t_4f77be088e3626": 27,
+    "t_585e73de7d2d4a": 27,
+    "t_5dfee9553b47bf": 25,
+    "t_6c6c709b37c52d": 27,
+    "t_6fd2dbcbd999f0": 30,
+    "t_7138dd0d0dd3ce": 5,
+    "t_759e8779202a7a": 5,
+    "t_783cb27a789f7e": 28,
+    "t_80857dc35d7ddc": 28,
+    "t_8ebbd68d12370b": 5,
+    "t_907223548afaee": 5,
+    "t_9cce6c87c1483c": 30,
+    "t_9e0a502e75584d": 25,
+    "t_b5f653d323b288": 27,
+    "t_b9b82a82e980c8": 27,
+    "t_bc3ebb4add9ca4": 27,
+    "t_c18d5976c8356d": 27,
+    "t_c35c75d7c50c6e": 27,
+    "t_d65c5f792ad4b0": 27,
+    "t_dcb2b9dc3539cc": 5,
+    "t_dcc599494a99f4": 29,
+    "t_e4717c5aa4d892": 32,
+    "t_ed142167ed2fd4": 30,
+    "t_fe8a904633534b": 5
+  }
+}

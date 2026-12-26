@@ -1,0 +1,101 @@
+apps/web/src/components/dashboard/AppHeader.jsx
+  s_861f182fde9e2f::t_6a65ef0b125348 203,215,351-352,424,426-434
+  s_861f182fde9e2f::t_3d5e6b7b42a712 826
+  s_861f182fde9e2f::t_a0b157c41b9839 780-786,827,849-851,1348,2125
+  s_861f182fde9e2f::t_9f3ba7cd791d80 286,292,297-317,425
+apps/electron/test/tab-bar.test.js
+  s_861f182fde9e2f::t_80bf87a4c63dca 9-36
+  s_861f182fde9e2f::t_6910ea8e2bf221 45
+  s_861f182fde9e2f::t_70f49c2f482393 1-8,38,44,50,52-53,55,57-59,61-63,66,69-83,100
+  s_861f182fde9e2f::t_59ee2337dee2b9 37,39-43,46-49,51,54,56,60,64-65,67-68,84-99
+apps/electron/electron/tab-bar.html
+  s_861f182fde9e2f::t_292a17294634ec 47-52,54,57,61,365,403,408-409,417,422-427,441-444,463,490,493,523,529,595,601
+  s_861f182fde9e2f::t_9f3ba7cd791d80 231,236,245-329,336
+  s_861f182fde9e2f::t_5b9e988c41f6dc 233-234,391
+  s_861f182fde9e2f::t_a0b157c41b9839 53,55,241,655-659
+  s_861f182fde9e2f::t_5fc8342fd14d56 228-230
+  s_861f182fde9e2f::t_d448d4718ac388 232
+  s_861f182fde9e2f::t_639a39eb548b5c 235
+  s_861f182fde9e2f::t_99fb03f96be9e5 237-240
+  s_861f182fde9e2f::t_c7f31896effa2b 242-244
+  s_861f182fde9e2f::t_9cd49bf42355bc 330-335
+  s_861f182fde9e2f::t_b7963153930871 337-339
+apps/web/src/App.jsx
+  s_861f182fde9e2f::t_9f3ba7cd791d80 450-451
+  s_861f182fde9e2f::t_6a65ef0b125348 722
+apps/web/src/App.module.css
+  s_861f182fde9e2f::t_3d5e6b7b42a712 24,34-104
+  s_861f182fde9e2f::t_6a65ef0b125348 27
+  s_861f182fde9e2f::t_9f3ba7cd791d80 118-120,184-185
+  s_861f182fde9e2f::t_1d88a4c0744be3 23
+  s_861f182fde9e2f::t_0757f9fb873f6c 25-26
+  s_861f182fde9e2f::t_8c8dff64b983d7 28-33
+  s_861f182fde9e2f::t_8f81ce1c18c359 105-107
+apps/web/src/components/chat/ChatView.module.css
+  s_861f182fde9e2f::t_6a65ef0b125348 224-225
+  s_861f182fde9e2f::t_3d9c7b1f11e979 69,72,111-114,117,541-544,570-580
+history.md
+  s_861f182fde9e2f::t_9f3ba7cd791d80 5-6
+  s_861f182fde9e2f::t_292a17294634ec 7-8
+  s_861f182fde9e2f::t_6d83810a978ad6 9-10
+apps/web/src/components/chat/ChatView.jsx
+  s_861f182fde9e2f::t_6a65ef0b125348 6627
+  s_861f182fde9e2f::t_bff307f7135d49 190-200,6641,6767-6770,7246,7289
+apps/electron/electron/main.js
+  s_861f182fde9e2f::t_a0b157c41b9839 477,494-495,498-503,996
+  s_861f182fde9e2f::t_292a17294634ec 212,496-497,504-505,544,1415,1457
+  s_861f182fde9e2f::t_3d5e6b7b42a712 271-272,1263,1313,1323,1444-1449
+  s_861f182fde9e2f::t_9f3ba7cd791d80 822,847-849,851-854
+apps/web/src/components/chat/ChatInputBar.module.css
+  s_861f182fde9e2f::t_0046c0c1f48596 84,344-354
+apps/web/src/components/chat/RoleFilterBar.jsx
+  s_861f182fde9e2f::t_55124cdfa47822 9,13
+apps/web/src/components/chat/RoleFilterBar.module.css
+  s_861f182fde9e2f::t_390aa4ab6b18a4 6,14
+apps/web/src/components/common/PanelResizer.module.css
+  s_861f182fde9e2f::t_0c5684327ee65a 4
+apps/web/src/components/dashboard/AppHeader.module.css
+  s_861f182fde9e2f::t_01b1b7704c3192 741-757,760-767,769,775-792,794-795,797-807,813,815,817-818,820-825,827-866,934-935,938,941
+apps/web/src/components/dashboard/DetailPanel.module.css
+  s_861f182fde9e2f::t_a0b0d87313d592 7
+apps/web/src/components/dashboard/RequestList.module.css
+  s_861f182fde9e2f::t_dc554c7a33c0d2 19
+apps/web/src/components/files/FileExplorer.jsx
+  s_861f182fde9e2f::t_6ca7edd6de2ab7 568
+apps/web/src/components/git/GitChanges.jsx
+  s_861f182fde9e2f::t_3b5aecd3d3482b 438
+apps/web/test/floating-input-stack.test.js
+  s_861f182fde9e2f::t_faec11424f26cd 65-73
+apps/web/test/theme-sync.test.js
+  s_861f182fde9e2f::t_93830b5fb2f019 40-41,45-47,54-57,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.1",
+  "base_commit_sha": "6b7becc21e08c00079cad9463356ef6092116ff3",
+  "prompts": {},
+  "sessions": {
+    "s_861f182fde9e2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29b90-5944-7123-8abb-151f8f175fdd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_12b5aeee75c38a": 15,
+    "t_292a17294634ec": 20,
+    "t_3d5e6b7b42a712": 16,
+    "t_59ee2337dee2b9": 21,
+    "t_5b9e988c41f6dc": 17,
+    "t_6910ea8e2bf221": 17,
+    "t_6a65ef0b125348": 1,
+    "t_70f49c2f482393": 17,
+    "t_777a67bc626463": 8,
+    "t_80bf87a4c63dca": 23,
+    "t_9f3ba7cd791d80": 23,
+    "t_a0b157c41b9839": 21
+  }
+}

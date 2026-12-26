@@ -1,0 +1,119 @@
+apps/web/src/img/teammates/implementer.svg
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 7-8
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 2
+  s_6c7b83b3ba19e6::t_cadbdaf466c2fb 3-6,9-12
+apps/web/src/img/teammates/executor.svg
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 11
+  s_6c7b83b3ba19e6::t_74471ba602fb37 2-8,12-13
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 9-10
+apps/web/src/img/teammates/security.svg
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 10-11
+  s_6c7b83b3ba19e6::t_cadbdaf466c2fb 2-9,12-13,15-16
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 14
+apps/web/src/img/teammates/designer.svg
+  s_6c7b83b3ba19e6::t_74471ba602fb37 2-11,14-22
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 12-13
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 23-24
+apps/web/src/img/teammates/auditor.svg
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 11-12
+  s_6c7b83b3ba19e6::t_cadbdaf466c2fb 2-10,13-20
+apps/web/src/components/common/TeammateAvatar.jsx
+  s_6c7b83b3ba19e6::t_73f92aaace4021 1-12
+apps/web/src/img/teammates/translator.svg
+  s_6c7b83b3ba19e6::t_cadbdaf466c2fb 2-8,11,15-18
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 9-10
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 12-14
+.changeset/teammate-animal-portraits.md
+  s_6c7b83b3ba19e6::t_d3fe4b076552f6 5
+  s_6c7b83b3ba19e6::t_04688c2373715e 1-4
+apps/web/src/img/teammates/expert.svg
+  s_6c7b83b3ba19e6::t_74471ba602fb37 2-11,14-17
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 12-13
+apps/web/src/components/chat/ChatMessage.jsx
+  s_6c7b83b3ba19e6::t_73f92aaace4021 35,1575,1620-1630,1663,1672,1700
+apps/web/src/img/teammates/explorer.svg
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 9-10
+  s_6c7b83b3ba19e6::t_be270ef51b94e7 2-8,11-16,18
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 17
+apps/web/src/img/teammates/worker.svg
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 6-7
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 13-14
+  s_6c7b83b3ba19e6::t_be270ef51b94e7 2-5,8-12,15-17
+history.md
+  s_6c7b83b3ba19e6::t_04688c2373715e 6
+  s_6c7b83b3ba19e6::t_d3fe4b076552f6 5
+apps/web/src/img/teammates/DESIGN.md
+  s_6c7b83b3ba19e6::t_d3fe4b076552f6 40-43
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 1-39,44-67
+apps/web/src/img/teammates/tracer.svg
+  s_6c7b83b3ba19e6::t_74471ba602fb37 6
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 11-12
+  s_6c7b83b3ba19e6::t_cadbdaf466c2fb 2-5,7-10,13-16
+apps/web/src/img/teammates/scanner.svg
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 7-8
+  s_6c7b83b3ba19e6::t_74471ba602fb37 2-6,9-11
+apps/web/src/components/dashboard/TeamSessionPanel.jsx
+  s_6c7b83b3ba19e6::t_73f92aaace4021 5,538,577
+apps/web/src/img/teammates/reviewer.svg
+  s_6c7b83b3ba19e6::t_be270ef51b94e7 2-10,13,15
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 11-12
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 14
+apps/web/src/utils/teammateAvatars.js
+  s_6c7b83b3ba19e6::t_04688c2373715e 146,157,193
+apps/web/src/utils/avatarAnimationPostPass.js
+  s_6c7b83b3ba19e6::t_04688c2373715e 7
+test/teammate-svg-assets.test.js
+  s_6c7b83b3ba19e6::t_04688c2373715e 5,27,154-164
+  s_6c7b83b3ba19e6::t_c49a1ea83a5987 153
+apps/web/src/img/teammates/builder.svg
+  s_6c7b83b3ba19e6::t_cadbdaf466c2fb 2-10,13-20
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 11-12
+apps/web/src/img/teammates/investigator.svg
+  s_6c7b83b3ba19e6::t_cadbdaf466c2fb 2-10,14-23
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 12-13
+  s_6c7b83b3ba19e6::t_74471ba602fb37 11
+apps/web/src/img/teammate-sparkles.svg
+  s_6c7b83b3ba19e6::t_73f92aaace4021 1-7
+apps/web/src/img/teammates/analyst.svg
+  s_6c7b83b3ba19e6::t_be270ef51b94e7 2-9,12-16
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 10-11
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 17
+apps/web/src/components/chat/ChatView.jsx
+  s_6c7b83b3ba19e6::t_04688c2373715e 2256
+apps/web/src/img/teammates/default.svg
+  s_6c7b83b3ba19e6::t_74471ba602fb37 2-8,11-15
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 9-10
+apps/web/src/components/common/TeammateAvatar.module.css
+  s_6c7b83b3ba19e6::t_73f92aaace4021 1-55
+apps/web/src/img/teammates/researcher.svg
+  s_6c7b83b3ba19e6::t_be270ef51b94e7 2-9,12-13,16-19
+  s_6c7b83b3ba19e6::t_f55dfdf3c921a6 10-11
+  s_6c7b83b3ba19e6::t_762ebe7266d6d6 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a43f7a1cb551a3cccf1140ad97987ef5de319195",
+  "prompts": {},
+  "sessions": {
+    "s_6c7b83b3ba19e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b29d-64a4-74e0-9c38-f3219c0d89a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_04688c2373715e": 6,
+    "t_73f92aaace4021": 8,
+    "t_74471ba602fb37": 6,
+    "t_762ebe7266d6d6": 6,
+    "t_be270ef51b94e7": 6,
+    "t_c49a1ea83a5987": 6,
+    "t_cadbdaf466c2fb": 6,
+    "t_d3fe4b076552f6": 8,
+    "t_f55dfdf3c921a6": 6
+  }
+}

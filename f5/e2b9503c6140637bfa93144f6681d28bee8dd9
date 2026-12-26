@@ -1,0 +1,30 @@
+history.md
+  s_6c7b83b3ba19e6::t_b8b48ec0062f9e 5-6
+apps/web/test/tool-summary.test.js
+  s_6c7b83b3ba19e6::t_b8b48ec0062f9e 248,254-259
+  s_6c7b83b3ba19e6::t_adbd49a17c4ff2 260-261
+apps/web/src/components/chat/ChatMessage.module.css
+  s_6c7b83b3ba19e6::t_b8b48ec0062f9e 493,497,512-519
+  s_6c7b83b3ba19e6::t_25759de7dd6f5f 520-521
+.changeset/standalone-tool-width.md
+  s_6c7b83b3ba19e6::t_b8b48ec0062f9e 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f5e2b9503c6140637bfa93144f6681d28bee8dd9",
+  "prompts": {},
+  "sessions": {
+    "s_6c7b83b3ba19e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b29d-64a4-74e0-9c38-f3219c0d89a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_b8b48ec0062f9e": 1
+  }
+}

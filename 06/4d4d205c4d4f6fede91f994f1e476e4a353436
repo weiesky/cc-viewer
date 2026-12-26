@@ -1,0 +1,21 @@
+packages/app/CHANGELOG.md
+  s_6c7b83b3ba19e6::t_c290c898291bf8 3-14
+packages/app/package.json
+  s_6c7b83b3ba19e6::t_6b76f3de4fb7b7 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "064d4d205c4d4f6fede91f994f1e476e4a353436",
+  "prompts": {},
+  "sessions": {
+    "s_6c7b83b3ba19e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b29d-64a4-74e0-9c38-f3219c0d89a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  }
+}

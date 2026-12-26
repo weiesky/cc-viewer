@@ -1,0 +1,226 @@
+packages/app/test/sse-attach-buffer.test.js
+  s_bc1be6c36fbdeb::t_fc3b988260d587 151-166
+packages/app/test/v2-meta-rows-seed.test.js
+  s_bc1be6c36fbdeb::t_cc0da591f52ed9 28,268-303
+packages/app/test/v2-cold-worker.test.js
+  s_bc1be6c36fbdeb::t_fc3b988260d587 21,36-44
+  s_bc1be6c36fbdeb::t_e06b3efd3b935b 1-20,22-35
+packages/app/test/v2-cold-consistency.test.js
+  s_bc1be6c36fbdeb::t_fc3b988260d587 3-7,25,80,82-83,85-165
+  s_bc1be6c36fbdeb::t_5c4380ec5cf4dd 17,22-23,26-32,34-35,37,40,46-52,56-62,65-70,72,76-77,79,81,84
+  s_bc1be6c36fbdeb::t_c695dd362f55b7 1-2,8-16,18-21,24,33,36,38-39,41-45,53-55,63-64,71,73-75,78,166
+packages/app/server/lib/v2/singleflight.js
+  s_bc1be6c36fbdeb::t_a31dedfed72916 34-35
+  s_bc1be6c36fbdeb::t_a29e5d60e69765 41-43,75-83,93-98,111-113,115
+packages/app/server/lib/v2/jsonl-read.js
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 32
+  s_bc1be6c36fbdeb::t_d5e507526073af 43,133
+  s_bc1be6c36fbdeb::t_b3bfbca82797e0 16,18,39-40,45,57-59,69-74
+  s_bc1be6c36fbdeb::t_01a7c29cd3c296 17,21,52,100,134
+  s_bc1be6c36fbdeb::t_db4ee364db3b90 117,129
+docs/research/node-rust-backend-feasibility.zh.md
+  s_bc1be6c36fbdeb::t_f4f5f73335ef3b 1-183
+packages/app/server/lib/v2/frozen-index.js
+  s_bc1be6c36fbdeb::t_c67d7be307611b 1-79
+docs/research/log-replay-validation.zh.md
+  s_bc1be6c36fbdeb::t_f1264c98fca713 71-76
+  s_bc1be6c36fbdeb::t_5ecc7da82909dd 38-70
+  s_bc1be6c36fbdeb::t_55050b73a12abd 1-37
+packages/app/server/lib/v2/cold-worker.js
+  s_bc1be6c36fbdeb::t_d6cfac3a88a787 103-104,109
+  s_bc1be6c36fbdeb::t_c8bd803d86e2e3 3-12
+  s_bc1be6c36fbdeb::t_493fb1308e8dfd 105-106
+  s_bc1be6c36fbdeb::t_e51dbe9ff8e875 1-2,13-102,107-108,110-117
+docs/research/log-replay-observations.json
+  s_bc1be6c36fbdeb::t_c29e1c0bf43342 1-573
+packages/app/test/events-attach-buffer.test.js
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 17,241-263,272,274
+  s_bc1be6c36fbdeb::t_44520e8f1b7d26 273,275
+packages/app/test/v2-native-index.test.js
+  s_bc1be6c36fbdeb::t_33bb50055c7658 1-10,13-20,22-59
+  s_bc1be6c36fbdeb::t_01a7c29cd3c296 60-69
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 70-83
+  s_bc1be6c36fbdeb::t_6dbb707640332e 11-12,21
+packages/app/server/lib/v2/meta-rows.js
+  s_bc1be6c36fbdeb::t_d6cfac3a88a787 278-290,310-318,320,330,334,338,358,424-437,439,564,583,596
+  s_bc1be6c36fbdeb::t_a31dedfed72916 237,544-548,554-555,557,590
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 267,306,351-357,380,382,587
+  s_bc1be6c36fbdeb::t_d5e507526073af 22
+  s_bc1be6c36fbdeb::t_db4ee364db3b90 20-21,25,89-101,104,106,111-113,117,184-185,210,246,263,299-305,307-309,319,321-329,331-333,360-363,387-389,403-405,407-421,423,440-445,447-460,462-464,469,471-481,556
+  s_bc1be6c36fbdeb::t_c8bd803d86e2e3 466,468,483-484
+  s_bc1be6c36fbdeb::t_5c4380ec5cf4dd 570-573
+  s_bc1be6c36fbdeb::t_6801ca46841f28 18-19,29,103,118,212,291,335-337,339-350,364,372,446,496-498,532,558-563,565-569,574-582,584-586,588-589,591-595,597-621
+  s_bc1be6c36fbdeb::t_d62625d99d1a27 23-24,276-277,359,541-543
+packages/app/test/events-v3-cold-backpressure.test.js
+  s_bc1be6c36fbdeb::t_076396590a9191 118-136
+packages/app/server/lib/v2/cold-frames.js
+  s_bc1be6c36fbdeb::t_5c4380ec5cf4dd 63
+  s_bc1be6c36fbdeb::t_db4ee364db3b90 1-62,64-71
+docs/research/log-replay-validation.csv
+  s_bc1be6c36fbdeb::t_5ecc7da82909dd 1-55
+apps/web/test/v3-replay-order.test.js
+  s_bc1be6c36fbdeb::t_c695dd362f55b7 1-37
+packages/app/test/v2-shard-routes-http.test.js
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 170,188-208
+  s_bc1be6c36fbdeb::t_d9efec49dfbdb8 209-210
+docs/research/log-performance-projection.zh.md
+  s_bc1be6c36fbdeb::t_5ecc7da82909dd 3-4
+  s_bc1be6c36fbdeb::t_b99ea041517b70 20
+  s_bc1be6c36fbdeb::t_58afcdf0c7cd91 1-2,5-19,21-56,58,61-71,73-83,85-92
+  s_bc1be6c36fbdeb::t_88c48c5b208357 57,59-60,72,84
+packages/app/server/lib/attach-buffer.js
+  s_bc1be6c36fbdeb::t_22807412a5c7d3 72,115,131-135,143,172-177,202-205,211
+packages/app/server/lib/v2/adapter.js
+  s_bc1be6c36fbdeb::t_5c4380ec5cf4dd 69,80,720-721
+  s_bc1be6c36fbdeb::t_d6cfac3a88a787 76-79,81-85,1214-1217
+  s_bc1be6c36fbdeb::t_a31dedfed72916 638-656,692-695,697
+  s_bc1be6c36fbdeb::t_c67d7be307611b 43-47,75,1042,1059,1071,1175-1176,1188,1192-1193,1208,1212-1213,1218-1274,1319,1340
+  s_bc1be6c36fbdeb::t_b3bfbca82797e0 88,685,696,699,827,892-901,923
+  s_bc1be6c36fbdeb::t_0573e48418c984 688-691,719,728
+docs/research/hybrid-backend-implementation.zh.md
+  s_bc1be6c36fbdeb::t_09a3ed2b4ea137 18-98
+  s_bc1be6c36fbdeb::t_9a08089e630d75 1-2,7-17
+  s_bc1be6c36fbdeb::t_5ecc7da82909dd 3-4
+  s_bc1be6c36fbdeb::t_6664a81d04b633 99-105
+  s_bc1be6c36fbdeb::t_c29e1c0bf43342 5-6
+packages/app/server/lib/v2/replay.js
+  s_bc1be6c36fbdeb::t_d6cfac3a88a787 71
+  s_bc1be6c36fbdeb::t_6801ca46841f28 17,86
+  s_bc1be6c36fbdeb::t_b3bfbca82797e0 23,25,68,81-84,87-91
+  s_bc1be6c36fbdeb::t_c67d7be307611b 70,85
+docs/research/log-replay-audit.mjs
+  s_bc1be6c36fbdeb::t_5c4380ec5cf4dd 62,79,95,231,254-259,263
+  s_bc1be6c36fbdeb::t_22807412a5c7d3 109-122
+  s_bc1be6c36fbdeb::t_42e8a185d0ba48 1-61,63-78,80-94,96-108,123-230,232-253,260-262,264-270
+history.md
+  s_bc1be6c36fbdeb::t_5c4380ec5cf4dd 5-6
+  s_bc1be6c36fbdeb::t_127a43a4e0bf68 7-8
+docs/research/hybrid-backend-samples.csv
+  s_bc1be6c36fbdeb::t_f821dc349498e7 1-77
+.github/workflows/release.yml
+  s_bc1be6c36fbdeb::t_201db175609403 13-18,20-21,70-73,81-84,99,141,197-209,225-226
+  s_bc1be6c36fbdeb::t_a31dedfed72916 135,164,292
+  s_bc1be6c36fbdeb::t_e3618216ce8f19 97-98,100-105,210,224,227-233
+scripts/bench-cold.mjs
+  s_bc1be6c36fbdeb::t_01a7c29cd3c296 13-14,86-88,108-111,125-126
+  s_bc1be6c36fbdeb::t_9a08089e630d75 1-12,15-17,21-22,24-85,89-100,103-104,112-124,128-129,134
+  s_bc1be6c36fbdeb::t_03399bc5c849cd 18-20,23,101-102,105-107,127,130-133
+packages/app/server/lib/v2/ordered-replay.js
+  s_bc1be6c36fbdeb::t_6801ca46841f28 36
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 42-43
+  s_bc1be6c36fbdeb::t_4bf308745978a0 1-35,37-41,44-57
+packages/app/server/lib/v2/native-index.js
+  s_bc1be6c36fbdeb::t_d5e507526073af 1-48,50-58,69-86
+  s_bc1be6c36fbdeb::t_01a7c29cd3c296 49,59-68
+packages/app/server/lib/v2/read-boundary.js
+  s_bc1be6c36fbdeb::t_b3bfbca82797e0 1-13,15-26,30-41,43-47,49-66,68,70-80,86-89
+  s_bc1be6c36fbdeb::t_6801ca46841f28 90-96
+  s_bc1be6c36fbdeb::t_22807412a5c7d3 14,48,67,69
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 27-29,42
+  s_bc1be6c36fbdeb::t_493fb1308e8dfd 81-85
+packages/app/server/routes/events.js
+  s_bc1be6c36fbdeb::t_076396590a9191 285,287,290-299,741
+  s_bc1be6c36fbdeb::t_01f791a664fa2c 723
+  s_bc1be6c36fbdeb::t_493fb1308e8dfd 419
+  s_bc1be6c36fbdeb::t_22807412a5c7d3 252,420,700,744,855,858
+  s_bc1be6c36fbdeb::t_d6cfac3a88a787 11,587,591,689,734-735,740
+  s_bc1be6c36fbdeb::t_54da3e22643223 12,14,240,257,272-278,413,690-691,702,715-722,724,726-732,736-739
+docs/research/log-replay-correctness.zh.md
+  s_bc1be6c36fbdeb::t_c29e1c0bf43342 1-2,5-85
+  s_bc1be6c36fbdeb::t_5ecc7da82909dd 3-4
+docs/research/log-performance-projection.csv
+  s_bc1be6c36fbdeb::t_58afcdf0c7cd91 1-220
+.changeset/cold-session-reader.md
+  s_bc1be6c36fbdeb::t_5c4380ec5cf4dd 5
+  s_bc1be6c36fbdeb::t_396fb924d7fc01 1-4
+apps/web/src/AppBase.jsx
+  s_bc1be6c36fbdeb::t_d6cfac3a88a787 1739-1740,1745,1778
+scripts/tarball-baseline.json
+  s_bc1be6c36fbdeb::t_ff21b099e20fa9 1861-1862,1875
+  s_bc1be6c36fbdeb::t_fc3b988260d587 1860,1867,1876-1877
+.github/workflows/native-index.yml
+  s_bc1be6c36fbdeb::t_201db175609403 1-52
+packages/app/server/lib/v2/cold-worker-entry.js
+  s_bc1be6c36fbdeb::t_01a7c29cd3c296 23-24,30
+  s_bc1be6c36fbdeb::t_c8bd803d86e2e3 1-22,25-27,32
+  s_bc1be6c36fbdeb::t_86e4f7c8084702 28-29,31
+.gitignore
+  s_bc1be6c36fbdeb::t_e88041ed8c969a 47-49
+apps/electron/electron-builder.yml
+  s_bc1be6c36fbdeb::t_ebf0d9495b2325 20
+apps/electron/scripts/assemble-app.mjs
+  s_bc1be6c36fbdeb::t_53339db66c0597 42-45
+apps/web/src/utils/v3Assembler.js
+  s_bc1be6c36fbdeb::t_1efd1d73e70b41 41-80,85,96,103
+native/ccv-index/Cargo.lock
+  s_bc1be6c36fbdeb::t_621fa7da549b61 1-107
+native/ccv-index/Cargo.toml
+  s_bc1be6c36fbdeb::t_968cbf8665f5a5 1-13
+native/ccv-index/src/main.rs
+  s_bc1be6c36fbdeb::t_462ee611fc523f 1-81
+package.json
+  s_bc1be6c36fbdeb::t_315805ea6a0993 10-11
+packages/app/package.json
+  s_bc1be6c36fbdeb::t_03e208e99e26b5 53-56
+packages/app/test/v2-singleflight.test.js
+  s_bc1be6c36fbdeb::t_499be32065992e 160-172
+scripts/build-native.mjs
+  s_bc1be6c36fbdeb::t_c90dadd3d9a64b 1-21
+scripts/check-native.mjs
+  s_bc1be6c36fbdeb::t_622fdc28868541 1-25
+scripts/verify-tarball-contract.mjs
+  s_bc1be6c36fbdeb::t_9165b85d091f49 73-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "77e68a1b56320df2453fc7d7c3e35d0c70b45411",
+  "prompts": {},
+  "sessions": {
+    "s_bc1be6c36fbdeb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ac71-5ba8-7c83-af09-d7c888145322",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01a7c29cd3c296": 4,
+    "t_01f791a664fa2c": 12,
+    "t_076396590a9191": 4,
+    "t_09a3ed2b4ea137": 4,
+    "t_201db175609403": 4,
+    "t_22807412a5c7d3": 12,
+    "t_33bb50055c7658": 4,
+    "t_493fb1308e8dfd": 12,
+    "t_4bf308745978a0": 12,
+    "t_55050b73a12abd": 12,
+    "t_58afcdf0c7cd91": 8,
+    "t_5c4380ec5cf4dd": 12,
+    "t_5ecc7da82909dd": 12,
+    "t_6664a81d04b633": 4,
+    "t_6801ca46841f28": 12,
+    "t_6dbb707640332e": 4,
+    "t_88c48c5b208357": 8,
+    "t_9a08089e630d75": 4,
+    "t_a31dedfed72916": 4,
+    "t_b3bfbca82797e0": 12,
+    "t_b99ea041517b70": 8,
+    "t_c29e1c0bf43342": 7,
+    "t_c67d7be307611b": 12,
+    "t_c695dd362f55b7": 12,
+    "t_c8bd803d86e2e3": 4,
+    "t_cc0da591f52ed9": 4,
+    "t_d5e507526073af": 4,
+    "t_d6cfac3a88a787": 12,
+    "t_db4ee364db3b90": 12,
+    "t_e7803226a7a220": 4,
+    "t_f1264c98fca713": 12,
+    "t_f4f5f73335ef3b": 3,
+    "t_f821dc349498e7": 4,
+    "t_fc3b988260d587": 12,
+    "t_ff21b099e20fa9": 4
+  }
+}

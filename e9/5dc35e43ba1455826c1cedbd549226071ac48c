@@ -1,0 +1,22 @@
+docs/refactor/WIRE_FORMAT_V3.md
+  s_bc1be6c36fbdeb::t_c7bd580f5cd6b6 84-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e95dc35e43ba1455826c1cedbd549226071ac48c",
+  "prompts": {},
+  "sessions": {
+    "s_bc1be6c36fbdeb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ac71-5ba8-7c83-af09-d7c888145322",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_c7bd580f5cd6b6": 27
+  }
+}

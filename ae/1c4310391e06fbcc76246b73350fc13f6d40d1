@@ -1,0 +1,119 @@
+apps/web/test/preview-kind.test.js
+  s_bc1be6c36fbdeb::t_d14a8d3addc7a5 12,31,37,43
+apps/web/src/utils/csvPreview.js
+  s_bc1be6c36fbdeb::t_b87054e8ec2eee 1-43
+  s_bc1be6c36fbdeb::t_d1a2517c09a90d 44-48,51,53-54,57-58,60-62
+  s_bc1be6c36fbdeb::t_045894900f4073 49-50,52,55-56,59
+apps/web/src/utils/previewKind.js
+  s_bc1be6c36fbdeb::t_b87054e8ec2eee 11
+apps/web/src/utils/fileIcons.jsx
+  s_bc1be6c36fbdeb::t_fab74ccc56d1d1 29,67-69
+history.md
+  s_bc1be6c36fbdeb::t_d14a8d3addc7a5 8
+  s_bc1be6c36fbdeb::t_8e3a64105fc115 6
+  s_49b9bb90a6b7a4::t_dc53ae0d73f593 5
+  s_bc1be6c36fbdeb::t_d1a2517c09a90d 7
+apps/web/src/components/viewers/CsvPreview.module.css
+  s_bc1be6c36fbdeb::t_a0cb2fa7316fbf 1-18,20-36,49-52,56-71,73-84,91-101
+  s_bc1be6c36fbdeb::t_3c2c7c7da591bb 19,37-48,53-55,72
+  s_bc1be6c36fbdeb::t_d1a2517c09a90d 85-90
+apps/web/src/components/viewers/CsvPreview.jsx
+  s_bc1be6c36fbdeb::t_3c2c7c7da591bb 14,45-46,55
+  s_bc1be6c36fbdeb::t_a0cb2fa7316fbf 1-3,5-12,15,17-21,23,25-39,41,43-44,47-52,54,56-61
+  s_bc1be6c36fbdeb::t_06975e42a70574 13,16
+  s_bc1be6c36fbdeb::t_d1a2517c09a90d 4,22,24,40,42,53
+apps/web/test/file-browser-modal.test.js
+  s_bc1be6c36fbdeb::t_f1f4afd7b8f8fa 497,500-501
+apps/web/src/utils/fileTypes.js
+  s_bc1be6c36fbdeb::t_fab74ccc56d1d1 30
+apps/web/src/components/files/FileContentView.jsx
+  s_bc1be6c36fbdeb::t_a45c95a5fdf216 638,649
+  s_bc1be6c36fbdeb::t_fab74ccc56d1d1 635-636,639-640,647-648,887-888,891
+  s_bc1be6c36fbdeb::t_06975e42a70574 1074,1077
+  s_bc1be6c36fbdeb::t_6e04e1ffafe876 2,9-10,359,394-397,448,471-473,802,885-886,889-890,968,974,999-1003,1071-1072,1075,1078-1081,1120,1123-1124,1131,1192-1193
+  s_bc1be6c36fbdeb::t_bfbae75ca1dad9 358,389-393,1073,1076,1121-1122
+  s_bc1be6c36fbdeb::t_4e362a7c8debe0 780-783,785,800-801
+apps/web/src/components/files/FileContentView.module.css
+  s_bc1be6c36fbdeb::t_a45c95a5fdf216 113-170
+apps/web/src/i18n.js
+  s_bc1be6c36fbdeb::t_c249774ed11251 7740
+  s_bc1be6c36fbdeb::t_a45c95a5fdf216 7733-7739,7741-7747
+apps/web/test/preview-wiring.test.js
+  s_bc1be6c36fbdeb::t_d14a8d3addc7a5 82
+  s_bc1be6c36fbdeb::t_045894900f4073 47-59
+apps/web/test/csv-preview.test.js
+  s_bc1be6c36fbdeb::t_d14a8d3addc7a5 1-2,4-30,41-46
+  s_bc1be6c36fbdeb::t_045894900f4073 3,31-38
+  s_bc1be6c36fbdeb::t_1b0f8373c3cd29 39-40
+apps/web/test/file-types.test.js
+  s_bc1be6c36fbdeb::t_fab74ccc56d1d1 37
+apps/web/src/img/qwen/iris.svg
+  s_bc1be6c36fbdeb::t_816b1422c6fed4 8,26-33
+  s_bc1be6c36fbdeb::t_03e52a5b969167 1,4-7,9-11,19-22
+  s_bc1be6c36fbdeb::t_a0f9d1a97d4240 2-3,12-18,23-25,34-35
+apps/web/test/helpers-unit-a.test.js
+  s_bc1be6c36fbdeb::t_a0f9d1a97d4240 274,278-279
+  s_bc1be6c36fbdeb::t_8e3a64105fc115 275-277,280-297
+  s_bc1be6c36fbdeb::t_0ae3ab19439407 19
+apps/web/src/utils/helpers.js
+  s_bc1be6c36fbdeb::t_a0f9d1a97d4240 15-16,347,361
+  s_bc1be6c36fbdeb::t_63df1f4d429e71 13-14,354,374
+apps/web/src/components/chat/ChatView.module.css
+  s_bc1be6c36fbdeb::t_8e3a64105fc115 629-638
+apps/web/src/img/deepseek/swim.svg
+  s_bc1be6c36fbdeb::t_ce2fc27ca47c87 6,21,24-28
+  s_bc1be6c36fbdeb::t_41dc9e268868d5 5,32-36
+  s_bc1be6c36fbdeb::t_a589e4c2692a6a 42
+  s_bc1be6c36fbdeb::t_63df1f4d429e71 1-4,7-20,22-23,29-31,37-41,43-45
+apps/web/src/components/chat/ChatView.jsx
+  s_bc1be6c36fbdeb::t_25b0885f3aa7ca 6216-6223,6262-6264
+  s_bc1be6c36fbdeb::t_8e3a64105fc115 6265,6268-6270
+  s_bc1be6c36fbdeb::t_0c94e5ebd8ba7c 439,5633,5636,6550-6553,6606,6612,6652-6655,6702,6739
+apps/web/src/img/glm/relay.svg
+  s_bc1be6c36fbdeb::t_a0f9d1a97d4240 1-38
+apps/web/src/img/kimi/bounce.svg
+  s_bc1be6c36fbdeb::t_63df1f4d429e71 1-9,12-14,17-18,23-43
+  s_bc1be6c36fbdeb::t_11520d95a93f71 10-11,15-16,19-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ae1c4310391e06fbcc76246b73350fc13f6d40d1",
+  "prompts": {},
+  "sessions": {
+    "s_49b9bb90a6b7a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6f1f28e-e7c9-47ed-9f79-45565b355e87",
+        "model": "k3"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    },
+    "s_bc1be6c36fbdeb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ac71-5ba8-7c83-af09-d7c888145322",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_06975e42a70574": 16,
+    "t_0ae3ab19439407": 25,
+    "t_1aaa8134e922c2": 14,
+    "t_3c2c7c7da591bb": 16,
+    "t_52b28b811d9d55": 14,
+    "t_6e04e1ffafe876": 16,
+    "t_a0cb2fa7316fbf": 16,
+    "t_a45c95a5fdf216": 16,
+    "t_ad702af7f0c467": 15,
+    "t_b2b5326a5a3fff": 25,
+    "t_b87054e8ec2eee": 16,
+    "t_c249774ed11251": 16,
+    "t_d14a8d3addc7a5": 16,
+    "t_df299d83e146d3": 15,
+    "t_f1f4afd7b8f8fa": 16,
+    "t_fab74ccc56d1d1": 16
+  }
+}

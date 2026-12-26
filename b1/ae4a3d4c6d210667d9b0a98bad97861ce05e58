@@ -1,0 +1,107 @@
+apps/web/test/chat-active-agents-wiring.test.js
+  s_6c7b83b3ba19e6::t_7a2ef7dc219118 36,106,108-109
+apps/web/src/components/chat/ActiveAgentsBar.jsx
+  s_6c7b83b3ba19e6::t_b9e9ec6a9bacaf 10,18-20,39,99,109,112-114,124,127
+apps/web/test/role-filter-chip-avatar-theme.test.js
+  s_6c7b83b3ba19e6::t_7a2ef7dc219118 42-45
+apps/web/src/img/teammates/DESIGN.md
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 40,44-46
+  s_6c7b83b3ba19e6::t_fbdca65fa0fcc8 51-59,72
+apps/web/src/components/chat/ChatMessage.jsx
+  s_6c7b83b3ba19e6::t_f12e74568bb15d 16-17,187,1578-1580,1584
+  s_6c7b83b3ba19e6::t_70194e598e7735 35,93,102,284,286,1073,1110,1559,1683,1795
+apps/web/src/components/chat/ChatInputBar.module.css
+  s_6c7b83b3ba19e6::t_9f07fb0a45cf85 310,691,777
+  s_6c7b83b3ba19e6::t_8013f773949ce9 319
+apps/web/src/components/common/PortraitAvatar.jsx
+  s_6c7b83b3ba19e6::t_70194e598e7735 1-3,5,7-10,18-32
+  s_6c7b83b3ba19e6::t_f12e74568bb15d 11
+apps/web/src/img/subagents/forge.svg
+  s_6c7b83b3ba19e6::t_96665a9fc6d7b3 1-18
+apps/web/src/components/dashboard/TeamSessionPanel.jsx
+  s_6c7b83b3ba19e6::t_70194e598e7735 5,486,537,576
+apps/web/src/img/default-model-avatar.svg
+  s_6c7b83b3ba19e6::t_0d8adee7d186b2 1-21
+apps/web/src/img/subagents/search.svg
+  s_6c7b83b3ba19e6::t_96665a9fc6d7b3 1-18
+apps/web/src/utils/avatarAnimationPostPass.js
+  s_6c7b83b3ba19e6::t_9f07fb0a45cf85 30-35,40-46
+  s_6c7b83b3ba19e6::t_b9e9ec6a9bacaf 49-50,52
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 7,20
+  s_6c7b83b3ba19e6::t_3dd11387a7d39a 47-48
+apps/web/src/components/common/PortraitAvatar.module.css
+  s_6c7b83b3ba19e6::t_70194e598e7735 1-12
+  s_6c7b83b3ba19e6::t_f12e74568bb15d 46-54
+apps/web/src/img/subagents/relay.svg
+  s_6c7b83b3ba19e6::t_96665a9fc6d7b3 1-16
+.changeset/animated-fallback-portraits.md
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 1-5
+apps/web/src/utils/teammateAvatars.js
+  s_6c7b83b3ba19e6::t_70194e598e7735 1-2,159-166
+  s_6c7b83b3ba19e6::t_f12e74568bb15d 3-9,120,123,126,129,168-179,181-185,221
+  s_6c7b83b3ba19e6::t_b9e9ec6a9bacaf 144,151,154
+  s_6c7b83b3ba19e6::t_13ed5e7d316651 149-150,167,180,222
+apps/web/test/avatar-animation-post-pass.test.js
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 57-74
+  s_6c7b83b3ba19e6::t_7a2ef7dc219118 47-50
+history.md
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 7-8
+  s_6c7b83b3ba19e6::t_fe3be53b25a514 5-6
+test/teammate-svg-assets.test.js
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 80-81,83-86
+  s_6c7b83b3ba19e6::t_7a2ef7dc219118 2,82,138-146
+apps/web/src/utils/activeAgents.js
+  s_6c7b83b3ba19e6::t_b9e9ec6a9bacaf 297-299,315
+apps/web/test/chat-subagent-avatar.test.js
+  s_6c7b83b3ba19e6::t_7a2ef7dc219118 1,5,7-8,10-20,23-26,29-38,41-46
+apps/web/src/utils/helpers.js
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 402
+apps/web/test/active-agents-bar.test.js
+  s_6c7b83b3ba19e6::t_7a2ef7dc219118 13,105-109
+apps/web/src/img/subagents/terminal.svg
+  s_6c7b83b3ba19e6::t_96665a9fc6d7b3 1-13
+apps/web/src/img/subagents/plan.svg
+  s_6c7b83b3ba19e6::t_96665a9fc6d7b3 1-17
+apps/web/src/img/default-avatar.svg
+  s_6c7b83b3ba19e6::t_0d8adee7d186b2 1,22
+  s_6c7b83b3ba19e6::t_8013f773949ce9 2-21
+apps/web/src/components/chat/ChatView.jsx
+  s_6c7b83b3ba19e6::t_b9e9ec6a9bacaf 20-21,2800,2805,3034,3056,6169-6173,6396
+  s_6c7b83b3ba19e6::t_a3f52979a0c112 2573
+  s_6c7b83b3ba19e6::t_9f07fb0a45cf85 115,2572,2574,3157,5792,6145,6149,7027
+apps/web/src/components/chat/ChatInputBar.jsx
+  s_6c7b83b3ba19e6::t_9f07fb0a45cf85 4,805
+apps/web/src/img/subagents/orbit.svg
+  s_6c7b83b3ba19e6::t_96665a9fc6d7b3 1-14
+.changeset/subagent-robot-portraits.md
+  s_6c7b83b3ba19e6::t_dc54ea988f0067 1-5
+apps/web/src/utils/toolRunMerge.js
+  s_6c7b83b3ba19e6::t_9332f4ade61b99 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b1ae4a3d4c6d210667d9b0a98bad97861ce05e58",
+  "prompts": {},
+  "sessions": {
+    "s_6c7b83b3ba19e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b29d-64a4-74e0-9c38-f3219c0d89a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0d8adee7d186b2": 10,
+    "t_70194e598e7735": 10,
+    "t_7a2ef7dc219118": 13,
+    "t_8013f773949ce9": 11,
+    "t_96665a9fc6d7b3": 13,
+    "t_9f07fb0a45cf85": 10,
+    "t_a3f52979a0c112": 11,
+    "t_b9e9ec6a9bacaf": 13,
+    "t_f12e74568bb15d": 13
+  }
+}
