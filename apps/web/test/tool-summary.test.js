@@ -245,10 +245,18 @@ describe('toolSummary — source contract', () => {
     const blockEnd = chatMessageCss.indexOf('}', blockStart);
     assert.ok(blockStart > 0, 'tag block located');
     const block = chatMessageCss.slice(blockStart, blockEnd);
-    for (const decl of ['display: block', 'width: fit-content', 'max-width: min(420px, 100%)', 'white-space: nowrap', 'overflow: hidden', 'text-overflow: ellipsis', 'box-sizing: border-box']) {
+    for (const decl of ['display: block', 'width: fit-content', '--tool-tag-limit: 420px', 'max-width: min(var(--tool-tag-limit), 100%)', 'white-space: nowrap', 'overflow: hidden', 'text-overflow: ellipsis', 'box-sizing: border-box']) {
       assert.ok(block.includes(decl), `missing ${decl}`);
     }
     assert.ok(!/!important/.test(block), 'no !important in the pill block');
+  });
+
+  it('caps the intrinsic width of a standalone pill even during message highlighting', () => {
+    const rule = chatMessageCss.match(/\.bubbleAssistant > \.simplifiedToolTag:only-child,\s*\.bubbleAssistant > \.borderSvg \+ \.simplifiedToolTag:last-child\s*\{([^}]+)\}/);
+    assert.ok(rule, 'standalone pill rule');
+    assert.match(rule[1], /width: auto;/);
+    assert.match(rule[1], /max-width: var\(--tool-tag-limit\);/);
+    assert.match(rule[1], /margin-inline-end: 0;/);
   });
 
   it('the "tools used" label and its i18n key are gone', () => {

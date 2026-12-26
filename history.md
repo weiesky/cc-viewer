@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(web): Size standalone chat bubbles to the visible tool summary when a long command is truncated.
+
 - feat(web): Animate Kimi's blue dot, DeepSeek's whale, GLM's diagonal stroke and the complete Qwen logo during chat loading and streaming. Keep completed messages static and respect reduced motion for all four animations.
 
 - feat(web): Open CSV files in table mode by default, with a pinned header and row numbers. Search and line links highlight the matching record. Switch to source to edit the text or see the exact match. Terminal editor sessions still open in source mode.

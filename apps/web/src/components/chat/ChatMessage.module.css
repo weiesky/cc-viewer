@@ -490,10 +490,11 @@
    border-box keeps the padding inside max-width so narrow bubbles don't
    overflow. */
 .simplifiedToolTag {
+  --tool-tag-limit: 420px;
   display: block;
   box-sizing: border-box;
   width: fit-content;
-  max-width: min(420px, 100%);
+  max-width: min(var(--tool-tag-limit), 100%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -506,6 +507,16 @@
   border-radius: 14px;
   line-height: 20px;
   cursor: pointer;
+}
+
+/* A percentage cap is unresolved while the column measures its content.
+   Cap a lone pill directly, letting auto width shrink on narrow screens.
+   The highlight SVG, when present, precedes the pill. */
+.bubbleAssistant > .simplifiedToolTag:only-child,
+.bubbleAssistant > .borderSvg + .simplifiedToolTag:last-child {
+  width: auto;
+  max-width: var(--tool-tag-limit);
+  margin-inline-end: 0;
 }
 
 .simplifiedToolTag:hover {
