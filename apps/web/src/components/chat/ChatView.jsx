@@ -6213,6 +6213,14 @@ class ChatView extends React.Component {
     // roleFilter 反选 assistant 时跳过 overlay 以遵从过滤语义（否则一边过滤一边仍实时输出自相矛盾）。
     let streamingLiveItem = null;
     const _assistantFilteredOut = _isFiltering && !this.state.roleFilterSelected.has('assistant');
+    const uiStreaming = this.props.isStreaming && !this.state.stopOptimistic;
+    const showSpinner = uiStreaming || this.state.streamingFading;
+    // Keep the spinner and the live avatar on the same model. Prefer the
+    // last completed main-agent request while the in-flight model is unstable.
+    // On a fresh view the stream may be the only source of the model name.
+    const streamingModelInfo = (showSpinner || this.props.streamingLatest)
+      ? getModelInfo(this._reqScanCache?.completedModelName || this._reqScanCache?.modelName || this.props.streamingLatest?.model)
+      : null;
     // 乐观停止：点「停止」后即时停掉实时打字机浮层，避免按钮/页内指示器已切非运行态、
     // 而中断落地前的残余 SSE chunk 仍在 overlay 里继续吐字（自相矛盾）。
     // pin 锁在更早会话时（sessionUpperBoundTs != null），streaming 来自未展示的更新会话，
@@ -6228,16 +6236,6 @@ class ChatView extends React.Component {
         return false;
       });
       if (hasVisibleContent) {
-        // SSE streaming 消息的 modelInfo：继承"上一次已完成的 MainAgent model"，
-        // 而非当前正在进行中的 request.body.model（后者可能还没被扫到或不稳定）。
-        // completedModelName 仅在 req.response 存在时更新，流式期间永远指向上一次已完成模型。
-        // fallback 到 modelName 只是为了冷启动（从未有已完成请求时的边界情况）。
-        // Tail fallback sl.model: the stream-progress SSE's own model — fires only when NO
-        // MainAgent request was ever scanned (very first turn of a fresh view), where the
-        // deliberate "don't use the in-flight model" note above has nothing better to offer;
-        // previously that window rendered the generic "MainAgent" fallback.
-        const cache = this._reqScanCache;
-        const streamingModelInfo = getModelInfo((cache && (cache.completedModelName || cache.modelName)) || sl.model);
         streamingLiveItem = (
           <ChatMessage
             key="streaming-live-msg"
@@ -6261,14 +6259,15 @@ class ChatView extends React.Component {
       }
     }
 
-    // 仅在 streaming 或淡出期间挂 <img>，避免 ChatView 冷加载就 fetch 76KB 的 shimmer + orbiting。
-    // streamingFading 由 isStreaming true→false 时拉起 500ms（line ~551），覆盖淡出动画窗口。
-    // 乐观停止：点「停止」后立即按非运行态渲染（按钮 + 页内指示器），无需等 AppBase 的 SSE+2s。
-    const uiStreaming = this.props.isStreaming && !this.state.stopOptimistic;
-    const showSpinner = uiStreaming || this.state.streamingFading;
+    // Mount only for the request and its 500ms fade. Keep Claude's
+    // dedicated orbit/shimmer sprites as the fallback.
+    const spinnerModel = streamingModelInfo || modelInfo;
+    const spinnerSvg = spinnerModel?.provider !== 'Claude' && spinnerModel?.svgAnimated;
     const spinnerNode = showSpinner ? (
       <div className={`${styles.streamingSpinnerWrap}${(!uiStreaming || streamingLiveItem) ? ' ' + styles.streamingSpinnerHidden : ''}`}>
-        <object type="image/svg+xml" data={streamSpinnerUrl} width="20" height="20" aria-hidden="true" tabIndex={-1} />
+        {spinnerSvg
+          ? <span className={styles.streamingLogo} aria-hidden="true" dangerouslySetInnerHTML={{ __html: spinnerSvg }} />
+          : <object type="image/svg+xml" data={streamSpinnerUrl} width="20" height="20" aria-hidden="true" tabIndex={-1} />}
       </div>
     ) : null;
 

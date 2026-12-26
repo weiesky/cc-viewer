@@ -16,6 +16,7 @@
  * （通过 loader 加载），构造满足 isMainAgent 的最小 request 对象。
  */
 import './_shims/register.mjs';
+import { readFileSync } from 'node:fs';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -270,7 +271,30 @@ describe('getModelInfo', () => {
     assert.strictEqual(a, b);
   });
 
-  it('非 claude 的 svgAnimated 字段为 null', () => {
+  it('selects provider-specific animations without replacing the static avatars', () => {
+    for (const [models, asset, color] of [
+      [['k3', 'K3.1-pro', 'k4', 'kimi-k2.5', 'moonshot-v1'], 'bounce.svg', '#1783FF'],
+      [['deepseek-chat', 'DeepSeek-V4-Pro', 'deepseek-v4-flash'], 'swim.svg', '#4D6BFE'],
+      [['glm-4', 'GLM-5.2', 'chatglm3', 'glm5'], 'relay.svg', 'currentColor'],
+      [['Qwen 3.5', 'qwen-max', 'Qwen3-Coder', 'qwen4:35b-a3b'], 'iris.svg', '#7D5DED'],
+    ]) {
+      for (const model of models) {
+        const info = H.getModelInfo(model);
+        assert.equal(info.svgAnimated, '__ccv_asset_stub__:' + asset, model);
+        assert.ok(info.svg.includes(color), model);
+        assert.strictEqual(H.getModelInfo(model), info);
+      }
+    }
+  });
+
+  it('keeps the entire Qwen mark in one path throughout the animation', () => {
+    const original = H.getModelInfo('qwen-max').svg.match(/\sd="([^"]+)"/)[1];
+    const animation = readFileSync(new URL('../src/img/qwen/iris.svg', import.meta.url), 'utf8');
+    const paths = [...animation.matchAll(/\sd="([^"]+)"/g)].map(match => match[1].replace(/\s+/g, ' '));
+    assert.ok(paths.includes(original), 'the ribbon and triangle must move together');
+  });
+
+  it('keeps the static fallback for providers without animations', () => {
     // OpenAI provider 配置无 svgAnimated → info.svgAnimated 应为 null
     assert.equal(H.getModelInfo('gpt-4-turbo').svgAnimated, null);
   });

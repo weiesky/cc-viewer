@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 139.1 102.4" width="100%" height="100%" aria-hidden="true" fill="#4D6BFE">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .ccv-deepseek-whale { transform-origin: 69px 51px; animation: ccv-deepseek-swim 2.4s ease-in-out infinite; }
+      .ccv-deepseek-tail { animation: ccv-deepseek-kick 1.2s ease-in-out infinite; }
+      .ccv-deepseek-bubble { animation: ccv-deepseek-rise 2.4s linear infinite; }
+      .ccv-deepseek-bubble-small { animation-delay: .26s; }
+    }
+    @keyframes ccv-deepseek-swim {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      18% { transform: translate(1px, 6px) rotate(-5deg); }
+      48% { transform: translate(-4px, -5px) rotate(6deg); }
+      67% { transform: translate(-2px, -3px) rotate(-2deg); }
+      84% { transform: translate(2px, 3px) rotate(-4deg); }
+    }
+    @keyframes ccv-deepseek-kick {
+      0%, 100% { transform: rotate(0deg); }
+      28% { transform: rotate(-17deg); }
+      72% { transform: rotate(14deg); }
+    }
+    /* Keep the whole ring inside the viewBox as it shrinks and fades. */
+    @keyframes ccv-deepseek-rise {
+      0%, 17% { transform: translate(13px, 36px) scale(.35); opacity: 0; }
+      24% { transform: translate(10px, 27px) scale(.85); opacity: 1; }
+      34% { transform: translate(9.5px, 16px) scale(1); opacity: 1; }
+      40% { transform: translate(10.5px, 11px) scale(1); opacity: .82; }
+      46% { transform: translate(13px, 8px) scale(.72); opacity: .35; }
+      53%, 100% { transform: translate(16px, 6px) scale(.34); opacity: 0; }
+    }
+  </style>
+  <g class="ccv-deepseek-whale">
+    <!-- Both contours overlap around the same circular pivot in SVG coordinates. -->
+    <g transform="translate(107.5 34.5)">
+      <path class="ccv-deepseek-tail" d="M25.2-23.3C23.9-23.9 23.3-22.7 21.9-21.4Q19-17.9 14.9-18.1Q8.5-18.5 3.9-13.7C3.2-17.8 .9-20.2-2.5-21.8C-7.5-24-7.5-25.5-8.9-29.2Q-10.5-33-12.2-29.5C-17.5-19.5-14-10-9.6-4.8C-8.4-3.4-8-2.2-8 0A8 8 0 0 0 8 0C8-1 8.7-1.3 10.2-1.5Q24.9-3.5 26.4-20.2Q26.5-22.6 25.2-23.3Z"/>
+    </g>
+    <path fill-rule="evenodd" d="M115.5 34.5A8 8 0 0 0 99.5 34.5C99.5 38.1 98.5 38.6 96.5 37.4C89.5 33.2 84 23.8 74.5 17.5C69.5 12.6 75.2 8.5 76.5 8C77.9 7.5 77 5.7 72.5 5.8C65.5 5.8 60.4 9.3 56.5 10Q49.4 8.6 41.8 9.5C32.2 10.6 24.5 15.2 18.9 23.1C12.1 32.6 10.5 43.5 12.5 54.7C14.5 66.6 20.5 76.4 29.6 84.1C39 92.1 49.9 96 62.4 95.2C69.9 94.8 78.3 93.8 87.8 85.6Q96 89.5 105.6 87C109.3 86.2 109.1 82.6 107.7 82C96.7 76.8 99.1 78.9 96.9 77.2C102.5 70.4 111 63.4 114.7 41.4Q115.5 37 115.5 34.5Z
+      M70.7 81.5C60.1 73 54.9 70.1 52.8 70.3C50.8 70.4 51.1 72.7 51.6 74.2Q52.3 76.5 53.5 78.1Q54.9 80 52.9 81.2C49.4 83.4 43.5 80.5 43.2 80.3C36.3 76.2 30.5 70.7 26.4 63.1C22.5 55.9 20.2 48.1 19.8 39.8Q19.6 37.3 22.2 36.8Q26 36 30 36.6C40.9 38.2 50.1 43.1 57.9 51C62.3 55.4 65.6 60.8 69.1 66C74 73.5 79 80.3 86.2 84.7C82.2 85.2 75.3 85.3 70.7 81.5Z
+      M75.8 48a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0Z
+      M91.6 56.3Q87.5 58.2 84.6 55.8C79 51.3 85 44 77.1 44Q73 43.2 76.2 40.6C82 37.7 90 46 92.9 54Q93.4 55.7 91.6 56.3Z"/>
+  </g>
+  <circle class="ccv-deepseek-bubble" opacity="0" r="4.4" fill="none" stroke="#4D8BFF" stroke-width="2.8"/>
+  <g transform="translate(-2.5 1.5)">
+    <circle class="ccv-deepseek-bubble ccv-deepseek-bubble-small" opacity="0" r="3.4" fill="#50A7FF"/>
+  </g>
+</svg>

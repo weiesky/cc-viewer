@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 217.2 200" width="100%" height="100%" fill="currentColor" aria-hidden="true">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .ccv-glm-top { transform-origin: 114.3px 18px; animation: ccv-glm-tap 1.6s ease-in-out infinite; }
+      .ccv-glm-bottom { transform-origin: 104.9px 177px; animation: ccv-glm-tap 1.6s .8s ease-in-out infinite; }
+      .ccv-glm-front { transform-origin: 0 185.6px; animation: ccv-glm-front 1.6s linear infinite; }
+      .ccv-glm-back { animation: ccv-glm-back 1.6s linear infinite; }
+      .ccv-glm-pulse { animation: ccv-glm-pulse 1.6s linear infinite; }
+    }
+    @keyframes ccv-glm-tap {
+      0%, 33%, 100% { transform: scaleX(1); opacity: 1; }
+      14% { transform: scaleX(.42); opacity: .48; }
+      25% { transform: scaleX(1.04); opacity: 1; }
+    }
+    @keyframes ccv-glm-front {
+      0%, 15% { transform: scaleY(1); }
+      55%, 100% { transform: scaleY(0); }
+    }
+    @keyframes ccv-glm-back {
+      0%, 29% { transform: scaleY(0); }
+      69%, 100% { transform: scaleY(1); }
+    }
+    @keyframes ccv-glm-pulse {
+      0%, 22% { transform: translateY(0) scaleY(0); }
+      32% { transform: translateY(46.4px) scaleY(1); }
+      52% { transform: translateY(139.2px) scaleY(1); }
+      62%, 100% { transform: translateY(185.6px) scaleY(0); }
+    }
+  </style>
+  <path class="ccv-glm-top" d="M99.4 26.3c-2.3 3.3-6 5.2-9.9 5.2H6.4V4.8h107.9Z"/>
+  <!-- Move the pulse along the slash in its local, unslanted coordinates. -->
+  <g transform="matrix(1 0 -.70744 1 131.3 4.8)">
+    <path class="ccv-glm-front" d="M0 0H85.8L86.8 185.6H0Z"/>
+    <path class="ccv-glm-back" transform="scale(1 0)" d="M0 0H85.8L86.8 185.6H0Z"/>
+    <rect class="ccv-glm-pulse" transform="scale(1 0)" y="-13" width="86.3" height="26" opacity=".55"/>
+  </g>
+  <path class="ccv-glm-bottom" d="M212.8 190H104.9l14.9-21.6c2.3-3.3 6-5.2 9.9-5.2h83.1Z"/>
+</svg>
