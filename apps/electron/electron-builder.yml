@@ -17,6 +17,7 @@ files:
   - findcc.js
   - interceptor.js
   - server/**/*
+  - native/**/*
   - src/**/*
   - plugins/**/*
   - concepts/**/*

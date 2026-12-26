@@ -7,6 +7,8 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "bench:cold": "node --expose-gc scripts/bench-cold.mjs",
+    "build:native": "node scripts/build-native.mjs",
     "dev": "pnpm --filter @ccv/web dev",
     "build": "pnpm --filter @ccv/web build && pnpm --filter cc-viewer run assemble",
     "build:sourcemap": "pnpm --filter @ccv/web run build:sourcemap && pnpm --filter cc-viewer run assemble",

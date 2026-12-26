@@ -38,11 +38,51 @@ export function createV3Assembler() {
     } // ctl compact: state no-op (its snapshot line carries the state)
   };
 
+  // A replay may overlap a reconnect, and a compact marker shares the
+  // snapshot's seq. Keep per-channel causal order, including both records.
+  function insert(c, ev) {
+    if (!Number.isSafeInteger(ev?.seq)) return;
+    const events = c.events;
+    if (!events.length || events.at(-1).seq < ev.seq) {
+      events.push(ev);
+      return;
+    }
+    let lo = 0, hi = events.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (events[mid].seq <= ev.seq) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo - 1; i >= 0 && events[i].seq === ev.seq; --i) {
+      const prev = events[i];
+      if (prev.t === ev.t && prev.op === ev.op && prev.rid === ev.rid) return;
+    }
+    events.splice(lo, 0, ev);
+    if (lo < c.ptr) { c.ptr = 0; c.state = []; }
+  }
+
+  function messagesAt(c, seq) {
+    // A late done (or a clock-skewed display row) must never inherit the
+    // newer live state. Rebuild only that row from the nearest checkpoint.
+    if (c.ptr && c.events[c.ptr - 1].seq > seq) {
+      let i = c.ptr - 1;
+      while (i >= 0 && c.events[i].seq > seq) i--;
+      while (i > 0 && c.events[i].t !== 'snapshot') i--;
+      const prior = { state: [] };
+      for (; i >= 0 && i < c.ptr && c.events[i].seq <= seq; i++) applyEvent(prior, c.events[i]);
+      return prior.state;
+    }
+    while (c.ptr < c.events.length && c.events[c.ptr].seq <= seq) {
+      applyEvent(c, c.events[c.ptr++]);
+    }
+    return c.state.slice();
+  }
+
   return {
     /** Buffer conv events (cold frames carry arrays; live frames one line). */
     addConvLines(sessionId, channel, lines) {
       const c = chan(sessionId, channel);
-      for (const ev of Array.isArray(lines) ? lines : [lines]) c.events.push(ev);
+      for (const ev of Array.isArray(lines) ? lines : [lines]) insert(c, ev);
     },
     addRespLines(sessionId, lines) {
       for (const line of Array.isArray(lines) ? lines : [lines]) {
@@ -53,18 +93,14 @@ export function createV3Assembler() {
     /**
      * Build the v1-shape entry for one row. Applies the row's channel events
      * up to and including row.seq (events are seq-ordered per channel), then
-     * copies the state by reference. Rows MUST be fed in per-session seq
-     * order (the wire already delivers them so).
+     * shares the message references. Display order can differ from seq order.
      */
     buildEntry(row) {
       let messages = [];
       let isSnapshot = false;
       if (row.conv) {
         const c = chan(row.sessionId, row.conv);
-        while (c.ptr < c.events.length && c.events[c.ptr].seq <= row.seq) {
-          applyEvent(c, c.events[c.ptr++]);
-        }
-        messages = c.state.slice(); // refs shared with the channel state
+        messages = messagesAt(c, row.seq);
         isSnapshot = row.evt === 'snapshot';
       }
       const entry = {

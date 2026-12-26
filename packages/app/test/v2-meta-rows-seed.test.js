@@ -25,7 +25,7 @@
  */
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -264,4 +264,40 @@ describe('readV2ColdBundle stampCheckpointTs', () => {
     assert.deepEqual(stamped.native.convPayloads, plain.native.convPayloads);
     assert.deepEqual(stamped.native.respPayloads, plain.native.respPayloads);
   });
+});
+
+it('cold ring matches detail promotion and keeps window order', async () => {
+  const { sessionDir } = await buildGrowingMainSession({ entries: 8 });
+  const { readV2SingleEntry } = await import('../server/lib/v2/adapter.js');
+  const bundle = await readV2ColdBundle(sessionDir, { limit: 4, stampCheckpointTs: true });
+  const expected = [];
+  for (const row of bundle.meta.rows.filter(r => r.mainAgent && !r.inProgress).slice(-3)) {
+    expected.push((await readV2SingleEntry(sessionDir, row)).entry);
+  }
+  assert.equal(expected.length, 3);
+  assert.deepEqual(bundle.mainAgentRing, expected);
+});
+
+it('worker transfers the same metadata, native frames, coverage and detail ring', async () => {
+  const { readInWorker } = await import('../server/lib/v2/cold-worker.js');
+  const { sessionDir } = await buildGrowingMainSession({ entries: 8 });
+  // One line spans several transfers and may split a UTF-8 code point.
+  appendFileSync(join(sessionDir, 'responses.jsonl'),
+    JSON.stringify({ seq: 8, body: { text: '中文🎉'.repeat(225000) } }) + '\n');
+  const opts = { limit: 4, since: null, stampCheckpointTs: true };
+  const { computeColdBundle } = await import('../server/lib/v2/meta-rows.js');
+  const expected = await computeColdBundle(sessionDir, opts);
+  assert.ok(expected.native.respPayloads.some(raw => Buffer.byteLength(raw) > 2 ** 21));
+  const actual = await readInWorker(sessionDir, opts, new AbortController().signal);
+  assert.deepEqual(actual, expected);
+});
+it('discards a request-local replay if the journal changed after the seed', async () => {
+  const { sessionDir } = await buildGrowingMainSession({ entries: 8 });
+  const { iterateV2Items } = await import('../server/lib/v2/adapter.js');
+  const snapshots = new Map();
+  assert.ok([...iterateV2Items(sessionDir, { descriptorOnly: true, snapshots })].length);
+  assert.equal(snapshots.size, 1);
+  writeFileSync(join(sessionDir, 'journal.jsonl'), '{"ph":"meta","wireFormat":2}\n');
+  assert.deepEqual([...iterateV2Items(sessionDir, { snapshots })], []);
+  assert.equal(snapshots.size, 0);
 });

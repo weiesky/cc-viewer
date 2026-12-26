@@ -70,7 +70,14 @@ for (const dir of ['dist/voice-packs/default/', 'dist/voice-packs/sanguo/']) {
   if (missing.length) fail(`dist/index.html references assets missing from the tarball: ${missing.join(', ')}`);
 }
 
-const stable = files.filter((f) => !f.startsWith('dist/assets/'));
+// Platform artifacts vary across source and release builds. Verify exactly
+// the staged, allowlisted helpers separately from the portable manifest.
+const helpers = JSON.parse(readFileSync(join(APP_DIR, 'package.json'), 'utf8')).files
+  .filter(f => f.startsWith('native/') && existsSync(join(APP_DIR, f))).sort();
+const shipped = files.filter(f => f.startsWith('native/')).sort();
+if (JSON.stringify(shipped) !== JSON.stringify(helpers)) fail('native helpers differ from staged files');
+if (process.env.CCV_REQUIRE_NATIVE === '1' && !helpers.length) fail('native helper required');
+const stable = files.filter(f => !f.startsWith('dist/assets/') && !f.startsWith('native/'));
 
 if (writeMode) {
   writeFileSync(BASELINE, JSON.stringify(stable, null, 2) + '\n');

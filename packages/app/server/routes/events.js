@@ -8,8 +8,10 @@ import { migrationStatus } from '../lib/v2/migrate-prompt.js';
 import { reportSwallowed } from '../lib/error-report.js';
 import { sseHead, sseWrite, needsDrain, wireEnd, awaitWireDrain, isWireV3Enabled } from '../lib/wire-compress.js';
 import { scopeKeyForProducer } from '../lib/scope-router.js';
+import { validateSource } from '../lib/v2/read-boundary.js';
+import { framePayloads } from '../lib/v2/cold-frames.js';
 import { readV2ColdBundle } from '../lib/v2/meta-rows.js';
-import { readV2SingleEntry, readV2ShardEntries, isV2SessionDir } from '../lib/v2/adapter.js';
+import { readV2ShardEntries, isV2SessionDir } from '../lib/v2/adapter.js';
 import { initialShardCursor } from '../lib/v2/shard-manager.js';
 import { createAttachBufferClient, flushAttachBuffer } from '../lib/attach-buffer.js';
 import { resolveSessionDirName, latestMainSessionDir } from '../lib/v2/session-select.js';
@@ -235,6 +237,7 @@ function _initialShardCursor(sourceDir) {
  */
 export async function serveEventStream(sink, params, deps) {
   const registrable = sink.registrable;
+  const coldRead = new AbortController();
   let closed = false;
   let pingTimer = null;
   // Attach buffer (2026-10): a stand-in client registered in deps.clients during
@@ -246,11 +249,12 @@ export async function serveEventStream(sink, params, deps) {
   let attachBufferClient = null;
   // Conv coverage of the v3 cold bundle (`native.convSeqs`), used to skip
   // replaying a v3_conv frame the bundle already carried. Stays null on the
-  // legacy wire or when the cold read fails → flush fails open (replays all).
+  // legacy wire. A failed v3 read closes the stream before the swap.
   let coldConvCoverage = null;
   const dispose = () => {
     if (closed) return;
     closed = true;
+    coldRead.abort();
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     const idx = deps.clients.indexOf(registrable);
     if (idx !== -1) deps.clients.splice(idx, 1);
@@ -265,17 +269,34 @@ export async function serveEventStream(sink, params, deps) {
   // disconnects mid-cold-load must still clear the pingTimer and never be pushed — the
   // previous tail-registration leaked the timer and pushed a dead res in that window.
   sink.onClose?.(dispose);
+  // Closing the individual stream forces a fresh attach on SSE and WS mux.
+  // Never commit a partial cold load or register a client with a missing tail.
+  const resync = () => {
+    dispose();
+    if (sink.alive() && registrable.end) wireEnd(registrable);
+    return { dispose };
+  };
 
   // Credit-based bulk write: a cold-load / replay producer must NOT dump a whole
   // multi-MB burst in one tick (the mux queue cap would 1011 the socket). Write one
   // frame, then — if the sink signaled pressure (write returned false, or the socket
   // is behind) — await drain before the next. Aborts on a dead sink. Mirrors the
   // legacy per-entry loop's contract below; resolves to awaitWireDrain on SSE.
+  let burstChars = 0;
   const writeBp = async (text) => {
-    if (!sink.alive()) return false;
+    if (!sink.alive() || attachBufferClient?.overflowed) return false;
     let ok;
     try { ok = sink.write(text); } catch (err) { reportSwallowed('events.cold-write', err); return false; }
-    if (!ok || sink.needsDrain()) await sink.awaitDrain();
+    // Fast sinks can keep an entire multi-tab burst in the microtask queue.
+    // Give timers and terminal I/O a turn even when drain never fires.
+    burstChars += text.length;
+    if (!ok || sink.needsDrain()) {
+      await sink.awaitDrain();
+      burstChars = 0;
+    } else if (burstChars >= 512 * 1024) {
+      await new Promise(resolve => setImmediate(resolve));
+      burstChars = 0;
+    }
     return sink.alive();
   };
 
@@ -389,17 +410,14 @@ export async function serveEventStream(sink, params, deps) {
   // below, so filterClientsByViewProject/Instance (and the launch reload's
   // project-viewer filter) deliver it exactly this connection's frames — no
   // cross-project / cross-instance / cross-session bleed.
-  if (!closed) {
+  if (!closed && !shardBeforeParam) {
     attachBufferClient = createAttachBufferClient({
       project: viewedProject || undefined,
       instance: instanceParam || undefined,
       sid: sidParam || undefined,
       maxBytes: deps.attachBufferMaxBytes,
-      // Overflow = the cold-load window's increments are dropped, i.e. the original
-      // lost-render bug resurfaces for THIS connection. reportSwallowed is gated behind
-      // CCV_DEBUG, so it is invisible in production — log unconditionally, or the most
-      // likely residual failure of this fix would be undiagnosable.
-      onOverflow: (bytes) => console.warn(`[events] attach buffer overflowed at ${bytes} bytes; this connection may miss live updates until reconnect`),
+      // Make forced reconnects diagnosable even when CCV_DEBUG is off.
+      onOverflow: (bytes) => console.warn(`[events] attach buffer overflowed at ${bytes} bytes; closing stream for resync`),
     });
     deps.clients.push(attachBufferClient);
   }
@@ -566,11 +584,11 @@ export async function serveEventStream(sink, params, deps) {
         if (!sink.alive()) break;
         const out = enrichRawIfNeeded(raw);
         const body = out.includes('\n') ? out.replace(/\n/g, '') : out;
-        if (!(await writeBp(`event: load_chunk\ndata: [${body}]\n\n`))) break;
+        if (!(await writeBp(`event: load_chunk\ndata: [${body}]\n\n`))) return resync();
       }
     } catch (err) {
       reportSwallowed('events.shard-load', err, { sid: sidParam, shardBefore: shardBeforeParam });
-      try { sink.write(`event: load_start\ndata: ${JSON.stringify({ total: 0, incremental: false, shard: { partIndex: 0, oldestSeq: null, hasMore: false, prepend: true } })}\n\n`); } catch {}
+      return resync();
     }
     sink.write(`event: load_end\ndata: {}\n\n`);
     return;
@@ -668,7 +686,9 @@ export async function serveEventStream(sink, params, deps) {
       // one journal fold + one native read per (dir, window). `since` scopes
       // an incremental reconnect to the delta window (review P1-2) — the
       // client upserts those rows instead of resetting the list.
-      const { meta, native } = await readV2ColdBundle(src, {
+      const { meta, native, mainAgentRing, sources } = await readV2ColdBundle(src, {
+        signal: coldRead.signal,
+        stream: true,
         limit: useLimit ? effectiveLimit : 0,
         since: useIncremental ? sinceParam : null,
         // Stamp the positional ts seed onto the window's first mainAgent row so the prompt nav
@@ -677,11 +697,9 @@ export async function serveEventStream(sink, params, deps) {
       });
       // Conv coverage for the attach buffer flush: replayed v3_conv frames whose
       // seq the cold bundle already carried are skipped (client conv replay is
-      // not idempotent). On a read error this stays null → flush fails open.
+      // protected from duplicate delivery).
       coldConvCoverage = (native && native.convSeqs) || null;
-      // Build every payload BEFORE load_start so it can carry the exact byte
-      // total — the client renders a real received/total progress (the legacy
-      // wire's per-entry count-up has no per-frame granularity here).
+      // Both inline frames and deferred ranges carry exact UTF-16 lengths.
       const rowsPayload = JSON.stringify({ rows: meta.rows, totalCount: meta.totalCount, hasMore: meta.hasMore, oldestTs: meta.oldestTimestamp, incremental: !!useIncremental });
       let v3Bytes = rowsPayload.length;
       for (const p of native.convPayloads) v3Bytes += p.length;
@@ -694,27 +712,36 @@ export async function serveEventStream(sink, params, deps) {
         loadStartData.hasMore = !!meta.hasMore;
         loadStartData.oldestTs = meta.oldestTimestamp || '';
       }
-      if (_coldShardCursor) loadStartData.shard = _coldShardCursor;
-      if (!(await writeBp(`event: load_start\ndata: ${JSON.stringify(loadStartData)}\n\n`))) { /* sink gone mid-load */ }
-      else if (!(await writeBp(`event: v2_requests\ndata: ${rowsPayload}\n\n`))) { /* sink gone mid-load */ }
-      else {
-        let aborted = false;
-        for (const payload of native.convPayloads) { if (!(await writeBp(`event: v3_conv\ndata: ${payload}\n\n`))) { aborted = true; break; } }
-        for (const payload of (!aborted ? native.respPayloads : [])) { if (!(await writeBp(`event: v3_resp\ndata: ${payload}\n\n`))) break; }
+      const cursor = _initialShardCursor(src);
+      if (cursor) {
+        // The shard cursor belongs to the leader. Teammate seqs are local.
+        let oldest = Infinity;
+        for (const row of meta.rows) {
+          if (row.sessionId === cursor.sid && row.seq > 0) oldest = Math.min(oldest, row.seq);
+        }
+        if (Number.isFinite(oldest)) cursor.oldestSeq = oldest;
+        else if (meta.leaderNextSeq > cursor.oldestSeq) cursor.oldestSeq = meta.leaderNextSeq;
+        loadStartData.shard = cursor;
       }
-      // kv-cache / context_window sources: rebuild the newest completed
-      // mainAgent rows. Depth 3 mirrors the legacy scan-ring fallback (review
-      // P2-e): the newest main may lack usage/cached-content or be a
-      // synthesis-gated orphan — earlier candidates then provide the values.
-      const mains = meta.rows.filter((r) => r.mainAgent && !r.inProgress).slice(-3);
-      for (const m of mains) {
-        if (!sink.alive()) break;
-        const detail = await readV2SingleEntry(src, { seq: m.seq, sessionId: m.sessionId });
-        if (detail && detail.entry) mainAgentRawRing.push(detail.entry);
+      if (!await writeBp(`event: load_start\ndata: ${JSON.stringify(loadStartData)}\n\n`)) return resync();
+      if (!await writeBp(`event: v2_requests\ndata: ${rowsPayload}\n\n`)) return resync();
+      for (const payload of framePayloads(native.convPayloads)) {
+        if (!await writeBp(`event: v3_conv\ndata: ${payload}\n\n`)) return resync();
       }
-    } catch (err) { reportSwallowed('sse.v2_requests', err); }
+      for (const payload of framePayloads(native.respPayloads)) {
+        if (!await writeBp(`event: v3_resp\ndata: ${payload}\n\n`)) return resync();
+      }
+      // A rotation during a backpressured transfer invalidates the batch.
+      for (const source of sources) validateSource(source);
+      mainAgentRawRing.push(...mainAgentRing);
+    } catch (err) {
+      if (closed) return { dispose };
+      reportSwallowed('sse.v2_requests', err);
+      return resync();
+    }
   }
 
+  if (closed || !sink.alive() || attachBufferClient?.overflowed) return resync();
   sink.write(`event: load_end\ndata: {}\n\n`);
 
   // S10a: v2 sources no longer invoke onScan (the two-pass window never
@@ -825,9 +852,10 @@ export async function serveEventStream(sink, params, deps) {
         removeProxy();
         deps.clients.push(registrable);
       },
-      removeProxy);                          // onAbort (dead sink / write error): never leak the proxy
+      resync);                               // abort a broken replay, including overflow during drain
   }
   attachBufferClient = null;
+  if (closed) return { dispose };
 
   // 任务清单快照补推：内存态不在冷加载数据里，页面刷新/重连后横条要等下一次
   // 任务事件才恢复 —— 连接建立即推一份当前快照（空列表也推，清掉客户端残留）。

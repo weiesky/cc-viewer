@@ -1,0 +1,52 @@
+name: Native index
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - native/ccv-index/**
+      - packages/app/server/lib/v2/**
+      - packages/app/test/v2-native-index.test.js
+      - scripts/*native.mjs
+      - .github/workflows/native-index.yml
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+          - os: macos-15-intel
+            platform: darwin-x64
+          - os: windows-2025
+            platform: win32-x64
+          - os: ubuntu-22.04
+            platform: linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: cargo test --locked --manifest-path native/ccv-index/Cargo.toml
+      - run: pnpm run build:native
+      - run: node --test --test-force-exit packages/app/test/v2-native-index.test.js packages/app/test/v2-cold-worker.test.js packages/app/test/v2-meta-rows-seed.test.js
+        env:
+          CCV_REQUIRE_NATIVE: '1'
+          CCV_LOG_DIR: tmp
+      - run: node scripts/check-native.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: index-${{ matrix.platform }}
+          path: packages/app/native/
+          if-no-files-found: error

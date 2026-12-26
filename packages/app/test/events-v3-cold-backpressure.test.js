@@ -115,6 +115,25 @@ describe('events v3 cold-load backpressure (writeBp)', { concurrency: false }, (
     assert.ok(text.indexOf('event: load_end') === text.lastIndexOf('event: load_end'), 'single load_end');
   });
 
+  it('yields after a large frame even without socket pressure', async () => {
+    const entry = mainAgentEntry('2026-06-06T01:00:00.000Z', 111);
+    entry.body.messages[0].content = '文'.repeat(600000);
+    await seedV2([entry]);
+    const { sink } = makeControlledSink();
+    let yielded = false, seenAtEnd = false;
+    sink.write = text => {
+      if (text.startsWith('event: v3_conv') && text.length > 512 * 1024) {
+        setImmediate(() => { yielded = true; });
+      }
+      if (text.startsWith('event: load_end')) seenAtEnd = yielded;
+      return true;
+    };
+    const params = eventsMod.paramsFromParsedUrl({ searchParams: new URLSearchParams('limit=400') });
+    const { dispose } = await eventsMod.serveEventStream(sink, params, depsBase());
+    dispose();
+    assert.ok(seenAtEnd);
+  });
+
   it('aborts further v3 writes once the sink dies mid-load (no throw, no more writes)', async () => {
     await seedV2([mainAgentEntry('2026-06-06T01:00:00.000Z', 111)]);
     const { sink, written, state } = makeControlledSink();

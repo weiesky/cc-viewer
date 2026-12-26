@@ -50,6 +50,10 @@
     "findcc.js",
     "interceptor.js",
     "server/",
+    "native/darwin-arm64/ccv-index",
+    "native/darwin-x64/ccv-index",
+    "native/linux-x64/ccv-index",
+    "native/win32-x64/ccv-index.exe",
     "plugins/",
     "concepts/",
     "ultraAgents/"

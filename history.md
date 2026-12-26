@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- fix(server+web): Keep a consistent history boundary while sessions grow or rotate, recover the correct messages on late completion, and prevent gaps when paging across shards. Stream large v3 histories under backpressure and reconnect on an interrupted replay.
+
+- perf(server): Reuse cold session replay, assemble recent main-agent details in one pass and release large payloads after delivery. Add opt-in worker execution and a read-only Rust snapshot index with a JavaScript fallback.
+
 - fix(web): Avoid workspace-wide style recalculation when opening and scrolling Markdown files with many code blocks in long conversations.
 
 - feat(server+web): Configure automatic compaction in the settings gear by percentage (default 90%) or token count (K). The server enforces the threshold for Claude Code SDK and PTY sessions. Resume interrupted work only after confirmed forced compaction. Manual and reminder-based compactions do not auto-resume.

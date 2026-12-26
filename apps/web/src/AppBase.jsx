@@ -1736,11 +1736,13 @@ class AppBase extends React.Component {
     this._shardTargetIsLocal = capturedIsLocal;
     this._commitChannel(capturedIsLocal ? null : capturedChannel, { shardLoading: true });
 
+    // An interrupted page must be retried from its original cursor.
+    let nextCursor = null;
     es.addEventListener('load_start', (event) => {
       try {
         const data = JSON.parse(event.data);
         if (data.shard && typeof data.shard === 'object') {
-          targetVm.shards = {
+          nextCursor = {
             hasMore: !!data.shard.hasMore,
             oldestSeq: (typeof data.shard.oldestSeq === 'number' && data.shard.oldestSeq > 0) ? data.shard.oldestSeq : null,
             partIndex: data.shard.partIndex || 0,
@@ -1773,6 +1775,7 @@ class AppBase extends React.Component {
         this._commitChannel(capturedIsLocal ? null : capturedChannel, { shardLoading: false });
         return;
       }
+      if (nextCursor) targetVm.shards = nextCursor;
       this._runShardPrependIngest(entries, capturedIsLocal ? null : capturedChannel)
         .catch((err) => reportSwallowed('sse.shard-ingest-outer', err));
     });

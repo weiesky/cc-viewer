@@ -44,3 +44,6 @@ claude-code-*.cli.js
 system_prompt/
 # Working analysis documents (session artifacts, not deliverables)
 code-rot-analysis.md
+
+/native/ccv-index/target/
+/packages/app/native/

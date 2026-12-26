@@ -157,3 +157,16 @@ describe('windowed read coalescing (S10b)', () => {
     assert.equal(_v2WindowStatsForTest().materializeRuns, 2, 'live-attach ran fresh, ignored the cache');
   });
 });
+
+it('coalesces without retaining cold bundles and evicts by weight and idle expiry', async () => {
+  const cold = new SingleFlight({ ttlMs: 0 });
+  const a = cold.run('a', () => 1);
+  assert.equal(cold.run('a', () => 2), a);
+  await a;
+  assert.equal(cold._statsForTest().cacheSize, 0);
+  const cache = new SingleFlight({ ttlMs: 20, maxBytes: 10, maxItemBytes: 8, weight: v => v });
+  for (const v of [5, 6, 11]) await cache.run(v, () => v);
+  assert.equal(cache._statsForTest().cacheSize, 1);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(cache._statsForTest().cacheSize, 0);
+});

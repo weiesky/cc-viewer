@@ -14,14 +14,15 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { messageFingerprint, normalizeMsgForEquality } from '@ccv/core/session-boundary';
 import { isSupportedWireFormat } from './layout.js';
+import { matchesRequest } from './read-boundary.js';
 import { iterateJsonlLines } from './jsonl-read.js';
 
 /** Parse a JSONL file tolerating a truncated tail line (spec §14). Streams
  *  line-by-line (issue #129): a file past Node's ~512MiB string cap must not
  *  throw ERR_STRING_TOO_LONG out of the whole read path. */
-export function readJsonlTolerant(path) {
+export function readJsonlTolerant(path, options) {
   const out = [];
-  for (const t of iterateJsonlLines(path)) {
+  for (const t of iterateJsonlLines(path, options)) {
     try { out.push(JSON.parse(t)); } catch { /* truncated tail — drop */ }
   }
   return out;
@@ -64,9 +65,10 @@ export function readSession(projectDir, sessionId, sessionsDirName = 'sessions',
   if (!isSupportedWireFormat(wireFormat)) return unsupportedOf(wireFormat);
   const reqs = new Map();
   const dones = new Map();
-  for (const line of readJsonlTolerant(join(dir, 'journal.jsonl'))) {
+  for (const line of readJsonlTolerant(join(dir, 'journal.jsonl'), { source: opts.source?.journal })) {
     if (beforeSeq != null && typeof line.seq === 'number' && line.seq >= beforeSeq) continue;
-    if (line.ph === 'req') reqs.set(line.seq, line);
+    if (line.seq < opts.source?.range?.firstSeq) continue;
+    if (line.ph === 'req' && (!opts.source || !reqs.has(line.seq))) reqs.set(line.seq, line);
     else if (line.ph === 'done' && !dones.has(line.seq)) dones.set(line.seq, line);
     else if (line.ph === 'meta' && typeof line.wireFormat === 'number') {
       // Journal sentinel wins over meta.json (per-file self-description).
@@ -76,7 +78,17 @@ export function readSession(projectDir, sessionId, sessionsDirName = 'sessions',
   }
   const convEvents = new Map();
   const convRoot = join(dir, 'conversations');
-  if (existsSync(convRoot)) {
+  if (opts.source) {
+    for (const { key, epochs } of opts.source.channels) {
+      const events = [];
+      for (const source of epochs) {
+        for (const event of readJsonlTolerant(source.path, { source, ...opts.source.range?.conv })) {
+          if (matchesRequest(reqs.get(event?.seq), event, key, source.epoch)) events.push(event);
+        }
+      }
+      convEvents.set(key, events.sort((a, b) => a.seq - b.seq));
+    }
+  } else if (existsSync(convRoot)) {
     for (const entry of readdirSync(convRoot, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       const events = [];

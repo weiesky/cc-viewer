@@ -39,6 +39,10 @@ const APP_PAYLOAD = [
   'LICENSE.md',
 ];
 
+// A platform-specific helper is optional even in production builds.
+const helper = `native/${process.platform}-${process.arch}/ccv-index${process.platform === 'win32' ? '.exe' : ''}`;
+if (existsSync(join(APP_PKG, helper))) APP_PAYLOAD.push(helper);
+
 // 1. Run the app assemble first: it copies apps/web/dist → packages/app/dist
 //    and has its own freshness guards (fails loudly on a stale/missing web
 //    build). Inherit stdio so its output surfaces in the build log.

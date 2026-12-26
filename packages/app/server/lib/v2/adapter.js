@@ -40,6 +40,11 @@ import { blobPath, isSupportedWireFormat, shardReadRoot } from './layout.js';
 import { SingleFlight } from './singleflight.js';
 import { listV2Sessions } from './session-list.js';
 import { readShardCuts } from './shard-manager.js';
+import { captureSource, validateSource, changed } from './read-boundary.js';
+import { frozenPlan } from './frozen-index.js';
+import { UnorderedReplay } from './ordered-replay.js';
+import { isDeepStrictEqual } from 'node:util';
+import { channel } from 'node:diagnostics_channel';
 
 // Same stamping rules as the v1 interceptor (KEEP IN SYNC: server/interceptor.js
 // requestEntry construction) — recomputed from the journal's url, not from kind,
@@ -61,19 +66,26 @@ export function isV2SessionDir(p) {
 /** responses.jsonl folded by seq (first line wins, mirroring §14 done-folding).
  *  Values stay RAW strings — parsed one at a time at yield to keep peak memory
  *  at "one response", not "all responses" (plan F16). */
-function readResponsesRaw(sessionDir) {
+function readResponsesRaw(sessionDir, source, reqs, include) {
   const bySeq = new Map();
   const p = join(sessionDir, 'responses.jsonl');
   try {
     // streamed line-by-line (issue #129): responses.jsonl is the most likely
     // file to outgrow Node's string cap (full response bodies, one per request)
-    for (const t of iterateJsonlLines(p)) {
-      const m = t.match(/"seq":\s*(\d+)/);
-      if (!m) continue;
-      const seq = Number(m[1]);
-      if (!bySeq.has(seq)) bySeq.set(seq, t);
+    for (const t of iterateJsonlLines(p, { source: source?.responses, ...source?.range?.responses })) {
+      if (source) {
+        let response;
+        try { response = JSON.parse(t); } catch { continue; } // ignore a torn tail
+        const req = reqs.get(response?.seq);
+        if (!req || !include(req.seq) || (req.rid && response.rid && req.rid !== response.rid)) continue;
+        if (!bySeq.has(req.seq)) bySeq.set(req.seq, t);
+      } else {
+        const m = t.match(/"seq":\s*(\d+)/);
+        if (m && !bySeq.has(Number(m[1]))) bySeq.set(Number(m[1]), t);
+      }
     }
   } catch (err) {
+    if (source) throw err;
     reportSwallowed('v2-read.responses-read-failed', err);
   }
   return bySeq;
@@ -623,6 +635,25 @@ export class SessionSynthesizer {
   }
 }
 
+// Only reuse a parsed generation between seed and classification. A writer
+// can append or rotate while the descriptor iterator yields to the loop.
+function replayGeneration(dir) {
+  try {
+    const files = ['meta.json', 'journal.jsonl'];
+    const root = join(dir, 'conversations');
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      for (const f of readdirSync(join(root, entry.name))) {
+        if (/^e\d+\.jsonl$/.test(f)) files.push(join('conversations', entry.name, f));
+      }
+    }
+    return JSON.stringify(files.map(file => {
+      const { dev, ino, size, mtimeNs, ctimeNs } = statSync(join(dir, file), { bigint: true });
+      return [file, String(dev), String(ino), String(size), String(mtimeNs), String(ctimeNs)];
+    }));
+  } catch { return null; } // Missing or rotating inputs must bypass reuse.
+}
+
 /**
  * Cold generator over ONE session dir: yields items (see SessionSynthesizer)
  * in seq order — the eager feeding of the shared synthesis engine.
@@ -651,10 +682,21 @@ function* iterateSessionItems(sessionDir, opts = {}) {
     sessionId = shardRoot.sessionId;
   }
   const beforeSeq = (typeof opts.beforeSeq === 'number' && opts.beforeSeq > 0) ? opts.beforeSeq : null;
+  const source = opts.sources?.find(s => s.dir === sessionDir);
   let session;
   try {
-    session = readSession(projectDir, sessionId, sessionsDirName, { beforeSeq });
+    // A single cold read may replay twice (seed then classification). Share
+    // parsed events only inside that request. Consumers mutate queues and done maps.
+    const snapshots = opts.snapshots;
+    const key = JSON.stringify([sessionDir, beforeSeq]);
+    const cached = snapshots?.get(key);
+    const generation = snapshots && (opts.descriptorOnly || cached) ? replayGeneration(sessionDir) : null;
+    snapshots?.delete(key);
+    session = generation && generation === cached?.generation
+      ? cached.session : readSession(projectDir, sessionId, sessionsDirName, { beforeSeq, source });
+    if (generation && opts.descriptorOnly) snapshots.set(key, { generation, session });
   } catch (err) {
+    if (source) throw err;
     // One unreadable session must degrade to "not rendered", never crash the
     // whole scan (issue #129: an oversized file crash-looped every startup).
     reportSwallowed('v2-read.session-read-failed', new Error(`${sessionId}: ${err.message}`));
@@ -674,15 +716,16 @@ function* iterateSessionItems(sessionDir, opts = {}) {
   // Eager seed: all conversation events, responses, and done lines are known
   // before any req is pumped — every gate then resolves exactly like the
   // historical whole-file read.
-  for (const [key, events] of session.convEvents) synth._conv(key).events = events;
-  const responses = readResponsesRaw(sessionDir);
+  for (const [key, events] of session.convEvents) synth._conv(key).events = opts.descriptorOnly && opts.snapshots ? events.slice() : events;
+  const responses = opts.descriptorOnly ? new Map() : readResponsesRaw(sessionDir, source, session.reqs,
+    seq => !opts.materialize || opts.materialize(synth.sessionId, seq));
   if (beforeSeq != null) {
     for (const seq of responses.keys()) {
       if (seq >= beforeSeq) responses.delete(seq);
     }
   }
   synth._responses = responses;
-  synth._dones = session.dones;
+  synth._dones = opts.descriptorOnly ? new Map() : session.dones;
   const seqs = [...session.reqs.keys()].sort((a, b) => a - b);
   for (const seq of seqs) {
     synth.ingestJournalLine(session.reqs.get(seq));
@@ -781,7 +824,7 @@ export function* iterateV2Items(sessionDir, opts = {}) {
   // A teammate session read directly renders itself (tagged via its own meta.
   // leader inside iterateSessionItems); only a LEADER pulls in siblings.
   if (!ownMeta || !ownMeta.leader) {
-    for (const tm of findTeammateSessionDirs(sessionDir, ownMeta && ownMeta.sessionId)) {
+    for (const tm of opts.sources?.slice(1) ?? findTeammateSessionDirs(sessionDir, ownMeta && ownMeta.sessionId)) {
       streams.push(iterateSessionItems(tm.dir, { ...opts, teammateOf: tm.leader }));
     }
   }
@@ -846,7 +889,16 @@ const itemKey = (sessionId, seq) => `${sessionId}\x00${seq}`;
 // level 2 shares the full-window Pass B materialization per (dir,limit,before)
 // — since-bearing (incremental) callers stream their own cheap Pass B instead.
 const _scanFlight = new SingleFlight({ ttlMs: 500 });
-const _windowFlight = new SingleFlight({ ttlMs: 500 });
+const _windowFlight = new SingleFlight({
+  ttlMs: 500, maxBytes: 32 << 20, maxItemBytes: 8 << 20,
+  weight(value) {
+    if (!value) return 0;
+    let chars = (value.entry?.length || 0) + (value.prevMain?.length || 0);
+    for (const raw of value.entries || []) chars += raw.length;
+    for (const raw of value.mainAgentRing || []) chars += raw.length;
+    return chars * 2;
+  },
+});
 const _windowStats = { scanRuns: 0, materializeRuns: 0 };
 export function _v2WindowStatsForTest(reset = false) {
   const snap = { ..._windowStats };
@@ -868,7 +920,7 @@ export async function scanV2Descriptors(sessionDir, opts = {}) {
   const ring = []; // newest ≤3 isMain descriptors, pre-dedup iteration order
   let nokey = 0;
   let n = 0;
-  for (const d of iterateV2Items(sessionDir, { descriptorOnly: true, beforeSeq: opts.beforeSeq })) {
+  for (const d of iterateV2Items(sessionDir, { descriptorOnly: true, beforeSeq: opts.beforeSeq, snapshots: opts.snapshots, sources: opts.sources })) {
     const key = d.ts && d.url ? `${d.ts}|${d.url}` : `__nokey_${nokey++}`;
     dedup.set(key, d);
     // Ring criterion is item.isMain (kind==='main' on a non-teammate session):
@@ -987,6 +1039,7 @@ function selectV2Window(scan, opts = {}) {
  *  the full-session scan of the same dir (different folds, different recs). */
 export async function computeV2Window(sessionDir, opts = {}) {
   const beforeSeq = (typeof opts.beforeSeq === 'number' && opts.beforeSeq > 0) ? opts.beforeSeq : 0;
+  if (opts.sources) return selectV2Window(await scanV2Descriptors(sessionDir, opts), opts);
   const scan = await _scanFlight.run(`scan:${sessionDir}|${beforeSeq}`, () => scanV2Descriptors(sessionDir, { beforeSeq: beforeSeq || undefined }), { cached: !!opts.cached });
   return selectV2Window(scan, opts);
 }
@@ -1003,7 +1056,7 @@ export async function computeV2Window(sessionDir, opts = {}) {
  * equivalent (algorithm review F6). `collect` mode fills a slot array in
  * Pass A output order instead: byte-identical to the historical single pass.
  */
-async function materializeV2Window(sessionDir, win, { collect = false, onEntry = null, promoteKeys = null, noBaselinePromotion = false } = {}) {
+async function materializeV2Window(sessionDir, win, { collect = false, onEntry = null, promoteKeys = null, noBaselinePromotion = false, sources, beforeSeq } = {}) {
   const memberIdx = new Map();
   win.members.forEach((d, i) => memberIdx.set(itemKey(d.sessionId, d.seq), i));
   const ringKeys = new Set(win.ring.map((d) => itemKey(d.sessionId, d.seq)));
@@ -1015,7 +1068,7 @@ async function materializeV2Window(sessionDir, win, { collect = false, onEntry =
   };
   let sentCount = 0;
   let n = 0;
-  for (const item of iterateV2Items(sessionDir, { materialize })) {
+  for (const item of iterateV2Items(sessionDir, { materialize, sources, beforeSeq })) {
     const k = itemKey(item.sessionId, item.seq);
     let raw = JSON.stringify(item.entry);
     // The ring keeps the UN-promoted raw — parity with the old onScan hook,
@@ -1119,8 +1172,8 @@ export async function readV2SingleEntry(sessionDir, opts = {}) {
   const seq = opts.seq;
   const sessionId = opts.sessionId || null;
   const key = `entry:${sessionDir}|${sessionId || ''}|${seq}`;
-  return _windowFlight.run(key, async () => {
-    const scan = await _scanFlight.run(`scan:${sessionDir}`, () => scanV2Descriptors(sessionDir), { cached: true });
+  const run = async () => {
+    const scan = opts.sources ? await scanV2Descriptors(sessionDir, { sources: opts.sources }) : await _scanFlight.run(`scan:${sessionDir}`, () => scanV2Descriptors(sessionDir), { cached: true });
     const recs = scan.recs;
     const idx = recs.findIndex((d) => d.seq === seq && (!sessionId || d.sessionId === sessionId));
     if (idx === -1) return null;
@@ -1132,11 +1185,12 @@ export async function readV2SingleEntry(sessionDir, opts = {}) {
     const members = prevMain ? [prevMain, target] : [target];
     const win = { members, ring: [], baselineKey: null };
     const promoteKeys = new Set(members.filter((d) => d.isMainDelta).map((d) => itemKey(d.sessionId, d.seq)));
-    const { slots } = await materializeV2Window(sessionDir, win, { collect: true, promoteKeys });
+    const { slots } = await materializeV2Window(sessionDir, win, { collect: true, promoteKeys, sources: opts.sources });
     const entry = slots[members.length - 1];
     if (entry === undefined) return null; // synthesis gate dropped it between passes
     return { entry, prevMain: prevMain ? (slots[0] ?? null) : null };
-  }, { cached: opts.cached !== false });
+  };
+  return opts.sources ? run() : _windowFlight.run(key, run, { cached: opts.cached !== false });
 }
 
 export async function readV2WindowedEntries(sessionDir, opts = {}) {
@@ -1150,33 +1204,72 @@ export async function readV2WindowedEntries(sessionDir, opts = {}) {
   // never share a flight/result (the seed rides on the window-start checkpoint's bytes).
   const key = `win:${sessionDir}|${opts.limit || 0}|${opts.before || ''}|${beforeSeq}|${opts.noBaselinePromotion ? 1 : 0}|${opts.stampCheckpointTs ? 1 : 0}`;
   return _windowFlight.run(key, async () => {
-    _windowStats.materializeRuns++;
     const win = await computeV2Window(sessionDir, opts);
-    const { slots, mainAgentRing } = await materializeV2Window(sessionDir, win, { collect: true, noBaselinePromotion: !!opts.noBaselinePromotion });
-    const entries = [];
-    for (let i = 0; i < slots.length; i++) {
-      if (slots[i] !== undefined) {
-        entries.push(slots[i]);
-      } else {
-        // Pass B synthesized a different member set than Pass A — both passes
-        // run the same gates, so a hole means the session changed between
-        // passes (live append) or a synthesis bug. Surface it; entry dropped.
-        reportSwallowed('v2-read.window-pass-divergence', new Error(`${basename(sessionDir)}: window slot ${i} not materialized`));
-      }
-    }
-    return {
-      entries,
-      hasMore: win.hasMore,
-      oldestTimestamp: win.oldestTimestamp,
-      // The DELIVERED window's oldest seq (win.members[0] is the tail-sliced
-      // window start, not the whole shard's min) — the cursor for "load
-      // earlier" must advance from the delivered edge, or a limit-truncated
-      // page would skip the shard's middle history.
-      oldestSeq: (win.members && win.members.length > 0 && typeof win.members[0].seq === 'number') ? win.members[0].seq : null,
-      totalCount: win.totalCount,
-      mainAgentRing,
-    };
+    return collectWindow(sessionDir, win, opts);
   }, { cached });
+}
+
+async function collectWindow(sessionDir, win, opts) {
+  _windowStats.materializeRuns++;
+  const { slots, mainAgentRing } = await materializeV2Window(sessionDir, win, {
+    collect: true, noBaselinePromotion: !!opts.noBaselinePromotion,
+    sources: opts.sources, beforeSeq: opts.beforeSeq,
+  });
+  const entries = [];
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i] !== undefined) {
+      entries.push(slots[i]);
+    } else if (opts.sources) {
+      throw changed();
+    } else {
+      // Pass B synthesized a different member set than Pass A — both passes
+      // run the same gates, so a hole means the session changed between
+      // passes (live append) or a synthesis bug. Surface it; entry dropped.
+      reportSwallowed('v2-read.window-pass-divergence', new Error(`${basename(sessionDir)}: window slot ${i} not materialized`));
+    }
+  }
+  return {
+    entries,
+    hasMore: win.hasMore,
+    oldestTimestamp: win.oldestTimestamp,
+    // The DELIVERED window's oldest seq (win.members[0] is the tail-sliced
+    // window start, not the whole shard's min) — the cursor for "load
+    // earlier" must advance from the delivered edge, or a limit-truncated
+    // page would skip the shard's middle history.
+    oldestSeq: (win.members && win.members.length > 0 && typeof win.members[0].seq === 'number') ? win.members[0].seq : null,
+    totalCount: win.totalCount,
+    mainAgentRing,
+  };
+}
+
+// Shard cursors are leader-local. A sibling's seq cannot advance this
+// cursor, and a page must use the same source generation in both passes.
+const shardMetrics = channel('ccv.cold');
+async function shardWindow(dir, beforeSeq, limit, cached, cutSeq) {
+  let meta;
+  try { meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')); } catch { /* legacy shard */ }
+  const source = captureSource(dir, meta);
+  const opts = { beforeSeq, limit, sources: [source], noBaselinePromotion: true };
+  const key = JSON.stringify(['shard', source, beforeSeq, limit]);
+  const win = await _windowFlight.run(key, async () => {
+    const scan = await computeV2Window(dir, opts);
+    return collectWindow(dir, scan, opts);
+  }, { cached: cached && source.mode === 'frozen' });
+  validateSource(source);
+  if (cutSeq && source.mode === 'frozen' && process.env.CCV_FROZEN_INDEX === 'shadow') {
+    try {
+      const { scan, range } = await frozenPlan(source, cutSeq, beforeSeq, limit,
+        () => new SessionSynthesizer(dir, { descriptorOnly: true, deferMs: 0 }));
+      const other = await collectWindow(dir, selectV2Window(scan, opts),
+        { ...opts, sources: [{ ...source, range }] });
+      shardMetrics.publish({ frozenShadowMatch: isDeepStrictEqual(win, other) });
+    } catch (err) {
+      if (!(err instanceof UnorderedReplay)) reportSwallowed('v2.frozen-shadow', err);
+      shardMetrics.publish({ frozenDeclined: true });
+    }
+    validateSource(source);
+  }
+  return win;
 }
 
 /**
@@ -1223,7 +1316,7 @@ export async function readV2ShardEntries(sessionDir, opts = {}) {
     // A shard page is a pure increment slice prepended onto the client's
     // baseline — baseline promotion would re-deliver the overlap and the
     // client renders it twice (same rule as the frozen branch below).
-    const win = await readV2WindowedEntries(sessionDir, { limit: opts.limit, beforeSeq, cached, noBaselinePromotion: true });
+    const win = await shardWindow(sessionDir, beforeSeq, opts.limit, cached);
     let activeOldestSeq = (typeof win.oldestSeq === 'number' && win.oldestSeq > 0) ? win.oldestSeq : null;
     if (activeOldestSeq == null) activeOldestSeq = newestCut > 0 ? newestCut + 1 : null;
     return {
@@ -1244,7 +1337,7 @@ export async function readV2ShardEntries(sessionDir, opts = {}) {
   const target = cuts[targetIdx];
   const prevCut = targetIdx > 0 ? cuts[targetIdx - 1].cutSeq : 0;
 
-  const win = await readV2WindowedEntries(target.dir, { limit: opts.limit, beforeSeq, cached, noBaselinePromotion: true });
+  const win = await shardWindow(target.dir, beforeSeq, opts.limit, cached, target.cutSeq);
   // Cursor for the NEXT older read: the DELIVERED window's oldest seq (the
   // tail-sliced window start), so a limit-truncated page advances from its own
   // edge. Falls back to just past the shard's start when the window is empty.
