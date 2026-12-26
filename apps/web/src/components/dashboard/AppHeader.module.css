@@ -874,22 +874,21 @@
 .projectTabDotIdle {
   background: var(--text-muted);
 }
-/* 切换中旋转圆环（替换状态点，见 AppHeader isSwitching）：空心环 + 缺口旋转，
-   与任务列表 HUD 的状态 dot 同一尺寸量级与配色语义（激活=主色、未激活=灰）。
-   恒 8px 占位，与 projectTabDot 一致，切换前后 tab 名不抖动。 */
+/* Keep the dot's 8px slot. The lighter quarter completes the track
+   in the same color as the active or background tab's spinning arc. */
 .projectTabRing,
 .projectTabRingActive {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 1.6px solid var(--text-muted);
-  border-top-color: transparent;
+  color: var(--text-muted);
+  border: 1.6px solid currentColor;
+  border-top-color: color-mix(in srgb, currentColor 45%, transparent);
   flex-shrink: 0;
   box-sizing: border-box;
 }
 .projectTabRingActive {
-  border-color: var(--color-primary);
-  border-top-color: transparent;
+  color: var(--color-primary);
 }
 .projectTabRingSpin {
   animation: ccvProjectTabRingSpin 0.7s linear infinite;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(web+electron): Give workspace tab loading indicators a continuous circular track in the tab's status color.
+
 - fix(web): Size standalone chat bubbles to the visible tool summary when a long command is truncated.
 
 - feat(web): Animate Kimi's blue dot, DeepSeek's whale, GLM's diagonal stroke and the complete Qwen logo during chat loading and streaming. Keep completed messages static and respect reduced motion for all four animations.
