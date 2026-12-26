@@ -1,0 +1,101 @@
+.scroller {
+  flex: 1;
+  min-width: 0;
+  overscroll-behavior: contain;
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font: 12px/18px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.scroller table {
+  width: 100%;
+  border-collapse: separate;
+}
+
+.scroller th,
+.scroller tr[data-index] td {
+  box-sizing: border-box;
+  padding: 5px 9px;
+  border-inline-end: 1px solid var(--border-secondary);
+  border-bottom: 1px solid var(--border-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  vertical-align: top;
+  user-select: text;
+}
+
+.scroller thead th {
+  background: var(--bg-base-alt);
+  color: var(--text-primary);
+  font-weight: 600;
+  padding-block: 8px;
+  border-color: var(--border-primary);
+}
+
+.scroller thead th span {
+  display: inline-block;
+  width: max-content;
+  max-width: 360px;
+}
+
+/* Let the sampled widths and header labels size the columns, not the
+   particular rows that happen to be mounted in the scrolling window. */
+.scroller tr[data-index] td {
+  max-width: 0;
+}
+
+.scroller th.index {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 1%;
+  min-width: 44px;
+  white-space: nowrap;
+  text-align: end;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  border-inline-end-color: var(--border-primary);
+  user-select: none;
+}
+
+.scroller tbody th.index {
+  background: var(--bg-elevated);
+}
+
+.scroller tr[data-index] td.number,
+.scroller th.number {
+  text-align: end;
+}
+
+.scroller td[data-odd] {
+  background: color-mix(in srgb, var(--bg-elevated) 55%, var(--bg-container));
+}
+
+.scroller tbody tr[data-index]:hover td {
+  background: var(--color-primary-bg-faint);
+}
+
+.scroller tbody tr:hover th.index {
+  color: var(--color-primary-light);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--bg-container));
+}
+
+.scroller thead tr[aria-current] th,
+.scroller tbody th.index[aria-current],
+.scroller tbody tr[data-index] th[aria-current] ~ td {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-container));
+}
+
+.unnamed {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.notice {
+  margin: auto;
+  padding: 20px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}

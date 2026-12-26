@@ -110,6 +110,64 @@
   margin-left: 8px;
 }
 
+.csvSize {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-inline: 4px 12px;
+}
+
+.csvModes {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-primary);
+  border-radius: 7px;
+  background: var(--bg-base-alt);
+}
+
+.csvModes button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: 12px/17px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.csvModes button:hover {
+  color: var(--text-primary);
+}
+
+.csvModes button[aria-pressed="true"] {
+  background: var(--bg-container);
+  box-shadow: 0 1px 3px var(--overlay-dark-light);
+  color: var(--color-primary-light);
+  font-weight: 600;
+}
+
+.csvModes button:focus-visible {
+  outline: 2px solid var(--color-primary);
+}
+
+@media (max-width: 640px) {
+  .csvSize,
+  .csvModes :global(.anticon) {
+    display: none;
+  }
+
+  .csvModes button {
+    padding-inline: 6px;
+  }
+}
+
 .closeBtn {
   display: flex;
   align-items: center;

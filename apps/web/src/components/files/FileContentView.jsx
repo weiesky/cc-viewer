@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
-import { DownloadOutlined, CopyOutlined, CameraOutlined } from '@ant-design/icons';
+import { DownloadOutlined, CopyOutlined, CameraOutlined, CodeOutlined, TableOutlined } from '@ant-design/icons';
 import { Modal, message } from 'antd';
 import { apiUrl, withViewParams, withTargetParams } from '../../utils/apiUrl';
 import { useMarkdownExport } from '../../hooks/useMarkdownExport';
 import { detectMdExtensions } from '../../utils/mdExtensionDetect';
 import { getPreviewKind, isDownloadOnlyPreview, isBinaryContentError } from '../../utils/previewKind.js';
 import UnsupportedFilePreview from '../viewers/UnsupportedFilePreview';
+import CsvPreview from '../viewers/CsvPreview';
+import { parseCsv } from '../../utils/csvPreview';
 import { reportSwallowed } from '../../utils/errorReport';
 import { handleStaleChunk } from '../../utils/lazyWithReload';
 import CodeMirror from '@uiw/react-codemirror';
@@ -353,6 +355,8 @@ const PdfPreview = lazy(() =>
 
 function FileContentViewImpl({
   filePath,
+  fileOpenId = 0,
+  csv,
   onClose,
   editorSession,
   scrollToLine,
@@ -383,6 +387,14 @@ function FileContentViewImpl({
   const readOnly = readOnlyProp || readOnlyEncoding?.path === filePath;
   const isMdFile = getPreviewKind(filePath) === 'markdown';
   const [viewMode, setViewMode] = useState(isMdFile ? 'markdown' : 'text');
+  // Only an explicit Source click opts out of the table for this opening.
+  // Selecting the same path again keeps currentContent, including unsaved edits.
+  const [csvSourceFor, setCsvSourceFor] = useState(null);
+  const showCsv = csv && csvSourceFor !== fileOpenId;
+  const csvTable = useMemo(() => showCsv && currentContent !== null ? parseCsv(currentContent) : null,
+    [showCsv, currentContent]);
+  const csvScroller = useRef(null);
+  const setCsvScroller = useCallback(el => { csvScroller.current = el; }, []);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   // MDX 编辑相关 state
   const [mdxFeatureEnabled] = useState(readMdxFeatureFlag);
@@ -433,7 +445,7 @@ function FileContentViewImpl({
 
   // 当前活跃 viewer 类型。snapshot 严格按 viewerType 匹配恢复，避免跨视图位置乱跳。
   // 注意：useMdxEditor 已含 viewMode 隐式条件（mdx 仅在 markdown 视图下激活）。
-  const viewerType = useMdxEditor ? 'mdx' : (useLegacyPreview ? 'markdown' : 'code');
+  const viewerType = showCsv ? 'csv' : useMdxEditor ? 'mdx' : (useLegacyPreview ? 'markdown' : 'code');
 
   // ── 文件详情 scroll 位置记忆（write/edit 触发 remount 时跨实例恢复）─────────────
   // 用 ref 镜像 filePath / 回调，避免 throttle 闭包读到陈旧值（filePath 跨文件时 setState
@@ -456,6 +468,9 @@ function FileContentViewImpl({
       if (pending) scrollMemoUpdateRef.current?.(pending);
     }, 100);
   }, []);
+  const handleCsvScroll = useCallback(({ currentTarget }) => {
+    reportScrollSnap({ path: filePath, viewerType: 'csv', top: currentTarget.scrollTop, left: currentTarget.scrollLeft });
+  }, [filePath, reportScrollSnap]);
   useEffect(() => {
     return () => {
       // unmount 时 flush 待发的 snapshot —— remount 实例靠它恢复。
@@ -617,21 +632,21 @@ function FileContentViewImpl({
 
   saveRef.current = doSave;
 
-  // MdxEditor 模式下补 Ctrl+S/Cmd+S 快捷键。
-  // CodeMirror 模式有自己的 keymap（L636-639 走 saveRef），不走这里；
-  // useMdxEditor 守卫避免双触发。MdxEditor contenteditable 不拦 Ctrl+S（已 grep 确认 lib 无内置 handler），
-  // document bubble 阶段监听足够；preventDefault 阻止浏览器原生「另存为」对话框。
+  // CodeMirror has its own save keymap. In a CSV preview only handle
+  // shortcuts inside this file view, never those of a different editor.
   useEffect(() => {
-    if (!useMdxEditor) return;
+    if (!useMdxEditor && !(showCsv && isDirty)) return;
+    const scope = showCsv ? containerRef.current : document;
+    if (!scope) return;
     const onKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
         saveRef.current?.();  // 内部已有 isDirty 守卫，不脏不发请求
       }
     };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [useMdxEditor]);
+    scope.addEventListener('keydown', onKeyDown);
+    return () => scope.removeEventListener('keydown', onKeyDown);
+  }, [useMdxEditor, showCsv, isDirty]);
 
   // 纵向滚动同步：CodeMirror 滚动时同步行号栏
   const scrollSyncExtension = useMemo(() =>
@@ -762,8 +777,12 @@ function FileContentViewImpl({
 
   // 滚动到指定行；若带 scrollToMatch（搜索结果的列区间），选中该匹配以高亮
   useEffect(() => {
-    if (scrollToLine && editorViewRef.current && !loading && content !== null) {
+    if (showCsv || !scrollToLine || loading || content === null) return;
+    // CodeMirror creates its view after the container mounts. Read the live
+    // view on the next frame, including when switching from a CSV table.
+    const frame = requestAnimationFrame(() => {
       const view = editorViewRef.current;
+      if (!view?.dom.isConnected) return;
       const lineNum = Math.min(scrollToLine, view.state.doc.lines);
       const line = view.state.doc.line(lineNum);
       if (scrollToMatch && Number.isInteger(scrollToMatch.start) && Number.isInteger(scrollToMatch.end)) {
@@ -778,8 +797,9 @@ function FileContentViewImpl({
           effects: EditorView.scrollIntoView(line.from, { y: 'start' }),
         });
       }
-    }
-  }, [scrollToLine, scrollToMatch, loading, content]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scrollToLine, scrollToMatch, loading, content, showCsv]);
 
   // 旧 marked 预览的 scroll 监听：记百分比（mermaid / 高亮异步渲染会撑高文档，
   // 用百分比比像素鲁棒）。content 变化 → markdown 重渲染 → 重新挂监听。
@@ -862,6 +882,13 @@ function FileContentViewImpl({
         } catch {
           // view destroyed mid-RAF — 静默忽略
         }
+      } else if (snap.viewerType === 'csv') {
+        const el = csvScroller.current;
+        if ((!el || el.scrollHeight < snap.top + el.clientHeight) && retries++ < 10) {
+          requestAnimationFrame(attempt);
+          return;
+        }
+        el?.scrollTo(snap.left, snap.top);
       } else if (snap.viewerType === 'markdown') {
         const el = markdownPreviewRef.current;
         if (!el || el.scrollHeight <= 0) {
@@ -938,13 +965,13 @@ function FileContentViewImpl({
 
   // 生成行号
   const lineNumbers = useMemo(() => {
-    if (lineCount <= 0) return null;
+    if (showCsv || lineCount <= 0) return null;
     const lines = [];
     for (let i = 1; i <= lineCount; i++) {
       lines.push(<div key={i} className={styles.lineNumRow}>{i}</div>);
     }
     return lines;
-  }, [lineCount]);
+  }, [lineCount, showCsv]);
 
   if (binaryFallback?.path === filePath) {
     return <UnsupportedFilePreview {...{ filePath, displayPath, onClose, project, instance }} kind="binary" contentDetected fileSize={binaryFallback.size} />;
@@ -968,6 +995,11 @@ function FileContentViewImpl({
           {readOnlyEncoding?.path === filePath && readOnlyEncoding.encoding && <span className={styles.fileSize} title={i18n('ui.filePreview.utf16ReadOnly')}>UTF-16</span>}
           {fileSize > 0 && (
             <span className={styles.fileSize}>{formatFileSize(fileSize)}</span>
+          )}
+          {csvTable?.header.length > 0 && (
+            <span className={styles.csvSize}>
+              {i18n('ui.filePreview.csv.size', { rows: csvTable.rows.length, columns: csvTable.header.length })}
+            </span>
           )}
         </div>
         <div className={styles.headerRight}>
@@ -1036,7 +1068,17 @@ function FileContentViewImpl({
               {viewMode === 'markdown' ? i18n('ui.viewText') : i18n('ui.viewMarkdown')}
             </button>
           )}
-          {!readOnly && <button
+          {csv && !loading && content !== null && (
+            <div className={styles.csvModes}>
+              <button type="button" aria-pressed={showCsv} onClick={() => setCsvSourceFor(null)}>
+                <TableOutlined aria-hidden="true" />{i18n('ui.filePreview.csv.table')}
+              </button>
+              <button type="button" aria-pressed={!showCsv} onClick={() => setCsvSourceFor(fileOpenId)}>
+                <CodeOutlined aria-hidden="true" />{i18n('ui.filePreview.csv.raw')}
+              </button>
+            </div>
+          )}
+          {!readOnly && (!showCsv || isDirty) && <button
             className={styles.saveBtn}
             onClick={doSave}
             disabled={!isDirty || saveStatus === 'saving'}
@@ -1075,14 +1117,18 @@ function FileContentViewImpl({
         {!loading && content !== null && useLegacyPreview && (
           <div ref={markdownPreviewRef} className={styles.markdownPreview} dangerouslySetInnerHTML={{ __html: renderMarkdown(isDirty ? currentContent : content) }} />
         )}
-        {!loading && content !== null && !(viewMode === 'markdown' && isMdFile) && (
+        {!loading && content !== null && showCsv && (
+          <CsvPreview key={fileOpenId} table={csvTable} filePath={filePath} line={scrollToLine}
+            scrollerRef={setCsvScroller} onScroll={handleCsvScroll} />
+        )}
+        {!loading && content !== null && !showCsv && !(viewMode === 'markdown' && isMdFile) && (
           <div className={styles.editorWrapper} ref={editorWrapperRef}>
             <div className={styles.lineNumCol} ref={lineNumRef}>
               {lineNumbers}
             </div>
             <div className={styles.editorCol}>
               <CodeMirror
-                value={content}
+                value={csv ? currentContent : content}
                 height="100%"
                 theme={editorTheme}
                 extensions={extensions}
@@ -1143,5 +1189,6 @@ export default function FileContentView(props) {
     );
   }
   if (isDownloadOnlyPreview(kind)) return <UnsupportedFilePreview key={props.filePath} {...props} kind={kind} />;
-  return <FileContentViewImpl {...props} />;
+  const csv = kind === 'csv' && !props.editorSession;
+  return <FileContentViewImpl key={csv ? props.filePath : undefined} {...props} csv={csv} />;
 }

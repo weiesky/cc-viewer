@@ -494,10 +494,11 @@ describe('fileIcons type-glyph system', () => {
   it('defines glyphs for the major non-code categories', () => {
     // Match the exact `key: (c) =>` glyph-factory shape so a renamed/removed
     // entry (e.g. `archive_REMOVED:`) cannot still satisfy a loose substring.
-    for (const key of ['code', 'markup', 'data', 'document', 'image', 'video', 'audio', 'archive', 'pdf', 'font', 'binary']) {
+    for (const key of ['code', 'markup', 'document', 'image', 'video', 'audio', 'archive', 'pdf', 'font', 'binary']) {
       assert.ok(FILE_ICONS.includes(`${key}: (c) =>`), `GLYPH missing ${key}`);
     }
-    // office takes (c, ext) for its sub-type badge, assert its exact shape too.
+    // Data and Office take the extension to distinguish spreadsheet glyphs.
+    assert.ok(FILE_ICONS.includes("data: (c, ext) => ext === 'csv'"), 'GLYPH missing CSV data variant');
     assert.ok(FILE_ICONS.includes('office: (c, ext) =>'), 'GLYPH missing office');
   });
   it('badge glyphs knock out against the surface color', () => {

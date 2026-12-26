@@ -436,6 +436,7 @@ class ChatView extends React.Component {
       currentFile: null,
       currentGitDiff: null,
       htmlPreviewFile: null,
+      fileOpenId: 0, // A new selection can target the same file. Keep its draft mounted.
       scrollToLine: null,
       scrollToMatch: null,
       // Refresh persistence: restore the search panel's open flag from localStorage,
@@ -5629,8 +5630,10 @@ class ChatView extends React.Component {
       return {
         currentFile: resolved,
         currentGitDiff: null,
+        fileOpenId: prev.fileOpenId + 1,
         // markdown codespan 的 `:N` 行号后缀(scrollToLine 管线同搜索跳行)
         scrollToLine: line || null,
+        scrollToMatch: null,
         gitChangesOpen: false,
         fileExplorerExpandedPaths: newSet,
       };
@@ -6545,7 +6548,10 @@ class ChatView extends React.Component {
               onClose={() => { this._setSearchOpen(false); this._setFileExplorerOpen(false); }}
               onFileClick={(path) => {
                 if (tryOpenWithSystem(path, 'file-explorer', { project: this.props.viewProject || this.props.projectName, instance: this.props.viewInstance })) return;
-                this.setState({ currentFile: path, currentGitDiff: null, scrollToLine: null, scrollToMatch: null });
+                this.setState(prev => ({
+                  currentFile: path, currentGitDiff: null, fileOpenId: prev.fileOpenId + 1,
+                  scrollToLine: null, scrollToMatch: null,
+                }));
               }}
               expandedPaths={this.state.fileExplorerExpandedPaths}
               onToggleExpand={this.handleToggleExpandPath}
@@ -6598,12 +6604,13 @@ class ChatView extends React.Component {
                   ancestors.forEach(p => newSet.add(p));
                   return {
                     currentFile: path,
+                    fileOpenId: prev.fileOpenId + 1,
                     scrollToLine: line || 1,
                     scrollToMatch: range || null,
                     currentGitDiff: null,
                     editorSessionId: null,
                     editorFilePath: null,
-                    fileVersion: 0,
+                    fileVersion: prev.currentFile === path ? prev.fileVersion : 0,
                     fileExplorerExpandedPaths: newSet,
                   };
                 }, () => {
@@ -6643,7 +6650,10 @@ class ChatView extends React.Component {
                 this.setState(prev => {
                   const newSet = new Set(prev.fileExplorerExpandedPaths);
                   ancestors.forEach(p => newSet.add(p));
-                  return { currentGitDiff: null, currentFile: resolvedPath, scrollToLine: null, scrollToMatch: null, gitChangesOpen: false, fileExplorerExpandedPaths: newSet };
+                  return {
+                    currentGitDiff: null, currentFile: resolvedPath, fileOpenId: prev.fileOpenId + 1,
+                    scrollToLine: null, scrollToMatch: null, gitChangesOpen: false, fileExplorerExpandedPaths: newSet,
+                  };
                 }, () => {
                   saveExpandedPaths(viewProject, this.state.fileExplorerExpandedPaths);
                 });
@@ -6690,6 +6700,7 @@ class ChatView extends React.Component {
                       return {
                         currentGitDiff: null,
                         currentFile: resolvedPath,
+                        fileOpenId: prev.fileOpenId + 1,
                         scrollToLine: line || 1,
                         scrollToMatch: null,
                         gitChangesOpen: false,
@@ -6726,6 +6737,7 @@ class ChatView extends React.Component {
                   <FileContentView
                     key={this.state.fileVersion}
                     filePath={this.state.currentFile}
+                    fileOpenId={this.state.fileOpenId}
                     scrollToLine={this.state.scrollToLine}
                     scrollToMatch={this.state.scrollToMatch}
                     project={this.props.viewProject || this.props.projectName}

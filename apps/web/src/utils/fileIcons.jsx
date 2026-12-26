@@ -26,7 +26,7 @@ const EXT_COLORS = {
   html: 'var(--file-icon-html)', htm: 'var(--file-icon-html)', xml: 'var(--file-icon-html)',
   css: 'var(--file-icon-css)', less: 'var(--file-icon-less)', scss: 'var(--file-icon-scss)', sass: 'var(--file-icon-scss)',
   json: 'var(--file-icon-json)', yml: 'var(--file-icon-yml)', yaml: 'var(--file-icon-yml)', toml: 'var(--file-icon-toml)',
-  md: 'var(--file-icon-md)', svg: 'var(--file-icon-svg)',
+  md: 'var(--file-icon-md)', svg: 'var(--file-icon-svg)', csv: 'var(--file-icon-office-excel)',
 };
 
 // Category fallback colors when an extension has no per-ext entry.
@@ -64,7 +64,9 @@ const GLYPH = {
       <polyline points="13 12 15 14.5 13 17" />
     </>
   ),
-  data: (c) => (
+  data: (c, ext) => ext === 'csv' ? (
+    <path d="M7 12h10v6H7zM7 15h10M11 12v6" strokeWidth="1.5" />
+  ) : (
     <>
       <path d="M10 12c-1 0-1 .8-1 1.6v1.2c0 .8-.4 1.2-1 1.2.6 0 1 .4 1 1.2v1.2c0 .8 0 1.6 1 1.6" />
       <path d="M14 12c1 0 1 .8 1 1.6v1.2c0 .8.4 1.2 1 1.2-.6 0-1 .4-1 1.2v1.2c0 .8 0 1.6-1 1.6" />

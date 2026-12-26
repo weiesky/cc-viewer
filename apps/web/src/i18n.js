@@ -7730,6 +7730,21 @@ const i18nData = {
   "ui.filePreview.utf16ReadOnly": {
     "zh": "UTF-16 文本以只读方式打开，保留原编码", "en": "UTF-16 text is read-only to preserve its original encoding", "zh-TW": "UTF-16 文字以唯讀方式開啟，保留原編碼", "ko": "원래 인코딩을 유지하기 위해 UTF-16 텍스트는 읽기 전용입니다", "ja": "元のエンコーディングを保持するため、UTF-16 テキストは読み取り専用です", "de": "UTF-16-Text ist schreibgeschützt, um die ursprüngliche Codierung zu erhalten", "es": "El texto UTF-16 es de solo lectura para conservar su codificación original", "fr": "Le texte UTF-16 est en lecture seule pour préserver son encodage d’origine", "it": "Il testo UTF-16 è di sola lettura per preservare la codifica originale", "da": "UTF-16-tekst er skrivebeskyttet for at bevare den oprindelige kodning", "pl": "Tekst UTF-16 jest tylko do odczytu, aby zachować oryginalne kodowanie", "ru": "Текст UTF-16 доступен только для чтения, чтобы сохранить исходную кодировку", "ar": "نص UTF-16 للقراءة فقط للحفاظ على ترميزه الأصلي", "no": "UTF-16-tekst er skrivebeskyttet for å bevare originalkodingen", "pt-BR": "O texto UTF-16 é somente leitura para preservar a codificação original", "th": "ข้อความ UTF-16 เป็นแบบอ่านอย่างเดียวเพื่อคงการเข้ารหัสเดิมไว้", "tr": "UTF-16 metni, özgün kodlamasını korumak için salt okunurdur", "uk": "Текст UTF-16 доступний лише для читання, щоб зберегти початкове кодування"
   },
+  "ui.filePreview.csv.table": {
+    "zh": "表格", "en": "Table", "zh-TW": "表格", "ko": "표", "ja": "表", "de": "Tabelle", "es": "Tabla", "fr": "Tableau", "it": "Tabella", "da": "Tabel", "pl": "Tabela", "ru": "Таблица", "ar": "جدول", "no": "Tabell", "pt-BR": "Tabela", "th": "ตาราง", "tr": "Tablo", "uk": "Таблиця"
+  },
+  "ui.filePreview.csv.raw": {
+    "zh": "原文", "en": "Source", "zh-TW": "原文", "ko": "원본", "ja": "原文", "de": "Quelltext", "es": "Fuente", "fr": "Source", "it": "Sorgente", "da": "Kilde", "pl": "Źródło", "ru": "Текст", "ar": "المصدر", "no": "Kilde", "pt-BR": "Fonte", "th": "ต้นฉบับ", "tr": "Kaynak", "uk": "Текст"
+  },
+  "ui.filePreview.csv.size": {
+    "zh": "{rows} 行 × {columns} 列", "en": "{rows} rows × {columns} columns", "zh-TW": "{rows} 列 × {columns} 欄", "ko": "{rows}행 × {columns}열", "ja": "{rows} 行 × {columns} 列", "de": "{rows} Zeilen × {columns} Spalten", "es": "{rows} filas × {columns} columnas", "fr": "{rows} lignes × {columns} colonnes", "it": "{rows} righe × {columns} colonne", "da": "{rows} rækker × {columns} kolonner", "pl": "Wiersze {rows} × Kolumny {columns}", "ru": "Строки {rows} × Столбцы {columns}", "ar": "{rows} صفوف × {columns} أعمدة", "no": "{rows} rader × {columns} kolonner", "pt-BR": "{rows} linhas × {columns} colunas", "th": "{rows} แถว × {columns} คอลัมน์", "tr": "{rows} satır × {columns} sütun", "uk": "Рядки {rows} × Стовпці {columns}"
+  },
+  "ui.filePreview.csv.empty": {
+    "zh": "文件为空", "en": "Empty file", "zh-TW": "檔案為空", "ko": "빈 파일", "ja": "空のファイルです", "de": "Leere Datei", "es": "Archivo vacío", "fr": "Fichier vide", "it": "File vuoto", "da": "Tom fil", "pl": "Pusty plik", "ru": "Пустой файл", "ar": "ملف فارغ", "no": "Tom fil", "pt-BR": "Arquivo vazio", "th": "ไฟล์ว่าง", "tr": "Boş dosya", "uk": "Порожній файл"
+  },
+  "ui.filePreview.csv.unavailable": {
+    "zh": "无法显示表格，请切换到原文查看。", "en": "Table preview unavailable. Switch to Source to view the file.", "zh-TW": "無法顯示表格，請切換至原文查看。", "ko": "표를 표시할 수 없습니다. 원본을 확인하세요.", "ja": "表を表示できません。原文に切り替えてください。", "de": "Tabelle nicht verfügbar. Zum Quelltext wechseln.", "es": "No se puede mostrar la tabla. Cambia a Fuente.", "fr": "Tableau indisponible. Passez à la vue Source.", "it": "Tabella non disponibile. Passa a Sorgente.", "da": "Kan ikke vise tabellen. Skift til Kilde.", "pl": "Nie można wyświetlić tabeli. Wybierz Źródło.", "ru": "Таблица недоступна. Перейдите на вкладку «Текст».", "ar": "تعذر عرض الجدول. انتقل إلى المصدر.", "no": "Kan ikke vise tabellen. Bytt til Kilde.", "pt-BR": "Tabela indisponível. Mude para Fonte.", "th": "แสดงตารางไม่ได้ โปรดสลับไปยังต้นฉบับ", "tr": "Tablo gösterilemiyor. Kaynak görünümüne geçin.", "uk": "Таблиця недоступна. Виберіть «Текст»."
+  },
   "ui.filePreview.subtitle.listView": {
     "zh": "列表", "en": "List", "zh-TW": "列表", "ko": "목록", "ja": "リスト", "de": "Liste", "es": "Lista", "fr": "Liste", "it": "Elenco", "da": "Liste", "pl": "Lista", "ru": "Список", "ar": "قائمة", "no": "Liste", "pt-BR": "Lista", "th": "รายการ", "tr": "Liste", "uk": "Список"
   },

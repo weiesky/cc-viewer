@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(web): Open CSV files in table mode by default, with a pinned header and row numbers. Search and line links highlight the matching record. Switch to source to edit the text or see the exact match. Terminal editor sessions still open in source mode.
+
 - fix(server+web): Keep a consistent history boundary while sessions grow or rotate, recover the correct messages on late completion, and prevent gaps when paging across shards. Stream large v3 histories under backpressure and reconnect on an interrupted replay.
 
 - perf(server): Reuse cold session replay, assemble recent main-agent details in one pass and release large payloads after delivery. Add opt-in worker execution and a read-only Rust snapshot index with a JavaScript fallback.
