@@ -1,5 +1,17 @@
 # cc-viewer
 
+## 1.9.55
+
+### Patch Changes
+
+- b1ae4a3: Use a human portrait for missing or broken user photos and a robot for unknown models. Both share the teammate entrance animation and support reduced motion.
+- 77e68a1: Reduce repeated history reads and retained memory. Add optional worker and native snapshot lookup paths with JavaScript fallback. Keep live updates consistent across cold loads, late completions and paged history. Stream large histories with bounded replay concurrency.
+- 5ba540e: Preview CSV files in a virtualized table with search, line links and a source editing mode. Animate Kimi, DeepSeek, GLM and Qwen logos during loading and streaming, respecting reduced motion.
+- f5e2b95: Remove excess space to the right of truncated tool summaries in standalone chat bubbles.
+- b1ae4a3: Show monochrome robot portraits for subagents in chat, active tasks and role filters. Search and planning agents have distinct silhouettes, and general agents keep a consistent robot for each spawn.
+- a43f7a1: Refresh all 17 teammate avatars with original animal portraits, a brief bounce and a sparkling ripple in each teammate's color. Preserve role assignments and respect reduced motion.
+- 42bcea8: Fill the gap in workspace tab loading rings with a lighter shade of the spinning arc.
+
 ## 1.9.54
 
 ### Patch Changes
