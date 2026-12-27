@@ -30,17 +30,35 @@ ignoredOptionalDependencies:
   - '@napi-rs/canvas'
 
 
-# Carried over from package.json "overrides" (npm). node-gyp@^12.1.0 is
-# load-bearing: electron-builder chains @electron/rebuild → node-gyp, and
-# node-gyp 11 cannot build on the VS2026 Windows CI image (see release.yml).
-# fast-uri@4.1.2 pins CVE-2026-13676 (carried from the pre-monorepo manifest).
+# electron-builder chains @electron/rebuild → node-gyp. Keep VS2026 support
+# and pin the version that carries the tar v8 compatibility patch below.
 overrides:
-  axios: ^1.16.1
+  axios: ^1.22.0
+  # Scope Undici upgrades to their consumers. Pi needs v8 and the OpenAI
+  # SDK accepts multiple majors through its optional peer dependency.
+  discord.js>undici: ^6.29.1
+  '@discordjs/rest>undici': ^6.29.1
+  node-gyp>undici: ^6.29.1
+  '@electron/get>undici': ^7.30.1
+  ws@8: ^8.23.0
+  form-data@4: ^4.0.6
+  follow-redirects@1: ^1.16.2
+  js-yaml@4: ^4.3.2
   qs: ^6.15.2
-  node-gyp: ^12.1.0
-  fast-uri: 4.1.2
+  node-gyp: 12.4.0
+  fast-uri: 4.2.3
+  '@anthropic-ai/claude-agent-sdk>@modelcontextprotocol/sdk': ^1.32.0
+  express>body-parser: ^2.4.0
+  express-rate-limit>ip-address: ^10.7.4
+  zod@4: ^4.6.6
+  proxy-addr@2: ^2.0.8
+  # The fixes for tar extraction require v8. Both build tools run under Node 22+.
+  app-builder-lib>tar: 8.2.1
+  node-gyp>tar: 8.2.1
 
 # 26.15.3 passes the P12 password when unlocking its temporary keychain.
 # Keep this patch until a replacement version passes verify:mac-keychain.
 patchedDependencies:
   app-builder-lib@26.15.3: patches/app-builder-lib@26.15.3.patch
+  # Backport the v13.2.0 header stream adapter without raising the Node floor.
+  node-gyp@12.4.0: patches/node-gyp@12.4.0.patch
