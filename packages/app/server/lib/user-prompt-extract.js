@@ -208,8 +208,11 @@ export function collectPromptsFromEvents(events, acc = {}) {
     for (const text of extractUserTexts(msgs)) {
       const flat = flattenPromptText(text);
       if (flat && !seen.has(flat)) {
-        seen.add(flat);
-        out.push(flat);
+        // A V8 sliced string can pin a multi-MiB message for a 100-unit
+        // preview. Copy only accepted previews, preserving lone surrogates.
+        const preview = Buffer.from(flat, 'utf16le').toString('utf16le');
+        seen.add(preview);
+        out.push(preview);
       }
     }
   }

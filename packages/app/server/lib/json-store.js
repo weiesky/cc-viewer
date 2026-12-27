@@ -106,13 +106,27 @@ function _resolveForMutation(data, file, strictCorrupt) {
  * Atomic write (tmp + renameSyncWithRetry). `mode` defaults to 0600 (the file may carry secrets);
  * pass `mode: false` to skip the permission bit entirely (non-secret stores under umask).
  * Serialization: `pretty` (2-space, the prefs convention) or compact.
+ * Optional validate() runs under a short exclusive lock before replacement.
+ * Throwing from it discards the temp file and leaves the old file intact.
  */
-export function writeJsonAtomic(file, data, { mode = 0o600, pretty = true } = {}) {
+export function writeJsonAtomic(file, data, { mode = 0o600, pretty = true, validate } = {}) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
   try {
     writeFileSync(tmp, pretty ? JSON.stringify(data, null, 2) : JSON.stringify(data), mode ? { mode } : undefined);
-    renameSyncWithRetry(tmp, file);
+    if (validate) {
+      const lock = lockPathFor(file);
+      // Other worker threads can own the same PID.
+      if (!_acquireLockSync(lock, { recoverOwnPid: false })) throw new Error(`Lock acquisition timeout: ${lock}`);
+      try {
+        validate();
+        renameSyncWithRetry(tmp, file);
+      } finally {
+        try { unlinkSync(lock); } catch (err) { reportSwallowed('json-store.lock-release', err); }
+      }
+    } else {
+      renameSyncWithRetry(tmp, file);
+    }
     if (mode) {
       // writeFileSync's mode only applies on creation; re-assert on a pre-existing file.
       try { chmodSync(file, mode); } catch { /* best-effort; non-POSIX or race */ }
@@ -169,7 +183,7 @@ function _readLockOwnerPid(path) {
   return null;
 }
 
-function _isLockStale(path, mtimeFallbackMs) {
+function _isLockStale(path, mtimeFallbackMs, recoverOwnPid) {
   const pid = _readLockOwnerPid(path);
   if (pid !== null) {
     if (pid === process.pid) {
@@ -177,7 +191,7 @@ function _isLockStale(path, mtimeFallbackMs) {
       // via the async flavor. An async holder (mutateJson / withJsonLock / mutatePrefs) is alive
       // and mid-critical-section right now — it yields the JS thread at every await, so this sync
       // caller can observe its lock; stealing it would let both writers commit and lose an update.
-      if (hasLiveDiskHolder(path)) return false;
+      if (!recoverOwnPid || hasLiveDiskHolder(path)) return false;
       return true;
     }
     return !_isPidAlive(pid);
@@ -204,7 +218,7 @@ function _blockingSleep(ms) {
 // this kernel exists to prevent). That reentrancy is a programming error, not a race to ride out:
 // throw so the caller fails loudly instead of corrupting state. Foreign-process contention still
 // degrades per the caller's timeout policy.
-function _acquireLockSync(lockPath, { deadline = 2000, retryMs = 25, staleThresholdMs = 5000 } = {}) {
+function _acquireLockSync(lockPath, { deadline = 2000, retryMs = 25, staleThresholdMs = 5000, recoverOwnPid = true } = {}) {
   if (hasLiveDiskHolder(lockPath)) {
     const err = new Error(`mutateJsonSync re-entered a lock held by this process's async flavor: ${lockPath}`);
     err.code = 'JSON_STORE_REENTRANT';
@@ -221,14 +235,14 @@ function _acquireLockSync(lockPath, { deadline = 2000, retryMs = 25, staleThresh
     } catch (err) {
       if (err?.code === 'EEXIST') {
         if (Date.now() < deadlineAt) {
-          if (_isLockStale(lockPath, staleThresholdMs)) {
+          if (_isLockStale(lockPath, staleThresholdMs, recoverOwnPid)) {
             try { unlinkSync(lockPath); } catch {}
             continue;
           }
           _blockingSleep(retryMs);
           continue;
         }
-        if (_isLockStale(lockPath, staleThresholdMs)) {
+        if (_isLockStale(lockPath, staleThresholdMs, recoverOwnPid)) {
           try { unlinkSync(lockPath); } catch {}
           continue;
         }

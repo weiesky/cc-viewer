@@ -29,7 +29,7 @@ const DEFAULT_MAX_LINE_BYTES = 0x1fffffe8;
  * without ever holding the whole file in one string.
  *
  * @param {string} path
- * @param {{maxLineBytes?: number, chunkBytes?: number, fd?: number, source?: object|null, endOffset?: number, startOffset?: number, onLine?: (offset: number, bytes: number) => void}} [opts] - test seams;
+ * @param {{maxLineBytes?: number, chunkBytes?: number, fd?: number, source?: object|null, endOffset?: number, startOffset?: number, onChunk?: (chunk: Buffer) => void, onLine?: (offset: number, bytes: number) => void}} [opts] - test seams;
  *   production callers use the defaults.
  * @yields {string} one trimmed non-empty line
  */
@@ -74,6 +74,7 @@ export function* iterateJsonlLines(path, opts = {}) {
       }
       pos += n;
       const view = chunk.subarray(0, n);
+      opts.onChunk?.(view); // borrowed until the next read
       let from = 0;
       while (from < n) {
         const nl = view.indexOf(10, from);

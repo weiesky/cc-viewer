@@ -16,11 +16,16 @@ function stamp(st) {
   };
 }
 
-function file(path) {
+function file(path, { skipNonFile = false } = {}) {
   const st = statSync(path, { bigint: true, throwIfNoEntry: false });
-  if (st && !st.isFile()) throw changed();
+  if (st && !st.isFile()) {
+    if (skipNonFile) return null;
+    throw changed();
+  }
   return st ? { path, ...stamp(st) } : null;
 }
+
+export { file as captureFile };
 
 function check(before, after, canGrow) {
   if (!before && !after) return;

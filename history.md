@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(stats): Stream session and proxy logs, verify appended records before reuse, and publish project statistics atomically. Route live updates to the viewed project and release preview data when the stats dialog closes.
+
 - feat(web): Reveal all four Bailing ribbons counterclockwise along the inner circle in 384ms after the iris disappears. Keep each contour fixed. Keep all five eye patterns spinning during collapse and fade red to monochrome in 160ms. Keep completed avatars monochrome and respect reduced motion.
 
 - feat(web): Give subagents six grayscale robot portraits with one-shot gestures, matching static task cards and role filters. Keep animal portraits for teammates.
