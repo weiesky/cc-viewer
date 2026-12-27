@@ -1,5 +1,12 @@
 # cc-viewer
 
+## 1.9.56
+
+### Patch Changes
+
+- 028a88e: Animate the DeepSeek, Kimi, Qwen, GLM and Bailing logos in multiple stages during chat. Bailing uses a color loading indicator and a monochrome streaming avatar. Completed messages keep a static logo.
+- 5054299: Stream large session logs in the stats worker, validate incremental updates and release unused project statistics.
+
 ## 1.9.55
 
 ### Patch Changes
