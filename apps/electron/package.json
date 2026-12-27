@@ -12,22 +12,22 @@
   },
   "dependencies": {
     "@ccv/core": "0.0.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@larksuiteoapi/node-sdk": "1.66.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@larksuiteoapi/node-sdk": "1.71.1",
     "@wecom/aibot-node-sdk": "1.0.7",
-    "adm-zip": "^0.6.0",
+    "adm-zip": "^0.6.1",
     "dingtalk-stream": "2.1.5",
-    "discord.js": "14.26.4",
+    "discord.js": "14.27.0",
     "node-pty": "^1.1.0",
-    "undici": "^7.22.0",
-    "ws": "^8.21.0",
+    "undici": "^7.30.1",
+    "ws": "^8.23.0",
     "yauzl": "^3.4.0"
   },
   "optionalDependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.91"
   },
   "devDependencies": {
-    "electron": "42.0.1",
+    "electron": "42.11.16",
     "electron-builder": "26.15.3"
   }
 }

@@ -1,5 +1,12 @@
 # cc-viewer
 
+## 1.9.57
+
+### Patch Changes
+
+- a74c295: Update Pi for the CLI and desktop app to pick up the Windows process launch fixes in cross-spawn. Refresh proxy-addr, Vite, tar and shell-quote to address critical dependency advisories.
+- a74c295: Update networking, archive and messaging dependencies for the CLI and desktop app. Refresh Electron, Markdown sanitization and optional MCP integrations to address high-severity dependency advisories.
+
 ## 1.9.56
 
 ### Patch Changes
