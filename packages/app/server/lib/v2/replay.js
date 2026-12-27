@@ -20,12 +20,20 @@ import { iterateJsonlLines } from './jsonl-read.js';
 /** Parse a JSONL file tolerating a truncated tail line (spec §14). Streams
  *  line-by-line (issue #129): a file past Node's ~512MiB string cap must not
  *  throw ERR_STRING_TOO_LONG out of the whole read path. */
-export function readJsonlTolerant(path, options) {
-  const out = [];
+export function* iterateJsonlTolerant(path, options) {
   for (const t of iterateJsonlLines(path, options)) {
-    try { out.push(JSON.parse(t)); } catch { /* truncated tail — drop */ }
+    let value;
+    try { value = JSON.parse(t); } catch (err) {
+      if (err instanceof SyntaxError) continue;
+      throw err;
+    }
+    yield value;
   }
-  return out;
+}
+
+/** Preserve the array API for replay callers that need multiple passes. */
+export function readJsonlTolerant(path, options) {
+  return Array.from(iterateJsonlTolerant(path, options));
 }
 
 /** List session DIRECTORY NAMES (not session ids) under LOG_DIR/<project>/sessions/

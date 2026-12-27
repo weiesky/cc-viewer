@@ -32,6 +32,7 @@ import DiffView from './DiffView';
 import ToolResultView, { ToolResultImage } from '../viewers/ToolResultView';
 
 import ChatImage from '../common/ChatImage';
+import InlineAvatarSvg from '../common/InlineAvatarSvg';
 import PortraitAvatar, { DefaultModelAvatar, UserAvatar } from '../common/PortraitAvatar';
 import styles from './ChatMessage.module.css';
 
@@ -94,8 +95,8 @@ const ModelAvatar = React.memo(function ModelAvatar({ modelInfo, streaming, anim
   const svgSource = (streaming && modelInfo?.svgAnimated) || modelInfo?.svg;
   if (svgSource) {
     return (
-      <div className={styles.avatar} style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }}
-        dangerouslySetInnerHTML={{ __html: svgSource }}
+      <InlineAvatarSvg className={styles.avatar} style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }}
+        svg={svgSource}
       />
     );
   }

@@ -47,9 +47,19 @@ describe('project stats — AppHeader hosts a full-screen Modal', () => {
   it('the old handler is renamed to a public openProjectStats opener that fetches the stats', () => {
     assert.ok(!APP_HEADER.includes('handleShowProjectStats'), 'old handler name gone');
     const opener = slice(APP_HEADER, 'openProjectStats = () => {', '\n  };');
-    assert.ok(opener.includes('this.setState({ projectStatsVisible: true, projectStatsLoading: true })'), 'open sets visible + loading');
+    assert.ok(opener.includes('this.setState({ projectStatsVisible: true, projectStatsLoading: true, projectStats: null })'), 'open sets visible + loading');
     assert.ok(opener.includes("/api/project-stats"), 'open fetches the stats endpoint');
     assert.ok(opener.includes('withViewParams'), 'view scoping preserved');
+  });
+
+  it('drops the full response and cancels stale loads on close, switch and unmount', () => {
+    const opener = slice(APP_HEADER, 'openProjectStats = () => {', '\n  };');
+    const close = slice(APP_HEADER, 'closeProjectStats = () => {', '\n  };');
+    assert.ok(opener.includes('projectStatsView(data)'));
+    assert.ok(opener.includes('!request.signal.aborted'));
+    assert.ok(close.includes('this._statsRequest?.abort()') && close.includes('projectStats: null'));
+    assert.ok(slice(APP_HEADER, 'componentDidUpdate(prevProps)', '\n  }').includes('this.closeProjectStats()'));
+    assert.ok(slice(APP_HEADER, 'componentWillUnmount()', '\n  }').includes('this._statsRequest?.abort()'));
   });
 
   it('projectStatsVisible drives an antd Modal (not a Drawer) with the full-screen geometry', () => {
@@ -60,7 +70,7 @@ describe('project stats — AppHeader hosts a full-screen Modal', () => {
     assert.ok(modalIdx > drawerIdx, 'nearest enclosing dialog tag is a Modal, not a Drawer');
     const modal = slice(APP_HEADER.slice(modalIdx), '<Modal', '</Modal>');
     for (const expected of [
-      'onCancel={() => this.setState({ projectStatsVisible: false })}',
+      'onCancel={this.closeProjectStats}',
       'footer={null}',
       'width="calc(100vw - 80px)"',
       'zIndex={1100}',

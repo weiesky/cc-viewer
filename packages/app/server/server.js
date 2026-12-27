@@ -470,16 +470,17 @@ let statsWorker = null;
 
 function startStatsWorker() {
   try {
-    statsWorker = new Worker(new URL('./lib/stats-worker.js', import.meta.url));
-    statsWorker.on('error', (err) => {
+    const worker = new Worker(new URL('./lib/stats-worker.js', import.meta.url));
+    statsWorker = worker;
+    worker.on('error', (err) => {
       console.error('[CC Viewer] Stats worker error:', err.message);
-      statsWorker = null;
+      if (statsWorker === worker) statsWorker = null;
     });
-    statsWorker.on('exit', (code) => {
+    worker.on('exit', (code) => {
       if (code !== 0) {
         console.error('[CC Viewer] Stats worker exited with code', code);
       }
-      statsWorker = null;
+      if (statsWorker === worker) statsWorker = null;
     });
     // 初始化：全量扫描当前项目
     if (_projectName && _logDir) {
@@ -490,34 +491,30 @@ function startStatsWorker() {
   }
 }
 
-function notifyStatsWorker(logFile) {
-  if (statsWorker && _projectName) {
-    statsWorker.postMessage({ type: 'update', logDir: LOG_DIR, projectName: _projectName, logFile });
-  }
+// Batch bursts from independent feeds without dropping the identities of
+// sessions whose conversation changed without a matching journal update.
+const pendingStats = new Map();
+function notifyStatsWorker(logFile, projectName = _projectName, delay = 100) {
+  if (!projectName) return;
+  const key = sanitizePathComponent(projectName);
+  const batch = pendingStats.get(key) || { files: new Set() };
+  batch.files.add(logFile);
+  // A live session should not wait for the longer proxy-only debounce.
+  if (batch.timer && batch.delay <= delay) return;
+  clearTimeout(batch.timer);
+  pendingStats.set(key, batch);
+  batch.delay = delay;
+  batch.timer = setTimeout(() => {
+    pendingStats.delete(key);
+    if (!statsWorker) startStatsWorker();
+    statsWorker?.postMessage({ type: 'update', logDir: LOG_DIR, projectName: key, logFile, logFiles: [...batch.files] });
+  }, delay);
+  batch.timer.unref?.();
 }
 
-// 供 proxy.js 在写入代理重试明细后通知 stats-worker 重扫聚合。
-// 单独 export 避免循环依赖（proxy.js 不能直接 import server.js 的 deps）。
-// Review P1 fix: one worker message per proxied LLM request made the worker
-// re-aggregate the whole project on EVERY request (O(N²) over a busy day —
-// the session-log path has the log-watcher debounce, the proxy path had
-// none). Trailing coalesce: the first notify schedules a flush, further
-// notifies within the window only update the pending file. unref() so a
-// pending flush never holds the process open on shutdown.
-const PROXY_STATS_DEBOUNCE_MS = 2000;
-let _proxyStatsFlushTimer = null;
-let _proxyStatsPendingFile = null;
+// Capture the binding now: a workspace switch can happen before the flush.
 export function notifyProxyStats(logFile) {
-  _proxyStatsPendingFile = logFile;
-  if (_proxyStatsFlushTimer) return;
-  _proxyStatsFlushTimer = setTimeout(() => {
-    _proxyStatsFlushTimer = null;
-    const pending = _proxyStatsPendingFile;
-    _proxyStatsPendingFile = null;
-    if (!statsWorker) startStatsWorker();
-    notifyStatsWorker(pending);
-  }, PROXY_STATS_DEBOUNCE_MS);
-  _proxyStatsFlushTimer.unref?.();
+  notifyStatsWorker(logFile, _projectName, 2000);
 }
 // Dependency inversion (review P2): server.js owns the statsWorker, so IT
 // registers the notify callback with the proxy-stats lib; proxy.js only emits
@@ -638,7 +635,7 @@ function _ensureProjectFeed(projectName) {
       getClaudePid,
       runParallelHook,
       // The stats worker's v2 units are session dirs (stats-worker.js v9).
-      notifyStatsWorker,
+      notifyStatsWorker: dir => notifyStatsWorker(dir, projectName),
       wireV3: WIRE_V3,
       project: projectName,
       clientFilter: _filterClientsByViewProject,
@@ -4487,6 +4484,8 @@ async function _doStop() {
     terminalWss.close();
     terminalWss = null;
   }
+  for (const batch of pendingStats.values()) clearTimeout(batch.timer);
+  pendingStats.clear();
   if (statsWorker) {
     statsWorker.terminate();
     statsWorker = null;

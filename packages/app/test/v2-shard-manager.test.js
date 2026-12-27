@@ -24,7 +24,9 @@
  */
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { Worker } from 'node:worker_threads';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 
@@ -404,4 +406,32 @@ describe('SHARD_PROMPT_THRESHOLD default', () => {
     const w = new V2Writer({ logDir: dir, project: 'proj', enabled: true, minFreeBytes: 0 });
     assert.equal(w._shardThresholdPrompts(), 2000);
   });
+});
+
+it('stats keep the active-shard accounting boundary across a live rotation', async t => {
+  const writer = newWriter();
+  const worker = new Worker(new URL('../server/lib/stats-worker.js', import.meta.url), {
+    execArgv: [], env: { HOME: dir, CCV_LOG_DIR: dir, CLAUDE_CONFIG_DIR: dir, TMPDIR: dir, CCV_INSTANCE_ID: '' },
+  });
+  t.after(() => worker.terminate());
+  const refresh = async () => {
+    const reply = once(worker, 'message', { signal: AbortSignal.timeout(10000) });
+    worker.postMessage({ type: 'update', logDir: dir, projectName: 'proj', logFile: sessionDirOf(SID) });
+    assert.equal((await reply)[0].type, 'update-done');
+    return JSON.parse(readFileSync(join(dir, 'proj', 'proj.json'), 'utf8'));
+  };
+  const msgs = [textMsg('user', 'first')];
+  fire(writer, mainEntry([...msgs]));
+  await writer.flush();
+  assert.equal((await refresh()).summary.requestCount, 1);
+  await fireTurns(writer, 3, msgs);
+  assert.ok(existsSync(shardPartsDir(sessionDirOf(SID))));
+  msgs.push(textMsg('assistant', 'answer'), textMsg('user', 'after rotation'));
+  fire(writer, mainEntry([...msgs]));
+  await writer.flush();
+  const stats = await refresh();
+  assert.equal(stats.summary.requestCount, 1);
+  assert.equal(stats.summary.input_tokens, 3);
+  assert.equal(stats.summary.output_tokens, 7);
+  assert.deepEqual(Object.values(stats.files)[0].preview, ['after rotation']);
 });

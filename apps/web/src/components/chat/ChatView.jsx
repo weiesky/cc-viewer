@@ -7,6 +7,7 @@ import FileExplorer from '../files/FileExplorer';
 import FileContentView from '../files/FileContentView';
 import ImageViewer from '../viewers/ImageViewer';
 import ImageLightbox from '../common/ImageLightbox';
+import InlineAvatarSvg from '../common/InlineAvatarSvg';
 import HtmlPreviewModal from '../common/HtmlPreviewModal';
 import { ImagePlaceholderIcon } from '../common/ImagePlaceholder';
 import GitChanges from '../git/GitChanges';
@@ -6252,11 +6253,11 @@ class ChatView extends React.Component {
     // Mount only for the request and its 500ms fade. Keep Claude's
     // dedicated orbit/shimmer sprites as the fallback.
     const spinnerModel = streamingModelInfo || modelInfo;
-    const spinnerSvg = spinnerModel?.provider !== 'Claude' && spinnerModel?.svgAnimated;
+    const spinnerSvg = spinnerModel?.provider !== 'Claude' && spinnerModel?.svgLoading;
     const spinnerNode = showSpinner ? (
       <div className={`${styles.streamingSpinnerWrap}${(!uiStreaming || streamingLiveItem) ? ' ' + styles.streamingSpinnerHidden : ''}`}>
         {spinnerSvg
-          ? <span className={styles.streamingLogo} aria-hidden="true" dangerouslySetInnerHTML={{ __html: spinnerSvg }} />
+          ? <InlineAvatarSvg as="span" className={styles.streamingLogo} aria-hidden="true" svg={spinnerSvg} />
           : <object type="image/svg+xml" data={streamSpinnerUrl} width="20" height="20" aria-hidden="true" tabIndex={-1} />}
       </div>
     ) : null;

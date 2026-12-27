@@ -19,6 +19,7 @@ import './_shims/register.mjs';
 import { readFileSync } from 'node:fs';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { bailingAvatars } from '../src/utils/bailingAvatars.js';
 
 let H;
 before(async () => {
@@ -281,9 +282,58 @@ describe('getModelInfo', () => {
       for (const model of models) {
         const info = H.getModelInfo(model);
         assert.equal(info.svgAnimated, '__ccv_asset_stub__:' + asset, model);
+        assert.equal(info.svgLoading, info.svgAnimated, model);
         assert.ok(info.svg.includes(color), model);
         assert.strictEqual(H.getModelInfo(model), info);
       }
+    }
+  });
+
+  it('recognizes Bailing and delimited Ling model names without matching unrelated suffixes', () => {
+    for (const name of ['百灵', '蚂蚁百灵', 'BaiLing', 'bailing-chat', 'Ling', 'Ling-1T', 'ling2.5', 'inclusionAI/Ling-flash-2.0', 'ant-ling-plus']) {
+      const info = H.getModelInfo(name);
+      assert.equal(info.provider, 'Bailing', name);
+      assert.equal(info.svgLoading, '__ccv_asset_stub__:song.svg', name);
+      assert.equal(info.svgAnimated, '__ccv_asset_stub__:song.svg', name);
+      assert.ok(info.svg, name);
+    }
+    for (const name of ['kling-v2', 'sibling', 'lingua', 'reasoning', 'tool-calling-1']) {
+      assert.notEqual(H.getModelInfo(name).provider, 'Bailing', name);
+    }
+  });
+
+  it('keeps Bailing gradient fills in the waiting indicator and out of both avatars', () => {
+    const source = readFileSync(new URL('../src/img/bailing/song.svg', import.meta.url), 'utf8');
+    const { svgLoading, svgAnimated, svg } = bailingAvatars(source);
+    assert.match(svgLoading, /data-palette="color"/);
+    assert.match(svgLoading, /fill="url\(#ccv-paint-wing\)"/);
+    for (const avatar of [svgAnimated, svg]) {
+      assert.match(avatar, /data-palette="mono"/);
+      // The animated mask controls alpha only. All four logo fills stay monochrome.
+      assert.doesNotMatch(avatar, /<(?:linear|radial)Gradient|url\(|#[\da-f]{6}|stroke-opacity/i);
+      assert.equal(avatar.match(/<path [^>]*fill="currentColor"/g).length, 4);
+    }
+    assert.match(svgAnimated, /--ccv-bailing-red: #fff/);
+    assert.match(svgAnimated, /--ccv-bailing-track: #000/);
+    assert.match(svgLoading, /--ccv-bailing-red: url\(#ccv-paint-iris-red\)/);
+    assert.match(svgLoading, /--ccv-bailing-purple: #90829b/);
+    assert.match(svgAnimated, /fill="none"/);
+    assert.equal(svgAnimated.match(/<style>[\s\S]*?<\/style>/)[0], svgLoading.match(/<style>[\s\S]*?<\/style>/)[0]);
+    assert.doesNotMatch(svg, /<style>|ccv-bailing-|<circle|<ellipse/);
+  });
+
+  it('preserves the five cx-viewer eye slots and the original iris timing', () => {
+    const source = readFileSync(new URL('../src/img/bailing/song.svg', import.meta.url), 'utf8');
+    const { svgLoading, svgAnimated } = bailingAvatars(source);
+    for (const variant of [svgLoading, svgAnimated]) {
+      const eyes = [...variant.matchAll(/class="ccv-bailing-eye ccv-bailing-(\w+)" transform="scale\(0\)" style="--ccv-bailing-slot: (\d)"/g)];
+      assert.deepEqual(eyes.map(m => [m[1], Number(m[2])]), [
+        ['tomoe', 0], ['itachi', 1], ['star', 2], ['ripples', 3], ['koto', 4],
+      ]);
+      assert.ok(variant.includes('--ccv-bailing-pair: 6.322s'));
+      assert.ok(variant.includes('calc(5 * var(--ccv-bailing-pair))'));
+      assert.ok(variant.includes('calc(var(--ccv-bailing-slot) * var(--ccv-bailing-pair) + 2.9s)'));
+      assert.ok(variant.includes('7.889908% { transform: rotate(-360deg) scale(1)'));
     }
   });
 

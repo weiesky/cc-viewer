@@ -5,9 +5,12 @@
 // waste, review P1). Legacy v1 *.jsonl files are no longer counted — their
 // numbers return once the user migrates (ccv convert / the migrate prompt).
 import { parentPort } from 'node:worker_threads';
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
-import { join, basename } from 'node:path';
-import { readJsonlTolerant, listSessionDirNames } from './v2/replay.js';
+import { readFileSync, existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { join, basename, dirname, sep } from 'node:path';
+import { listSessionDirNames, iterateJsonlTolerant } from './v2/replay.js';
+import { captureFile, changed } from './v2/read-boundary.js';
+import { StatsSourceCache, sameFile } from './stats-source-cache.js';
+import { writeJsonAtomic } from './json-store.js';
 import { dirSizeSync } from './v2/layout.js';
 import { isDiscardableSession } from './v2/session-select.js';
 import { reportSwallowed } from '../lib/error-report.js';
@@ -15,7 +18,7 @@ import {
   INTER_SESSION_TYPES, isSystemText, extractUserTexts, isSuggestionMode,
   collectPromptsFromEvents, sortEpochFiles,
 } from './user-prompt-extract.js';
-import { aggregateRecords, mergeProxyFileCache, parseDailyFileName } from './proxy/proxy-stats.js';
+import { aggregateRecords, parseDailyFileName } from './proxy/proxy-stats.js';
 
 // Prompt/preview extraction moved to the shared server/lib/user-prompt-extract.js
 // (also feeds the V2Writer prompts.jsonl cache and the log-list read side).
@@ -34,99 +37,103 @@ export { INTER_SESSION_TYPES, isSystemText, extractUserTexts };
 //      proxy_YYYY-MM-DD.jsonl shards; the bump invalidates v10 caches written
 //      by the pre-rebase feat/proxy-stats branch and v11 caches that lack the
 //      proxy fields). The per-file records cache lives in worker memory only
-//      (_proxyCacheByDir) — never persisted into the stats JSON.
+//      and is never persisted into the stats JSON.
 const STATS_VERSION = 12;
 
-/**
- * Parse one v2 session directory into the same stats shape parseJsonlFile
- * produced for a v1 file.
- *
- * Sources (all cheap, content-free except previews):
- * - journal req lines → requestCount, per-model counts, main-turn tracking
- *   inputs (kind/msgTo/epoch/seq);
- * - journal done lines (folded first-wins per §14) → per-model token usage;
- * - conversations/main/e<N>.jsonl event slices → user-prompt previews +
- *   SUGGESTION MODE detection (append slices carry exactly the new messages,
- *   so no prevTextCount bookkeeping is needed; snapshot repeats are absorbed
- *   by the preview dedup set).
- * @param {string} sessionDir absolute session directory
- * @returns {{ models: Object, summary: Object, preview: string[] }}
- */
-function parseSessionDir(sessionDir) {
-  const models = {};
-  let requestCount = 0;
-  let totalInput = 0;
-  let totalOutput = 0;
-  let totalCacheRead = 0;
-  let totalCacheCreation = 0;
+// Independent per-source folds let a late completion update just the
+// journal. An older epoch can also change without invalidating later ones.
+const sessionCache = new StatsSourceCache(12 * 1024 * 1024);
 
-  const reqs = new Map(); // seq → req line
-  const doneSeqs = new Set();
-  for (const line of readJsonlTolerant(join(sessionDir, 'journal.jsonl'))) {
-    if (line.ph === 'req') {
-      if (reqs.has(line.seq)) continue;
-      reqs.set(line.seq, line);
-      requestCount++;
-      const model = line.model;
+function newJournal() {
+  return {
+    models: Object.create(null), reqs: new Map(), done: new Set(), main: [],
+    totals: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    weight: 0,
+  };
+}
+
+function addUsage(target, usage) {
+  target.input_tokens += usage.in || 0;
+  target.output_tokens += usage.out || 0;
+  target.cache_read_input_tokens += usage.cr || 0;
+  target.cache_creation_input_tokens += usage.cw || 0;
+}
+
+function consumeJournal(state, rows) {
+  const { models, reqs, done, main, totals } = state;
+  for (const line of rows) {
+    const { seq, model } = line;
+    if (line.ph === 'req' && !reqs.has(seq)) {
+      reqs.set(seq, model);
+      state.weight += 128 + (typeof model === 'string' ? model.length * 2 : 0);
       if (model) {
         if (!models[model]) {
           models[model] = { count: 0, input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+          state.weight += 256;
         }
         models[model].count++;
       }
-    } else if (line.ph === 'done' && !doneSeqs.has(line.seq)) {
-      doneSeqs.add(line.seq);
-      const usage = line.usage;
-      if (!usage) continue;
-      const req = reqs.get(line.seq);
-      const model = req && req.model;
-      const inp = usage.in || 0;
-      const out = usage.out || 0;
-      const cacheRead = usage.cr || 0;
-      const cacheCreate = usage.cw || 0;
-      if (model && models[model]) {
-        models[model].input_tokens += inp;
-        models[model].output_tokens += out;
-        models[model].cache_read_input_tokens += cacheRead;
-        models[model].cache_creation_input_tokens += cacheCreate;
+      if (line.kind === 'main' && typeof line.msgTo === 'number') {
+        main.push({ seq, epoch: line.epoch, msgTo: line.msgTo });
+        state.weight += 96;
       }
-      totalInput += inp;
-      totalOutput += out;
-      totalCacheRead += cacheRead;
-      totalCacheCreation += cacheCreate;
+    } else if (line.ph === 'done' && !done.has(seq)) {
+      done.add(seq);
+      state.weight += 64;
+      if (!line.usage) continue;
+      // Attribute at completion time. A later req must not acquire an
+      // orphan done, and even a done without usage consumes its seq.
+      const owner = reqs.get(seq);
+      if (owner) addUsage(models[owner], line.usage);
+      addUsage(totals, line.usage);
     }
   }
+}
 
-  // Main-conversation event slices: previews + suggestion-mode seqs. The
-  // fold itself lives in the shared collectPromptsFromEvents; the suggestion
-  // seq set is a stats-only concern, gathered in the same pass.
-  const suggestionSeqs = new Set();
-  const acc = {};
-  const mainConvDir = join(sessionDir, 'conversations', 'main');
-  if (existsSync(mainConvDir)) {
-    let epochFiles = [];
-    try {
-      epochFiles = sortEpochFiles(readdirSync(mainConvDir));
-    } catch { /* unreadable conv dir — counts still stand */ }
-    for (const f of epochFiles) {
-      const events = readJsonlTolerant(join(mainConvDir, f));
-      for (const ev of events) {
-        if (Array.isArray(ev.msgs) && ev.msgs.length > 0 && isSuggestionMode(ev.msgs)) suggestionSeqs.add(ev.seq);
-      }
-      collectPromptsFromEvents(events, acc);
+function consumeEpoch(state, rows) {
+  function* events() {
+    for (const ev of rows) {
+      // ctl/replace-tail contributes previews but never excludes a turn.
+      if (isSuggestionMode(ev.msgs)) state.suggestions.add(ev.seq);
+      yield ev;
     }
   }
-  const preview = acc.out || [];
+  collectPromptsFromEvents(events(), state);
+}
+
+// Optional inputs must not take a healthy journal or sibling shard down.
+// A changed *read* still invalidates the snapshot and must reach the retry.
+function optionalInput(read) {
+  try { return read(); } catch (err) {
+    if (!['EACCES', 'EPERM', 'EBUSY', 'EIO', 'ENOTDIR', 'EISDIR', 'ELOOP', 'EMFILE', 'ENFILE'].includes(err.code)) throw err;
+    reportSwallowed('stats-worker.optional-input', err);
+    return null;
+  }
+}
+
+function optionalFile(path) {
+  return optionalInput(() => captureFile(path, { skipNonFile: true }));
+}
+
+function parseSessionDir(journal, epochsInOrder) {
+  const { models, reqs, main, totals } = sessionCache.fold(journal, newJournal, consumeJournal, s => s.weight);
+  const suggestionSeqs = new Set();
+  const previews = new Set();
+  for (const source of epochsInOrder) {
+    const epoch = optionalInput(() => sessionCache.fold(source, () => ({ suggestions: new Set() }), consumeEpoch,
+      s => s.suggestions.size * 64 + s.out.length * 320));
+    if (!epoch) continue;
+    for (const seq of epoch.suggestions) suggestionSeqs.add(seq);
+    for (const text of epoch.out) previews.add(text);
+  }
 
   // Turn/session tracking over main req lines — the v1 wire-growth formula,
   // driven by journal msgTo counts instead of message arrays.
   let turnCount = 0;
   let maxMsgLen = 0;
   const epochs = new Set();
-  const mainSeqs = [...reqs.values()]
-    .filter(r => r.kind === 'main' && typeof r.msgTo === 'number')
-    .sort((a, b) => a.seq - b.seq);
-  for (const r of mainSeqs) {
+  main.sort((a, b) => a.seq - b.seq);
+  for (const r of main) {
     if (suggestionSeqs.has(r.seq)) continue;
     if (typeof r.epoch === 'number') epochs.add(r.epoch);
     const len = r.msgTo;
@@ -139,122 +146,122 @@ function parseSessionDir(sessionDir) {
 
   return {
     models,
-    summary: {
-      requestCount,
-      sessionCount: epochs.size,
-      turnCount,
-      input_tokens: totalInput,
-      output_tokens: totalOutput,
-      cache_read_input_tokens: totalCacheRead,
-      cache_creation_input_tokens: totalCacheCreation,
-    },
-    preview,
+    summary: { requestCount: reqs.size, sessionCount: epochs.size, turnCount, ...totals },
+    preview: Array.from(previews),
   };
 }
 
-/**
- * 为单个项目生成或增量更新统计 JSON
- * @param {string} projectDir 项目日志目录
- * @param {string} projectName 项目名
- * @param {string|null} onlyFile 仅更新此文件（增量），null 表示智能增量
- */
-function generateProjectStats(projectDir, projectName, onlyFile) {
-  const statsFile = join(projectDir, `${projectName}.json`);
+function sessionInputs(dir) {
+  const journal = captureFile(join(dir, 'journal.jsonl'));
+  if (!journal) return null;
+  const main = join(dir, 'conversations', 'main');
+  const folder = optionalInput(() => statSync(main, { bigint: true, throwIfNoEntry: false }));
+  const names = folder?.isDirectory() ? optionalInput(() => readdirSync(main)) : [];
+  const epochs = sortEpochFiles(names || []).map(name => optionalInput(() =>
+    captureFile(join(main, name)))).filter(Boolean);
+  // Check the nearest surviving ancestor too: removing an entire channel
+  // doesn't touch the journal or any surviving epoch.
+  const parent = folder || optionalInput(() => statSync(dirname(main), { bigint: true, throwIfNoEntry: false })) ||
+    statSync(dir, { bigint: true });
+  return { journal, epochs, directory: parent.ctimeNs, meta: optionalFile(join(dir, 'meta.json')) };
+}
 
-  // 读取已有统计（用于增量更新）
+function sameSession(a, b) {
+  if (!a || !b) return a === b;
+  return a.directory === b.directory && sameFile(a.journal, b.journal) && sameFile(a.meta, b.meta) &&
+    a.epochs.length === b.epochs.length && a.epochs.every((e, i) =>
+      e.path === b.epochs[i].path && sameFile(e, b.epochs[i]));
+}
+
+function newerThanCache(inputs, output) {
+  const written = BigInt(output.version.split('/')[0]);
+  return inputs.directory >= written ||
+    [inputs.journal, inputs.meta, ...inputs.epochs].some(src => src && BigInt(src.version.split('/')[1]) >= written);
+}
+
+function listProxyFiles(projectDir) {
+  return readdirSync(projectDir).filter(f => f.startsWith('proxy_') && f.endsWith('.jsonl')).sort();
+}
+
+function buildProjectStats(projectDir, projectName, targets) {
+  const statsFile = join(projectDir, `${projectName}.json`);
+  const output = captureFile(statsFile);
+  const sessionDirNames = listSessionDirNames(projectDir).sort();
+  const proxyFiles = listProxyFiles(projectDir);
+  const empty = !sessionDirNames.length && !proxyFiles.length;
+  // A targeted scan of every session (common in single-session projects)
+  // consumes nothing from the previous JSON. Avoid loading its previews and
+  // proxy details while assembling the replacement.
   let existing = null;
-  try {
-    if (existsSync(statsFile)) {
+  if (output && (empty || sessionDirNames.some(name => !targets?.has(`sessions/${name}`)))) {
+    try {
       existing = JSON.parse(readFileSync(statsFile, 'utf-8'));
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
+      reportSwallowed('stats-worker.invalid-cache', err);
     }
-  } catch {
-    existing = null;
   }
 
-  // Scan units = v2 session dirs. The cache key is the journal's size+mtime:
-  // every request/completion appends journal lines, so any change moves it.
-  const sessionDirNames = listSessionDirNames(projectDir).sort();
-  // Proxy retry shards (proxy_YYYY-MM-DD.jsonl) live at the project top level
-  // and can exist without any v2 session (proxy-only usage) — only bail out
-  // when BOTH are absent so aggregateProxyStats still runs for proxy-only dirs.
-  // Existence-only check: the full sorted file list is read once inside
-  // aggregateProxyStats (called below), so here we just need to know whether
-  // ANY proxy shard exists — short-circuit avoids a redundant full readdir+filter.
-  let hasProxyFiles = false;
-  try {
-    for (const f of readdirSync(projectDir)) {
-      if (f.startsWith('proxy_') && f.endsWith('.jsonl')) { hasProxyFiles = true; break; }
-    }
-  } catch { /* unreadable project dir → nothing to aggregate from it either */ }
-  if (sessionDirNames.length === 0 && !hasProxyFiles) return;
+  const sessions = new Map();
+  const proxies = new Map();
+  const sessionRoot = join(projectDir, 'sessions');
+  const remaining = new Set();
+  const shardNames = new Set(proxyFiles);
+  proxyCache.prune(path => dirname(path) === projectDir && !shardNames.has(basename(path)));
+  // Only clear a previous v12 aggregate after a successful, empty listing.
+  // Never discard a legacy cache or replace an unreadable session with zero.
+  if (empty) {
+    sessionCache.prune(path => path.startsWith(sessionRoot + sep));
+    // A missing sessions root could be a transient mount or migration.
+    if (existing?.summary?.fileCount && !statSync(sessionRoot, { throwIfNoEntry: false })?.isDirectory()) return;
+    if (existing?._v !== STATS_VERSION || existing.project !== projectName ||
+        (!existing.summary?.fileCount && !existing.proxyStats?.summary?.totalRequests)) return;
+  }
 
   const filesStats = {};
-  const topModels = {};
+  const topModels = Object.create(null);
 
   for (const dirName of sessionDirNames) {
     const unitKey = `sessions/${dirName}`;
-    const journalPath = join(projectDir, 'sessions', dirName, 'journal.jsonl');
-    let stat;
+    const sessionDir = join(projectDir, unitKey);
     try {
-      stat = statSync(journalPath);
-    } catch {
-      continue; // dir without a journal is not a session yet
-    }
-
-    // v10: journalSize is the incremental-cache KEY (journal size+mtime moves
-    // on every append); `size` is the DISPLAY value = recursive session-dir
-    // bytes (folder size), persisted alongside.
-    const journalSize = stat.size;
-    const lastModified = stat.mtime.toISOString();
-
-    // 增量优化：如果有已有统计且 journal 未变化且 schema 版本一致，直接复用
-    if (existing?._v === STATS_VERSION
-        && existing?.files?.[unitKey] && existing.files[unitKey].journalSize === journalSize && existing.files[unitKey].lastModified === lastModified) {
-      if (!onlyFile || onlyFile !== unitKey) {
-        filesStats[unitKey] = existing.files[unitKey];
-        if (filesStats[unitKey].models) {
-          for (const [model, data] of Object.entries(filesStats[unitKey].models)) {
-            if (!topModels[model]) topModels[model] = 0;
-            topModels[model] += data.count;
-          }
-        }
+      const inputs = sessionInputs(sessionDir);
+      sessions.set(sessionDir, inputs);
+      if (!inputs) continue;
+      const { journal, epochs } = inputs;
+      remaining.add(journal.path);
+      for (const epoch of epochs) remaining.add(epoch.path);
+      const journalSize = journal.size;
+      // Match the workspace reader: Node rounds fractional milliseconds
+      // for Date on ordinary Stats but truncates them on BigIntStats.
+      const lastModified = statSync(journal.path).mtime.toISOString();
+      const cached = existing?._v === STATS_VERSION && existing.files?.[unitKey];
+      // v12 has no epoch manifest. On a disk hit check ctime as well:
+      // equal-length edits, replacements and removals can leave the journal
+      // untouched. A targeted update always validates the actual sources.
+      if (!targets?.has(unitKey) && cached && cached.journalSize === journalSize &&
+          cached.lastModified === lastModified && output &&
+          !newerThanCache(inputs, output)) {
+        filesStats[unitKey] = cached;
         continue;
       }
-    }
-
-    const sessionDir = join(projectDir, 'sessions', dirName);
-    // Discardable sessions (quota-probe orphans — no main/teammate req, no
-    // leader) never count toward stats. Runs only on cache misses: v11+
-    // caches are written exclusively by post-discard code, so a cache hit can
-    // never resurrect a probe unit (the v10→v11 bump invalidated older ones).
-    if (isDiscardableSession(sessionDir)) continue;
-    let parsed;
-    try {
-      parsed = parseSessionDir(sessionDir);
+      if (isDiscardableSession(sessionDir)) continue;
+      const parsed = parseSessionDir(journal, epochs);
+      filesStats[unitKey] = {
+        ...parsed, size: dirSizeSync(sessionDir), journalSize, lastModified,
+      };
     } catch (err) {
-      // One unreadable session must not kill the whole worker (issue #129) —
-      // skip its stats and keep counting the healthy ones.
+      if (err.code === 'CCV_SOURCE_CHANGED' && sessions.has(sessionDir)) throw err;
       reportSwallowed('stats-worker.session-parse-failed', new Error(`${dirName}: ${err.message}`));
       continue;
     }
-    filesStats[unitKey] = {
-      models: parsed.models,
-      summary: parsed.summary,
-      preview: parsed.preview,
-      size: dirSizeSync(sessionDir),
-      journalSize,
-      lastModified,
-    };
-
-    for (const [model, data] of Object.entries(parsed.models)) {
-      if (!topModels[model]) topModels[model] = 0;
-      topModels[model] += data.count;
-    }
   }
+
+  sessionCache.prune(path => path.startsWith(sessionRoot + sep) && !remaining.has(path));
 
   // No parsable session yet (dirs without journals) — keep whatever exists,
   // unless proxy shards are present (they alone justify a stats write).
-  if (Object.keys(filesStats).length === 0 && !hasProxyFiles) return;
+  if (!empty && Object.keys(filesStats).length === 0 && !proxyFiles.length) return;
 
   // 计算全局汇总
   let totalRequests = 0;
@@ -266,6 +273,9 @@ function generateProjectStats(projectDir, projectName, onlyFile) {
   let totalCacheCreation = 0;
 
   for (const f of Object.values(filesStats)) {
+    for (const [model, data] of Object.entries(f.models || {})) {
+      topModels[model] = (topModels[model] || 0) + data.count;
+    }
     totalRequests += f.summary.requestCount;
     totalSessions += f.summary.sessionCount || 0;
     totalTurns += f.summary.turnCount || 0;
@@ -275,12 +285,8 @@ function generateProjectStats(projectDir, projectName, onlyFile) {
     totalCacheCreation += f.summary.cache_creation_input_tokens;
   }
 
-  // 代理重试明细聚合：扫描 proxy_YYYY-MM-DD.jsonl 文件，聚合成 proxyStats。
-  // 与 token 统计同文件同 worker，避免新建独立 worker。明细文件按天分片，聚合逻辑在
-  // proxy-stats.js:aggregateRecords（纯函数，可单测）。增量优化：仅对 size+mtime 变化的分片
-  // 重新解析，未变化分片复用 worker 内存缓存（mergeProxyFileCache + _proxyCacheByDir）。
-  const proxyStats = aggregateProxyStats(projectDir);
-
+  existing = null; // Release stale previews and proxy details before aggregation.
+  const proxyStats = aggregateProxyStats(projectDir, proxyFiles, proxies);
   const stats = {
     _v: STATS_VERSION,
     project: projectName,
@@ -300,46 +306,69 @@ function generateProjectStats(projectDir, projectName, onlyFile) {
     proxyStats,
   };
 
-  try {
-    writeFileSync(statsFile, JSON.stringify(stats, null, 2));
-  } catch (err) {
-    parentPort?.postMessage({ type: 'error', message: `Failed to write stats: ${err.message}` });
+  // Compare the captured inputs and the output generation after folding.
+  // A competing writer or an append triggers a bounded retry, never an
+  // overwrite of a newer snapshot with a stale one.
+  writeJsonAtomic(statsFile, stats, { validate: () => {
+    if (!sameFile(output, captureFile(statsFile)) ||
+        !sameNames(sessionDirNames, listSessionDirNames(projectDir).sort()) ||
+        !sameNames([...proxies.keys()], listProxyFiles(projectDir))) throw changed();
+    for (const [dir, inputs] of sessions) {
+      if (!sameSession(inputs, sessionInputs(dir))) throw changed();
+    }
+    for (const [name, source] of proxies) {
+      if (!sameFile(source, optionalFile(join(projectDir, name)))) throw changed();
+    }
+  } });
+}
+
+function sameNames(a, b) {
+  return a.length === b.length && a.every((name, i) => b[i] === name);
+}
+
+function generateProjectStats(projectDir, projectName, targets) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      buildProjectStats(projectDir, projectName, targets);
+      return true;
+    } catch (err) {
+      if (err.code === 'CCV_SOURCE_CHANGED' && attempt < 2) continue;
+      parentPort?.postMessage({ type: 'error', message: `Failed to update stats: ${err.message}` });
+      return false;
+    }
   }
 }
 
-/**
- * 扫描项目目录下所有 proxy_YYYY-MM-DD.jsonl 明细文件，聚合成 proxyStats 结构。
- * 增量优化：proxy 明细按天分片且仅追加——文件 size+mtime 未变即内容未变，复用上次解析的 records，
- * 仅对变化/新增文件重新 readFileSync+解析（仿会话 JSONL 的 files[f] 缓存）。
- *
- * Review P1 fix: the per-file records cache is WORKER-MEMORY ONLY
- * (_proxyCacheByDir). It was previously persisted as `proxyStatsFiles` inside
- * `<project>.json`, which duplicated every raw record on disk (unbounded
- * growth) and made every stats update rewrite — and every /api/proxy-stats
- * read re-parse — the full history. A worker restart just re-parses the
- * shards once; the JSON now carries only the aggregated `proxyStats`.
- *
- * @param {string} projectDir
- * @returns {object} aggregated proxyStats
- */
-const _proxyCacheByDir = new Map(); // projectDir → per-file cache {name:{records,size,lastModified}}
+const proxyCache = new StatsSourceCache(8 * 1024 * 1024);
+const detail = Symbol('proxyDetail');
 
-function aggregateProxyStats(projectDir) {
-  let proxyFiles = [];
-  try {
-    proxyFiles = readdirSync(projectDir)
-      .filter(f => f.startsWith('proxy_') && f.endsWith('.jsonl'))
-      .sort();
-  } catch {
-    return aggregateRecords([]);
+// Aggregate only the fields used by aggregateRecords for unusually large
+// rows. Restore complete recent records (including unknown extension fields)
+// by byte range after the global stable sort selects the last 50.
+function consumeProxy(state, rows, options) {
+  let offset, bytes;
+  options.onLine = (pos, length) => { offset = pos; bytes = length; };
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row) ||
+        (row.retry_codes != null && !Array.isArray(row.retry_codes))) continue;
+    if (bytes <= 4096) {
+      state.records.push(row);
+      state.weight += 384 + bytes * 2;
+    } else {
+      const { ts, path, model, profile_id, profile_name, retry_codes, attempts, retries, duration_ms, final_status } = row;
+      const record = { ts, path, model, profile_id, profile_name, retry_codes, attempts, retries, duration_ms, final_status,
+        [detail]: { offset, bytes, path: options.source.path } };
+      state.records.push(record);
+      state.weight += 512 + JSON.stringify(record).length * 2;
+    }
   }
-  if (proxyFiles.length === 0) return aggregateRecords([]);
+}
 
+function aggregateProxyStats(projectDir, proxyFiles, sources) {
   // Optional retention (review P2): per-day shards otherwise grow without
   // bound and every one participates in aggregation forever. Opt-in via
   // CCV_PROXY_STATS_RETAIN_DAYS=N — shards dated older than N days ago are
-  // deleted before aggregation (and drop out of the memory cache, which is
-  // rebuilt from the surviving file list). Deliberately OFF by default:
+  // deleted before aggregation. Deliberately OFF by default:
   // silently deleting a user's detail history is a policy the user must
   // choose, so without the env var nothing is ever removed.
   const retainDays = parseInt(process.env.CCV_PROXY_STATS_RETAIN_DAYS, 10);
@@ -349,73 +378,64 @@ function aggregateProxyStats(projectDir) {
     proxyFiles = proxyFiles.filter((f) => {
       const date = parseDailyFileName(f); // strict proxy_YYYY-MM-DD.jsonl; unparsable names are never deleted
       if (!date || date >= cutoffStr) return true;
-      try { unlinkSync(join(projectDir, f)); } catch { /* deletion failed — keep it in this scan, retry next time */ }
+      try { unlinkSync(join(projectDir, f)); } catch { return true; }
       return false;
     });
-    if (proxyFiles.length === 0) return aggregateRecords([]);
+    const retained = new Set(proxyFiles);
+    proxyCache.prune(path => dirname(path) === projectDir && !retained.has(basename(path)));
   }
 
-  const cachedFiles = _proxyCacheByDir.get(projectDir) || {};
-
-  const files = [];
-  for (const f of proxyFiles) {
-    const filePath = join(projectDir, f);
-    let stat;
-    try {
-      stat = statSync(filePath);
-    } catch {
-      continue; // stat 失败跳过此文件
-    }
-    const size = stat.size;
-    const lastModified = stat.mtime.toISOString();
-    const cached = cachedFiles[f];
-    const unchanged = cached && cached.size === size && cached.lastModified === lastModified;
-    if (unchanged) {
-      // 命中缓存：不传 records，由 mergeProxyFileCache 复用 cached.records
-      files.push({ name: f, size, lastModified });
-    } else {
-      // 变化/新增：重新解析记录（仅变化文件）
-      const records = [];
-      try {
-        const content = readFileSync(filePath, 'utf-8');
-        for (const line of content.split('\n')) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          try {
-            records.push(JSON.parse(trimmed));
-          } catch {
-            // 跳过无法解析的行
-          }
-        }
-      } catch {
-        // 文件读取失败：跳过（不进 cache，下次仍会重试）
-        continue;
-      }
-      files.push({ name: f, size, lastModified, records });
-    }
+  const records = [];
+  for (const name of proxyFiles) {
+    const source = optionalFile(join(projectDir, name));
+    sources.set(name, source);
+    if (!source) continue;
+    const day = optionalInput(() => proxyCache.fold(source, () => ({ records: [], weight: 0 }), consumeProxy, s => s.weight));
+    if (day) for (const row of day.records) records.push(row);
   }
-
-  const { records: allRecords, cache } = mergeProxyFileCache({ existingCache: cachedFiles, files });
-  _proxyCacheByDir.set(projectDir, cache);
-  return aggregateRecords(allRecords);
+  const stats = aggregateRecords(records);
+  stats.recentRecords = stats.recentRecords.map(row => {
+    if (!row[detail]) return row;
+    const { offset, bytes, path } = row[detail];
+    const source = sources.get(basename(path));
+    const [full] = iterateJsonlTolerant(path, { source, startOffset: offset, endOffset: offset + bytes + 1 });
+    if (!full) throw changed();
+    return full;
+  });
+  return stats;
 }
 
 /**
  * 扫描 logDir 下所有项目目录，逐个生成统计
  */
-function scanAllProjects(logDir) {
+function scanAllProjects(logDir, scanId) {
+  let failed = false;
   try {
     const entries = readdirSync(logDir, { withFileTypes: true });
+    const projects = new Set(entries.filter(entry => entry.isDirectory()).map(entry => entry.name));
+    // Drop state for projects that disappeared entirely.
+    const prefix = join(logDir, sep);
+    const removed = path => path.startsWith(prefix) && !projects.has(path.slice(prefix.length).split(sep, 1)[0]);
+    sessionCache.prune(removed);
+    proxyCache.prune(removed);
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       const projectDir = join(logDir, entry.name);
-      generateProjectStats(projectDir, entry.name, null);
+      if (!generateProjectStats(projectDir, entry.name, null)) failed = true;
     }
-    parentPort?.postMessage({ type: 'scan-all-done' });
   } catch (err) {
+    failed = true;
     parentPort?.postMessage({ type: 'error', message: `scan-all failed: ${err.message}` });
-    parentPort?.postMessage({ type: 'scan-all-done' });
   }
+  const reply = { type: 'scan-all-done' };
+  if (scanId != null) reply.scanId = scanId;
+  if (failed) reply.failed = true;
+  parentPort?.postMessage(reply);
+}
+
+function unitKey(file) {
+  const path = String(file || '').replaceAll('\\', '/');
+  return path.includes('/sessions/') ? `sessions/${basename(path)}` : basename(path);
 }
 
 // Worker 消息处理
@@ -436,18 +456,16 @@ parentPort?.on('message', (msg) => {
       // logFile is a session DIR path from the live feed (v2); the unit key is
       // `sessions/<sid>`. A legacy basename is passed through harmlessly (it
       // just never matches a unit → plain incremental run).
-      const onlyUnit = String(logFile || '').includes(`${'/'}sessions${'/'}`) || String(logFile || '').includes(`\\sessions\\`)
-        ? `sessions/${basename(logFile)}`
-        : basename(logFile || '');
+      const targets = new Set((msg.logFiles || [logFile]).map(unitKey));
       if (existsSync(projectDir)) {
-        generateProjectStats(projectDir, projectName, onlyUnit);
-        parentPort?.postMessage({ type: 'update-done', projectName, logFile: onlyUnit });
+        generateProjectStats(projectDir, projectName, targets);
+        parentPort?.postMessage({ type: 'update-done', projectName, logFile: unitKey(logFile) });
       }
       break;
     }
     case 'scan-all': {
       const { logDir } = msg;
-      scanAllProjects(logDir);
+      scanAllProjects(logDir, msg.scanId);
       break;
     }
   }

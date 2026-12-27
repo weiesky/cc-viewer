@@ -2,6 +2,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PACKAGE_JSON } from '../_paths.js';
+import { requestStatsRefresh } from './_stats-refresh.js';
 import { LOG_DIR } from '../../findcc.js';
 import { _projectName } from '../interceptor.js';
 import { sanitizePathComponent } from '../lib/v2/layout.js';
@@ -131,32 +132,7 @@ function allProjectStats(req, res) {
 }
 
 function refreshStats(req, res, parsedUrl, isLocal, deps) {
-  try {
-    if (!deps.statsWorker) deps.startStatsWorker();
-    if (deps.statsWorker) {
-      const timeout = setTimeout(() => {
-        deps.statsWorker?.removeListener('message', onDone);
-        res.writeHead(504, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Stats refresh timed out' }));
-      }, 30000);
-      const onDone = (m) => {
-        if (m.type === 'scan-all-done') {
-          clearTimeout(timeout);
-          deps.statsWorker?.removeListener('message', onDone);
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true }));
-        }
-      };
-      deps.statsWorker.on('message', onDone);
-      deps.statsWorker.postMessage({ type: 'scan-all', logDir: LOG_DIR });
-    } else {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Stats worker not available' }));
-    }
-  } catch (err) {
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: err.message }));
-  }
+  requestStatsRefresh(res, deps, LOG_DIR);
 }
 
 function cliMode(req, res, parsedUrl, isLocal, deps) {

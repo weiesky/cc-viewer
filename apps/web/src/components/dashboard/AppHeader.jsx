@@ -468,6 +468,28 @@ function HeaderProjectSwitcher(props) {
   );
 }
 
+// Keep only the fields rendered by the modal. The shared API also serves
+// history previews and proxy details that can dwarf the summary.
+function projectStatsView(projectStats) {
+  const modelTokens = Object.create(null);
+  if (projectStats.files) {
+    for (const fStats of Object.values(projectStats.files)) {
+      if (!fStats.models) continue;
+      for (const [model, data] of Object.entries(fStats.models)) {
+        if (!modelTokens[model]) modelTokens[model] = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0, count: 0 };
+        modelTokens[model].input += data.input_tokens || 0;
+        modelTokens[model].output += data.output_tokens || 0;
+        modelTokens[model].cacheRead += data.cache_read_input_tokens || 0;
+        modelTokens[model].cacheCreation += data.cache_creation_input_tokens || 0;
+        modelTokens[model].count += data.count || 0;
+      }
+    }
+  }
+  const modelTokenEntries = Object.entries(modelTokens).sort((a, b) => b[1].count - a[1].count);
+
+  return { summary: projectStats.summary, updatedAt: projectStats.updatedAt, modelTokenEntries };
+}
+
 class AppHeader extends React.Component {
   static contextType = SettingsContext;
 
@@ -932,6 +954,7 @@ class AppHeader extends React.Component {
     // 属于旧 viewed 项目，直接作废（multi-project 2026-10；viewProject = viewedProject || projectName）。
     // 递增 seq 防止正在途中的 reload 回包把脏数据塞回 state。
     if (prevProps.projectName !== this.props.projectName || prevProps.viewProject !== this.props.viewProject || prevProps.viewedInstance !== this.props.viewedInstance) {
+      if (this.state.projectStatsVisible) this.closeProjectStats();
       // seq++ 杀掉任何在途的 reloadFsSkills（即使下面不再重启新的 fetch，也要确保旧回包不会写脏数据）
       this._fsSkillsSeq++;
       this.setState({ _fsSkills: null });
@@ -1299,6 +1322,7 @@ class AppHeader extends React.Component {
   }
 
   componentWillUnmount() {
+    this._statsRequest?.abort();
     this._narrowRail?.removeEventListener('change', this._onRailChange);
     if (this._headerActionDispose) { try { this._headerActionDispose(); } catch {} this._headerActionDispose = null; }
     if (this._countdownTimer) clearTimeout(this._countdownTimer);
@@ -1759,17 +1783,30 @@ class AppHeader extends React.Component {
   // (the bottom-right footer of the user-prompt nav popover), same ref pattern as
   // renderTokenStats, so the modal survives ChatView remounts.
   openProjectStats = () => {
-    this.setState({ projectStatsVisible: true, projectStatsLoading: true });
+    this._statsRequest?.abort();
+    const request = new AbortController();
+    this._statsRequest = request;
+    this.setState({ projectStatsVisible: true, projectStatsLoading: true, projectStats: null });
     // project-stats is name-keyed (shared between same-name projects), but its presence oracle
     // (_resolveStatsName → resolveViewRoot) still 400s on two same-name live PTYs without an
     // instance — withViewParams supplies the same-name instance fallback so the oracle resolves.
-    fetch(apiUrl(this.props.viewProject ? withViewParams('/api/project-stats', { project: this.props.viewProject }) : '/api/project-stats'))
+    fetch(apiUrl(this.props.viewProject ? withViewParams('/api/project-stats', { project: this.props.viewProject, instance: this.props.viewedInstance }) : '/api/project-stats'), { signal: request.signal })
       .then(res => {
         if (!res.ok) throw new Error('not found');
         return res.json();
       })
-      .then(data => this.setState({ projectStats: data, projectStatsLoading: false }))
-      .catch(() => this.setState({ projectStats: null, projectStatsLoading: false }));
+      .then(data => {
+        if (!request.signal.aborted) this.setState({ projectStats: projectStatsView(data), projectStatsLoading: false });
+      })
+      .catch(() => {
+        if (!request.signal.aborted) this.setState({ projectStats: null, projectStatsLoading: false });
+      });
+  };
+
+  closeProjectStats = () => {
+    this._statsRequest?.abort();
+    this._statsRequest = null;
+    this.setState({ projectStatsVisible: false, projectStatsLoading: false, projectStats: null });
   };
 
   // plugin / process / proxy 三个 modal 已抽到独立组件 (PluginModal/ProcessModal/ProxyModal)
@@ -1806,25 +1843,7 @@ class AppHeader extends React.Component {
       return <div className={styles.projectStatsEmpty}>{t('ui.projectStats.noData')}</div>;
     }
 
-    const { summary, models, updatedAt } = projectStats;
-    const modelEntries = models ? Object.entries(models).sort((a, b) => b[1] - a[1]) : [];
-
-    // 从 files 中汇总每个模型的 token 详情
-    const modelTokens = {};
-    if (projectStats.files) {
-      for (const fStats of Object.values(projectStats.files)) {
-        if (!fStats.models) continue;
-        for (const [model, data] of Object.entries(fStats.models)) {
-          if (!modelTokens[model]) modelTokens[model] = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0, count: 0 };
-          modelTokens[model].input += data.input_tokens || 0;
-          modelTokens[model].output += data.output_tokens || 0;
-          modelTokens[model].cacheRead += data.cache_read_input_tokens || 0;
-          modelTokens[model].cacheCreation += data.cache_creation_input_tokens || 0;
-          modelTokens[model].count += data.count || 0;
-        }
-      }
-    }
-    const modelTokenEntries = Object.entries(modelTokens).sort((a, b) => b[1].count - a[1].count);
+    const { summary, updatedAt, modelTokenEntries } = projectStats;
 
     return (
       <div className={styles.projectStatsContent}>
@@ -2702,7 +2721,7 @@ class AppHeader extends React.Component {
         <Modal
           title={<span><BarChartOutlined className={sharedChrome.titleIcon} />{t('ui.projectStats')}</span>}
           open={this.state.projectStatsVisible}
-          onCancel={() => this.setState({ projectStatsVisible: false })}
+          onCancel={this.closeProjectStats}
           footer={null}
           zIndex={1100}
           width="calc(100vw - 80px)"

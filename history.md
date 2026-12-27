@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- fix(stats): Stream session and proxy logs, verify appended records before reuse, and publish project statistics atomically. Route live updates to the viewed project and release preview data when the stats dialog closes.
+
+- feat(web): Reveal all four Bailing ribbons counterclockwise along the inner circle in 384ms after the iris disappears. Keep each contour fixed. Keep all five eye patterns spinning during collapse and fade red to monochrome in 160ms. Keep completed avatars monochrome and respect reduced motion.
+
 - feat(web): Give subagents six grayscale robot portraits with one-shot gestures, matching static task cards and role filters. Keep animal portraits for teammates.
 
 - feat(web): Show an animated human portrait for missing or broken user photos and a robot for unrecognized models. Share the teammate entrance effects and respect reduced motion.
@@ -12,7 +16,7 @@
 
 - fix(web): Size standalone chat bubbles to the visible tool summary when a long command is truncated.
 
-- feat(web): Animate Kimi's blue dot, DeepSeek's whale, GLM's diagonal stroke and the complete Qwen logo during chat loading and streaming. Keep completed messages static and respect reduced motion for all four animations.
+- feat(web): Animate chat loading and streaming avatars. Kimi returns to the K and juggles the blue dot twice between its crescent moon and winking face animations. Qwen closes and reopens its aperture, flexes six petals in sequence and spins into a star, returning to its ribbon between gestures. DeepSeek darts forward and resurfaces through a level waterline. GLM moves directly between the logo and each gesture. A dot bounces between code brackets, bars pulse in a waveform and three parallel strokes spring up in sequence with short fading trails. The diagonal pulse connects all three. DeepSeek and Qwen keep their brand colors throughout. Keep completed messages static and respect reduced motion.
 
 - feat(web): Open CSV files in table mode by default, with a pinned header and row numbers. Search and line links highlight the matching record. Switch to source to edit the text or see the exact match. Terminal editor sessions still open in source mode.
 

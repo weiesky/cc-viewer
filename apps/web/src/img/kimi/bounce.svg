@@ -1,43 +1,165 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 102.4 102.4" width="100%" height="100%" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" class="ccv-kimi" viewBox="0 0 102.4 102.4" width="100%" height="100%" fill="currentColor" aria-hidden="true">
   <style>
     @media (prefers-reduced-motion: no-preference) {
-      .ccv-kimi-dot { animation: ccv-kimi-bounce 1.6s linear infinite; }
-      .ccv-kimi-leg { transform-origin: 41px 53px; animation: ccv-kimi-kick 1.6s ease-in-out infinite; }
-      .ccv-kimi-mark { transform-origin: 19px 85px; animation: ccv-kimi-spring 1.6s ease-in-out infinite; }
-    }
-    @keyframes ccv-kimi-bounce {
-      0%, 100% { transform: translate(93.2px, 8.2px); }
-      9%  { transform: translate(92px, 12px) rotate(6deg); }
-      18% { transform: translate(86px, 25px) rotate(18deg) scale(.95, 1.05); }
-      28% { transform: translate(69px, 54px) rotate(15deg) scale(.9, 1.13); }
-      32% { transform: translate(67px, 62px) rotate(35deg) scale(1.18, .76); }
-      39% { transform: translate(68px, 45px) rotate(8deg) scale(.93, 1.08); }
-      47% { transform: translate(73px, 36px); }
-      52% { transform: translate(75px, 35px); }
-      59% { transform: translate(75px, 41px) scale(.96, 1.04); }
-      66% { transform: translate(76px, 59px) scale(.92, 1.1); }
-      70% { transform: translate(74px, 68px) rotate(26deg) scale(1.2, .76); }
-      79% { transform: translate(82px, 35px) rotate(11deg) scale(.9, 1.13); }
-      88% { transform: translate(90px, 15px) rotate(5deg); }
-      95% { transform: translate(93px, 9px); }
-    }
-    @keyframes ccv-kimi-kick {
-      0%, 25%, 50%, 63%, 96%, 100% { transform: rotate(0deg); }
-      32%, 70% { transform: rotate(10deg); }
-      40% { transform: rotate(-6deg); }
-      79% { transform: rotate(-9deg); }
-    }
-    @keyframes ccv-kimi-spring {
-      0%, 24%, 50%, 62%, 96%, 100% { transform: scaleY(1); }
-      32%, 70% { transform: scaleY(.92); }
-      41%, 80% { transform: scaleY(1.035); }
+      .ccv-kimi { --ccv-kimi-cycle: 8s; }
+      .ccv-kimi-dot { animation: ccv-kimi-bounce 1.2s ease-in-out infinite; }
+      @keyframes ccv-kimi-bounce {
+        0%, 100% { transform: translate(93.21px,8.21px); }
+        50% { transform: translate(69px,54px); }
+      }
+
+      /* The moon and face both start and end on the full K. */
+      @supports (d: path("M0 0")) {
+        .ccv-kimi-mark {
+          transform-origin: 49px 56px;
+          animation: ccv-kimi-spring var(--ccv-kimi-cycle) ease-in-out infinite;
+        }
+        .ccv-kimi-dot { animation: ccv-kimi-flight var(--ccv-kimi-cycle) linear infinite; }
+        .ccv-kimi-eyes { animation: ccv-kimi-follow var(--ccv-kimi-cycle) ease-in-out infinite; }
+        .ccv-kimi-stem { animation: ccv-kimi-left var(--ccv-kimi-cycle) ease-in-out infinite; }
+        .ccv-kimi-arm { animation: ccv-kimi-right var(--ccv-kimi-cycle) ease-in-out infinite; }
+        .ccv-kimi-leg {
+          transform-origin: 41px 53px;
+          animation: ccv-kimi-leg var(--ccv-kimi-cycle) ease-in-out infinite,
+                     ccv-kimi-kick var(--ccv-kimi-cycle) ease-in-out infinite;
+        }
+        .ccv-kimi-dot path { animation: ccv-kimi-spark var(--ccv-kimi-cycle) ease-in-out infinite; }
+
+        /* The first volley is a low tap and a high return. The second
+           follows a higher arc, with the K leaning into both contacts. */
+        @keyframes ccv-kimi-spring {
+          0%, 4.8%, 10%, 12.4%, 19.2%, 22%, 46%, 50%, 53%, 60%, 69%, 72%, 96%, 100% { transform: none; }
+          6.4%, 14% { transform: translateY(2.32px) scaleY(.92); }
+          8.2%, 16% { transform: translateY(-1px) scaleY(1.035); }
+          28% { transform: rotate(11deg) scale(1.02); }
+          37% { transform: rotate(-12deg) scale(.96); }
+
+          56%, 64% { transform: translateY(5px) rotate(5deg) scale(1.04,.89); }
+          58.5%, 66.5% { transform: translateY(-2px) rotate(-6deg) scale(.98,1.04); }
+          78% { transform: rotate(-5deg); }
+          82% { transform: rotate(6deg); }
+          87% { transform: translateY(-2px) rotate(-9deg) scale(1.04,.96); }
+          90% { transform: rotate(-4deg); }
+        }
+        @keyframes ccv-kimi-kick {
+          0%, 5%, 10%, 12.6%, 19.2%, 54.5%, 60%, 62.5%, 69%, 100% { transform: rotate(0deg); }
+          6.4%, 14% { transform: rotate(10deg); }
+          8% { transform: rotate(-6deg); }
+          15.8% { transform: rotate(-9deg); }
+          56%, 64% { transform: rotate(4deg); }
+          58%, 66% { transform: rotate(-7deg); }
+        }
+        @keyframes ccv-kimi-flight {
+          0%, 20%, 22%, 46%, 50%, 70%, 72%, 96%, 100% { transform: translate(93.21px,8.21px); }
+          1.8% { transform: translate(92px,12px) rotate(6deg); }
+          3.6% { transform: translate(86px,25px) rotate(18deg) scale(.95,1.05); }
+          5.6% { transform: translate(69px,54px) rotate(15deg) scale(.9,1.13); }
+          6.4% { transform: translate(67px,62px) rotate(35deg) scale(1.18,.76); }
+          7.8% { transform: translate(68px,45px) rotate(8deg) scale(.93,1.08); }
+          9.4% { transform: translate(73px,36px); }
+          10.4% { transform: translate(75px,35px); }
+          11.8% { transform: translate(75px,41px) scale(.96,1.04); }
+          13.2% { transform: translate(76px,59px) scale(.92,1.1); }
+          14% { transform: translate(74px,68px) rotate(26deg) scale(1.2,.76); }
+          15.8% { transform: translate(82px,35px) rotate(11deg) scale(.9,1.13); }
+          17.6% { transform: translate(90px,15px) rotate(5deg); }
+          19% { transform: translate(93px,9px); }
+
+          28% { transform: translate(81px,22px) rotate(90deg); animation-timing-function: ease-in-out; }
+          33% { transform: translate(68px,33px) rotate(180deg) scale(1.62); animation-timing-function: ease-in-out; }
+          38% { transform: translate(61px,25px) rotate(90deg) scale(1.12); animation-timing-function: ease-in-out; }
+          42% { transform: translate(82px,16px); animation-timing-function: ease-out; }
+
+          52.5% { transform: translate(90px,18px) scale(.95,1.04); }
+          55.4%, 63.4% { transform: translate(69px,56px) scale(.89,1.14); }
+          56%, 64% { transform: translate(67px,65px) rotate(34deg) scale(1.22,.73); }
+          58.5% { transform: translate(81px,31px) scale(.94,1.08); }
+          60% { transform: translate(88px,21px); }
+          61% { transform: translate(89px,22px); }
+          62% { transform: translate(89px,29px); }
+          66% { transform: translate(82px,31px) scale(.91,1.1); }
+          68.5% { transform: translate(91px,10px); }
+
+          78% { transform: translate(85px,16px) rotate(90deg); animation-timing-function: ease-in-out; }
+          82% { transform: translate(16px,16px) rotate(180deg); animation-timing-function: ease-in-out; }
+          86.5% { transform: translate(85px,17px) rotate(90deg) scale(1.12); animation-timing-function: ease-in-out; }
+          90% { transform: translate(84px,16px); animation-timing-function: ease-in-out; }
+        }
+        @keyframes ccv-kimi-follow {
+          0%, 72%, 96%, 100% { transform: none; }
+          78%, 87%, 90% { transform: translate(4px,1px); }
+          82% { transform: translate(-4px,1px); }
+        }
+        @keyframes ccv-kimi-left {
+          0%, 22%, 46%, 72%, 96%, 100% {
+            d: path("M12.8 16.3 Q12.8 15.32 13.59 15.32 L25.07 15.32 Q25.86 15.32 25.86 16.3 L25.86 84.35 Q25.86 85.33 25.07 85.33 L13.59 85.33 Q12.8 85.33 12.8 84.35 Z");
+          }
+          25%, 43% {
+            d: path("M17 46 Q17 38 25 38 L26 38 Q34 38 34 46 L34 58 Q34 66 26 66 L25 66 Q17 66 17 58 Z");
+          }
+          78%, 90% {
+            d: path("M24 39 Q24 31 32 31 L33 31 Q41 31 41 39 L41 45 Q41 53 33 53 L32 53 Q24 53 24 45 Z");
+          }
+        }
+        @keyframes ccv-kimi-right {
+          0%, 22%, 46%, 72%, 96%, 100% {
+            d: path("M25.86 47.86 Q26.06 49.64 27.15 48.62 L60.51 15.53 Q60.72 15.32 61.01 15.32 L77.69 15.32 C78.44 15.32 78.77 16.49 78.18 17.07 L26.15 69.68 Q25.86 69.96 25.86 70.45 L24.5 69 Q24.5 50 25.86 47.86 Z");
+          }
+          25%, 43% {
+            d: path("M21 48 Q21 46 21 45 L23 39 Q24 36 26 36 L31 36 C34 36 36 37 36 40 L34 54 Q33 58 30 58 L25 58 Q21 58 21 48 Z");
+          }
+          27%, 40% {
+            d: path("M29 68 Q29 67 29 66 L29 65 Q29 63 31 63 L35 63 C37 63 38 64 38 66 L38 69 Q38 72 35 72 L33 72 Q29 72 29 68 Z");
+          }
+          30%, 37% {
+            d: path("M54 76 Q54 76 54 75 L54 75 Q54 68 61 68 L63 68 C68 68 71 71 71 75 L71 76 Q71 83 64 83 L61 83 Q54 83 54 76 Z");
+          }
+          78%, 84%, 89%, 90% {
+            d: path("M61 41 Q61 40 61 39 L61 39 Q61 31 69 31 L70 31 C75 31 78 34 78 39 L78 45 Q78 53 70 53 L69 53 Q61 53 61 45 Z");
+          }
+          86%, 87.5% {
+            d: path("M57 40 Q57 39 59 38 L74 30 Q77 29 78 31 L81 36 C82 38 78 39 72 42 L80 46 Q82 47 80 50 L77 54 Q56 46 57 40 Z");
+          }
+        }
+        @keyframes ccv-kimi-leg {
+          0%, 22%, 46%, 72%, 96%, 100% {
+            d: path("M33 56.2 C34.46 57.24 35.92 58.28 37.38 59.32 C46.6 66.1 55.82 72.9 65.04 79.68 C69.5 82.7 74.4 84.53 79.77 85.15 Q80.62 85.24 80.62 84.17 C80.62 79.84 80.62 75.5 80.62 71.17 C80.62 70.32 77.48 70.94 71.28 66.76 C63.3 60.98 55.31 55.19 47.33 49.41 Q46.64 47.5 43 45 Z");
+          }
+          25%, 43% {
+            d: path("M27 27 C21 27 14 40 14 51 C14 73 34 89 54 89 C69 89 80 83 85 74 Q86 71 83 70 C77 71 73 71 67 71 C48 71 38 59 38 45 C38 39 36 34 33 29 Q30 26 27 27 Z");
+          }
+          28%, 39% {
+            d: path("M46 10 C25 12 9 30 9 51 C9 74 28 93 51 93 C72 93 90 77 92 56 Q92 52 89 55 C83 60 75 63 67 63 C50 63 37 50 37 33 C37 25 41 18 47 13 Q50 10 46 10 Z");
+          }
+          78%, 82%, 90% {
+            d: path("M16 62 C13 64 14 66 15 67 C27 82 39 90 51 90 C63 90 75 82 87 67 Q89 64 86 62 C79 58 77 57 75 59 C67 69 59 74 51 74 C43 74 35 69 27 59 Q25 57 23 58 Z");
+          }
+          86% {
+            d: path("M14 62 C11 64 12 66 13 67 C26 84 38 93 51 93 C64 93 76 84 89 67 Q91 64 88 62 C80 58 78 57 76 59 C68 71 59 77 51 77 C43 77 34 71 26 59 Q24 57 22 58 Z");
+          }
+        }
+        @keyframes ccv-kimi-spark {
+          0%, 22%, 46%, 72%, 96%, 100% {
+            d: path("M0 -8.2 C4.53 -8.2 8.2 -4.53 8.2 0 C8.2 4.53 4.53 8.2 0 8.2 L-7.24 8.2 Q-8.2 8.2 -8.2 7.24 L-8.2 0 C-8.2 -4.53 -4.53 -8.2 0 -8.2 Z");
+          }
+          24%, 44%, 74%, 94% {
+            d: path("M0 -8.8 C4.86 -8.8 8.8 -4.86 8.8 0 C8.8 4.86 4.86 8.8 0 8.8 L0 8.8 Q-8.8 8.8 -8.8 0 L-8.8 0 C-8.8 -4.86 -4.86 -8.8 0 -8.8 Z");
+          }
+          28%, 40%, 78%, 90% {
+            d: path("M0 -11 C2 -3 3 -2 11 0 C3 2 2 3 0 11 L-2 6 Q-3 3 -6 2 L-11 0 C-3 -2 -2 -3 0 -11 Z");
+          }
+        }
+      }
     }
   </style>
-  <g class="ccv-kimi-mark" fill="currentColor">
-    <path d="M47.2 47.8 78.2 17.1C78.8 16.5 78.4 15.3 77.7 15.3H61L60.5 15.5 27.1 48.6C26.6 49.1 25.9 48.7 25.9 47.9V16.3Q25.9 15.3 25.1 15.3H13.6Q12.8 15.3 12.8 16.3V84.4Q12.8 85.3 13.6 85.3H25.1Q25.9 85.3 25.9 84.4V70.5Q25.9 70 26.2 69.7Z"/>
-    <path class="ccv-kimi-leg" d="M43 46.2 71.3 66.8Q75 69.2 79.9 70.2Q80.6 70.3 80.6 71.2V84.2Q80.6 85.3 79.8 85.2Q71.8 84.3 65 79.7L33 56.2Z"/>
+  <g class="ccv-kimi-mark">
+    <g class="ccv-kimi-eyes">
+      <path class="ccv-kimi-stem" d="M47.2064 47.7856l30.976-30.72c.5888-.5792.256-1.7472-.496-1.7472h-16.672a.7008.7008 0 0 0-.5056.2112L27.1456 48.624c-.512.512-1.28.0576-1.28-.768V16.2976c0-.5376-.3584-.9792-.7936-.9792H13.5936c-.4352 0-.7936.4416-.7936.9792V84.352c0 .544.3584.9824.7936.9824h11.4784c.4352 0 .7936-.4288.7936-.9824V70.4864c0-.2912.1024-.5728.288-.7616l10.3424-10.2656a.672.672 0 0 1 .88-.0928l27.664 20.3616a32.864 32.864 0 0 0 14.7296 5.4688c.4608.0512.8544-.4.8544-.9824V71.168c0-.496-.2912-.9056-.7008-.9632a21.4528 21.4528 0 0 1-8.6432-3.4496l-23.9456-17.3472c-.5024-.3328-.5632-1.1936-.1184-1.6224h-.0096z"/>
+      <path class="ccv-kimi-arm"/>
+    </g>
+    <path class="ccv-kimi-leg"/>
   </g>
-  <g transform="translate(93.2 8.2)" class="ccv-kimi-dot" fill="#1783FF">
-    <path d="M0-8.2A8.2 8.2 0 1 1 0 8.2H-7.2Q-8.2 8.2-8.2 7.2V0A8.2 8.2 0 0 1 0-8.2Z"/>
+  <g class="ccv-kimi-dot" transform="translate(93.2096 8.2048)" fill="#1783FF">
+    <path d="M0 -8.2048a8.2048 8.2048 0 1 1 0 16.4096h-7.2352a.9568.9568 0 0 1-.9664-.9632V0A8.2048 8.2048 0 0 1 0 -8.2048Z"/>
   </g>
 </svg>
