@@ -1,0 +1,86 @@
+packages/app/server/lib/v2/read-boundary.js
+  s_5fef4dc399eb94::t_c88b4bbc87122e 28-29
+  s_5fef4dc399eb94::t_54a104e327bc7a 19,21-24
+packages/app/server/lib/stats-source-cache.js
+  s_5fef4dc399eb94::t_c88b4bbc87122e 1-94
+apps/web/test/project-stats-fullscreen.test.js
+  s_5fef4dc399eb94::t_079691ad1088af 50,55-64,73
+.changeset/stream-project-statistics.md
+  s_5fef4dc399eb94::t_7467007a8cfb72 1-5
+packages/app/server/routes/proxy-stats.js
+  s_5fef4dc399eb94::t_7467007a8cfb72 11,72
+packages/app/server/routes/_stats-refresh.js
+  s_5fef4dc399eb94::t_7467007a8cfb72 1-52
+packages/app/test/stats-worker-streaming.test.js
+  s_5fef4dc399eb94::t_325eea2e0279e9 235-242,244-275
+  s_5fef4dc399eb94::t_b958b60041d1a9 35-234
+  s_5fef4dc399eb94::t_5cf6f71bf49699 243
+  s_5fef4dc399eb94::t_e391fae155f146 1-34
+history.md
+  s_5fef4dc399eb94::t_7467007a8cfb72 5-6
+packages/app/server/lib/v2/replay.js
+  s_5fef4dc399eb94::t_c6a143a5f268ec 23,25-30,32-36
+scripts/tarball-baseline.json
+  s_5fef4dc399eb94::t_3ecc08b6cd48cd 1835,1901
+packages/app/server/server.js
+  s_5fef4dc399eb94::t_7467007a8cfb72 473-475,477,479,483,494-496,498-499,638,4488
+  s_5fef4dc399eb94::t_8fabd52bf9b340 497,500-512,515,517,4487
+packages/app/test/v2-shard-manager.test.js
+  s_5fef4dc399eb94::t_02cdeccfc1e080 425-427
+  s_5fef4dc399eb94::t_b958b60041d1a9 27-29,410-424,428-436
+  s_5fef4dc399eb94::t_c2ce3754840aac 437
+packages/app/server/lib/user-prompt-extract.js
+  s_5fef4dc399eb94::t_c6a143a5f268ec 211-215
+packages/app/server/lib/stats-worker.js
+  s_5fef4dc399eb94::t_7467007a8cfb72 411-412,424,427,430-438,459,461-462,468
+  s_5fef4dc399eb94::t_c707f678aebf7c 254,381
+  s_5fef4dc399eb94::t_54a104e327bc7a 104-117,123-125,158-161,164,166,319-320,352-353,390,392-394
+  s_5fef4dc399eb94::t_6a43319c5cb254 8,10-13,43-60,62-68,72,76-78,80-88,91,93-98,101-103,118-122,126-127,149-150,188,222,226,234,238-241,243,245,248-252,276-278
+  s_5fef4dc399eb94::t_8fabd52bf9b340 9,128,135-136,199-200,207-210,213-216,219,232-233,260,288,371,384-385,415-420
+  s_5fef4dc399eb94::t_5ce711a1c18c2d 21,40,154-157,162-163,165,167,169-174,176-187,190,197,205-206,211-212,228-231,242,244,264,289,309-318,321-338,342-343,345-351,354-363,365,367,388-389,391,396-405
+  s_5fef4dc399eb94::t_06eab2e8ebeb2f 235-237
+  s_5fef4dc399eb94::t_8e02464f4fd644 168,189,191-194,196,201,217-218,261
+packages/app/server/lib/json-store.js
+  s_5fef4dc399eb94::t_7467007a8cfb72 194
+  s_5fef4dc399eb94::t_c707f678aebf7c 109-110,112,117-129,186,221,238,245
+packages/app/server/routes/project-meta.js
+  s_5fef4dc399eb94::t_7467007a8cfb72 5,135
+apps/web/src/components/dashboard/AppHeader.jsx
+  s_5fef4dc399eb94::t_079691ad1088af 471-492,957,1325,1786-1789,1793,1798-1809,1846,2724
+packages/app/server/lib/v2/jsonl-read.js
+  s_5fef4dc399eb94::t_c88b4bbc87122e 32,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "0d8526cff6151f838c5dd1a7a6384686b24b4da2",
+  "prompts": {},
+  "sessions": {
+    "s_5fef4dc399eb94": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b41a-4401-7652-a108-7a33932e775b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_02cdeccfc1e080": 28,
+    "t_06eab2e8ebeb2f": 28,
+    "t_079691ad1088af": 28,
+    "t_325eea2e0279e9": 29,
+    "t_3ecc08b6cd48cd": 28,
+    "t_54a104e327bc7a": 29,
+    "t_5ce711a1c18c2d": 28,
+    "t_5cf6f71bf49699": 29,
+    "t_6a43319c5cb254": 28,
+    "t_7467007a8cfb72": 28,
+    "t_8fabd52bf9b340": 28,
+    "t_b958b60041d1a9": 28,
+    "t_c6a143a5f268ec": 28,
+    "t_c707f678aebf7c": 28,
+    "t_c88b4bbc87122e": 28,
+    "t_e7f596670ac4b1": 29
+  }
+}
