@@ -1,0 +1,23 @@
+packages/app/test/branch-routes-ask-perm.test.js
+  s_5fef4dc399eb94::t_464115e12d043b 767,800-803,967
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "31783f4f2a764e19877e50fc4588e40bf87cf750",
+  "prompts": {},
+  "sessions": {
+    "s_5fef4dc399eb94": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b41a-4401-7652-a108-7a33932e775b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_464115e12d043b": 46,
+    "t_5a2b2167812de4": 46
+  }
+}
