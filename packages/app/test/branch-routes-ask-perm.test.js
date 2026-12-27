@@ -764,7 +764,7 @@ describe('ask-perm: 问答题自动托管 (ask hosting)', () => {
     assert.ok(entry?.auto?.timer, `hosting timer armed for ${id}`);
     const cb = entry.auto.timer._onTimeout;
     clearTimeout(entry.auto.timer);
-    cb();
+    return cb();
   }
 
   it('hosting off (no pref): pending frame stamps null hosting fields, no timer armed', async () => {
@@ -797,14 +797,10 @@ describe('ask-perm: 问答题自动托管 (ask hosting)', () => {
     assert.ok(Math.abs(frame.autoAnswerAt - (Date.now() + 600_000)) < 2000, 'deadline ≈ now + 10min');
     assert.equal(frame.autoCancelled, false);
     assert.equal(deps.askWaiterLastPoll.has('host-10'), true);
-    fireHosting(deps, 'host-10');
-    // The fire callback is async (await markAnswered). Wait for the OBSERVABLE end of
-    // the chain (disk row answered + resolved broadcast) — under node:test the runner's
-    // completion check can cut off trailing sync microtasks, so keying on the in-test
-    // spAnswers array is unreliable; the disk row + broadcast are the durable effects.
-    const deleted = await waitUntil(() => !deps.pendingAskHooks.has('host-10'));
-    assert.ok(deleted, 'hosting fire must delete the memory entry (fire callback actually ran)');
-    await waitUntil(() => askStore.loadAskStore()['host-10']?.status === 'answered');
+    // The disk update can be visible before the callback notifies listeners.
+    await fireHosting(deps, 'host-10');
+    assert.equal(deps.pendingAskHooks.has('host-10'), false);
+    assert.equal(askStore.loadAskStore()['host-10'].status, 'answered');
     assert.deepEqual(askStore.loadAskStore()['host-10'].answers, { 'Which plan?': 'Plan B (Recommended)' });
     assert.deepEqual(spAnswers, [{ id: 'host-10', answers: { 'Which plan?': 'Plan B (Recommended)' } }], 'short-poll listeners woken with the auto answers');
     assert.ok(deps._wss._sent.some((m) => m.type === 'ask-hook-resolved' && m.id === 'host-10' && m.reason === 'auto-answered'));
@@ -968,7 +964,7 @@ describe('ask-perm: POST /api/ask-hook/:id/cancel', () => {
     const row = askStore.loadAskStore()['toolu_c1'];
     assert.equal(row.status, 'cancelled');
     assert.equal(row.cancelReason, 'hook process exited');
-    assert.ok(deps._wss._sent.some((m) => m.type === 'ask-hook-cancelled' && m.id === 'toolu_c1'));
+    assert.ok(await waitUntil(() => deps._wss._sent.some((m) => m.type === 'ask-hook-cancelled' && m.id === 'toolu_c1')));
     assert.deepEqual(deps._spCancels, [{ id: 'toolu_c1', reason: 'hook process exited' }], 'hanging poll listeners must be woken');
   });
 
