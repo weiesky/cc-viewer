@@ -1,0 +1,59 @@
+apps/web/src/components/chat/ChatView.module.css
+  s_cb484e45a9bf70::t_e618ded9301658 712-714
+apps/web/src/components/chat/ChatView.jsx
+  s_cb484e45a9bf70::t_61e5baa73eeb4d 185-208,6383,6385,6388
+  s_cb484e45a9bf70::t_e6bba699f3bdb9 110,5417,5467-5544,6658,6660,6663-6664,6668,6671,6673,6675-6676,6688
+  s_cb484e45a9bf70::t_6c833fb7e92253 5545
+apps/web/src/App.jsx
+  s_cb484e45a9bf70::t_4f7cbaf6053217 22,188-192
+  s_cb484e45a9bf70::t_7321c827255aa5 193
+apps/web/src/utils/slashCommandMenu.js
+  s_cb484e45a9bf70::t_d681ed65ee58bd 49-61
+apps/web/src/components/chat/ChatMessage.module.css
+  s_cb484e45a9bf70::t_519b1cc79cc42b 20-30
+apps/web/src/components/files/FileExplorer.jsx
+  s_cb484e45a9bf70::t_a34e7117fd6142 622-624
+  s_cb484e45a9bf70::t_e6bba699f3bdb9 340,346-349,571,628,703-704
+apps/web/test/preview-wiring.test.js
+  s_cb484e45a9bf70::t_0db52deb3e8ac6 56-57
+apps/web/test/search-into-file-explorer.test.js
+  s_cb484e45a9bf70::t_0db52deb3e8ac6 99-100,102-103,105,116-117
+  s_cb484e45a9bf70::t_d7a36cbaa0a25b 86-96
+apps/web/src/utils/viewChannelState.js
+  s_cb484e45a9bf70::t_4f7cbaf6053217 26-32
+apps/web/test/view-channel-state.test.js
+  s_cb484e45a9bf70::t_4f7cbaf6053217 6-26
+apps/web/src/components/chat/ChatMessage.jsx
+  s_cb484e45a9bf70::t_519b1cc79cc42b 95-96,99-100
+apps/web/test/slash-command-menu.test.js
+  s_cb484e45a9bf70::t_86dd5549b18578 9-10,20-40
+  s_cb484e45a9bf70::t_77755aef4f6c2d 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "562d7872b8f2ffbb2e0993c52095c590e4deac94",
+  "prompts": {},
+  "sessions": {
+    "s_cb484e45a9bf70": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2baea-1eb7-76c1-b5e6-de9bf851b1ab",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0db52deb3e8ac6": 14,
+    "t_4f7cbaf6053217": 14,
+    "t_519b1cc79cc42b": 14,
+    "t_61e5baa73eeb4d": 14,
+    "t_86dd5549b18578": 14,
+    "t_a34e7117fd6142": 14,
+    "t_d681ed65ee58bd": 14,
+    "t_d7a36cbaa0a25b": 14,
+    "t_e618ded9301658": 14,
+    "t_e6bba699f3bdb9": 14
+  }
+}
