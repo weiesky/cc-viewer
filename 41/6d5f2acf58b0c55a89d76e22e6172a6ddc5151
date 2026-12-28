@@ -1,0 +1,66 @@
+apps/web/test/split-drag-calc.test.js
+  s_cb484e45a9bf70::t_fa94af17491d90 25,35,41
+apps/web/src/components/chat/ChatView.jsx
+  s_cb484e45a9bf70::t_58e0c167ccc0cf 189,191-198,215
+  s_cb484e45a9bf70::t_af6558fd697e22 7144-7145,7147,7157
+  s_cb484e45a9bf70::t_271fb52f9765d4 7143
+  s_cb484e45a9bf70::t_6b1e9a81f37924 187-188,190,199-202,213-214,216-217
+  s_cb484e45a9bf70::t_87857304f295bd 185-186
+  s_cb484e45a9bf70::t_a22e29839d44ca 203-205,210-212,218
+  s_cb484e45a9bf70::t_fa94af17491d90 7171
+apps/web/src/components/dashboard/AppHeader.module.css
+  s_cb484e45a9bf70::t_93a0f39ad009e9 739-742
+apps/web/test/split-drag-controller.test.js
+  s_cb484e45a9bf70::t_fa94af17491d90 76,80
+apps/web/src/components/chat/ChatView.module.css
+  s_cb484e45a9bf70::t_0e1c74d9a6e614 101
+  s_cb484e45a9bf70::t_84b819d05b78ea 29-53
+  s_cb484e45a9bf70::t_db8f0a3475d5ed 93-94,98,115-118,121-122,124,126-130,132,154-155,162,164-168,170
+  s_cb484e45a9bf70::t_81eda4901bd828 137-143
+  s_cb484e45a9bf70::t_a22e29839d44ca 134-136
+  s_cb484e45a9bf70::t_add4e81de0cc72 113-114,123,131
+  s_cb484e45a9bf70::t_e038891c304d82 99,107-112,119-120,125,169,621-622
+  s_cb484e45a9bf70::t_f63b4d0e4db198 133
+  s_cb484e45a9bf70::t_a7ead0b4daada0 95-97
+apps/web/src/utils/splitDragCalc.js
+  s_cb484e45a9bf70::t_fa94af17491d90 18-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "416d5f2acf58b0c55a89d76e22e6172a6ddc5151",
+  "prompts": {},
+  "sessions": {
+    "s_cb484e45a9bf70": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2baea-1eb7-76c1-b5e6-de9bf851b1ab",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0e1c74d9a6e614": 8,
+    "t_271fb52f9765d4": 5,
+    "t_4e2e0bea96b431": 8,
+    "t_58e0c167ccc0cf": 11,
+    "t_593719f00ddacc": 1,
+    "t_6b1e9a81f37924": 11,
+    "t_81eda4901bd828": 11,
+    "t_84b819d05b78ea": 4,
+    "t_87857304f295bd": 12,
+    "t_9074b2f1a2268b": 7,
+    "t_93a0f39ad009e9": 9,
+    "t_a22e29839d44ca": 7,
+    "t_a7ead0b4daada0": 1,
+    "t_add4e81de0cc72": 2,
+    "t_af6558fd697e22": 1,
+    "t_c988075728ac15": 8,
+    "t_d5dcf43e691da7": 9,
+    "t_db8f0a3475d5ed": 1,
+    "t_e038891c304d82": 3,
+    "t_f63b4d0e4db198": 6,
+    "t_fa94af17491d90": 3
+  }
+}
