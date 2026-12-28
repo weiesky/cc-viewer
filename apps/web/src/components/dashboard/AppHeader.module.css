@@ -736,6 +736,10 @@
 .headerBar:has(.projectTabsRow) {
   gap: 12px;
 }
+/* Keep the Space row's hit box out of the workspace below the tabs. */
+.headerBar:has(.projectTabsRow) > :first-child {
+  max-height: 100%;
+}
 .headerBar:has(.projectTabsRow) > :first-child,
 .headerBar :global(.ant-space-item):has(> .projectTabsRow) {
   min-width: 0;

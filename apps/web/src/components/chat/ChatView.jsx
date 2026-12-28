@@ -182,11 +182,40 @@ const VirtuosoScroller = React.forwardRef((props, ref) => (
   <div ref={ref} {...props} className={styles.container} />
 ));
 
+// TODO: 7010 原窗口仍有悬停不显示三条竖线、点击后才显示的问题，独立 Chrome 未复现。
+// 预期沿分界线全高，鼠标进入左右各 5px 范围即显示，移出即隐藏，无需点击。
+// CSS handles the resize strip itself. Observe the adjacent 5px without
+// covering the scrollbar with an invisible drag target.
+function trackSplitPointer({ currentTarget, clientX, pointerType, type, buttons }) {
+  if (pointerType === 'touch') return;
+  if (type === 'pointerup') {
+    // Recheck after the document mouseup handler has snapped the panel.
+    requestAnimationFrame(() => {
+      if (currentTarget.matches(':hover')) trackSplitPointer({ currentTarget, clientX });
+    });
+    return;
+  }
+  const clear = buttons || type === 'pointerleave' || type === 'pointercancel';
+  for (const child of currentTarget.children) {
+    if (!child.classList.contains(styles.vResizer)) continue;
+    const near = !clear && Math.abs(clientX - child.getBoundingClientRect().left) <= 5;
+    child.toggleAttribute('data-grip-near', near);
+  }
+}
+
 // Keep the workspace inset outside the measured drag and snap coordinates.
 function WorkspaceSplit({ splitRef, children }) {
   return (
     <div className={styles.workspaceSurface} data-workspace-pane="split">
-      <div className={styles.innerSplitArea} ref={splitRef}>
+      <div
+        className={styles.innerSplitArea}
+        ref={splitRef}
+        onPointerOverCapture={trackSplitPointer}
+        onPointerMoveCapture={trackSplitPointer}
+        onPointerUpCapture={trackSplitPointer}
+        onPointerLeave={trackSplitPointer}
+        onPointerCancel={trackSplitPointer}
+      >
         {children}
       </div>
     </div>
@@ -7111,9 +7140,11 @@ class ChatView extends React.Component {
             )}
             </div>
           </div>
-          {cliMode && onToggleTerminal && (
-            <div
+          {cliMode && !this.props.sdkMode && onToggleTerminal && (
+            <button
+              type="button"
               className={styles.terminalToggle}
+              aria-expanded={terminalVisible}
               onClick={onToggleTerminal}
               title={terminalVisible ? t('ui.collapseTerminal') : t('ui.expandTerminal')}
             >
@@ -7123,7 +7154,7 @@ class ChatView extends React.Component {
                   : <path d="M4 8 L1 12 L4 16" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
                 }
               </svg>
-            </div>
+            </button>
           )}
           {/* Right-side terminal container (shared by both modes): divider + container.
               SDK mode renders the scratchOnly sub-terminal inside (no main-PTY area /
@@ -7137,7 +7168,7 @@ class ChatView extends React.Component {
               on the shared /ws/terminal. The overlay is the only mobile host. */}
           {terminalVisible && !isMobile && (
             <>
-              <div className={styles.vResizer} onMouseDown={this.handleSplitMouseDown} />
+              <div className={`${styles.vResizer} ${styles.terminalResizer}`} onMouseDown={this.handleSplitMouseDown} />
               <div className={styles.terminalPanelWrap} data-workspace-panel style={{ width: terminalWidth }} data-drop-zone="chat">
                 {/* 与聊天区同属 'chat' 响应区,一起激活、行为一致(落入聊天 pendingImages) */}
                 <div className={styles.dropZoneMask} aria-hidden="true">{t('ui.dragDropHint')}</div>

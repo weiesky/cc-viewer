@@ -15,7 +15,8 @@ export const TERMINAL_CHAR_WIDTH = 7.8;
 export const TERMINAL_SNAP_COLS = [60, 80, 100, 120];
 export const SIDEBAR_SNAP_WIDTHS = [180, 240, 300, 360];
 export const SNAP_THRESHOLD_PX = 60;
-export const RESIZER_WIDTH_PX = 5;
+// Only the terminal outline occupies layout space. The wider hit area overlaps the terminal.
+export const RESIZER_WIDTH_PX = 1;
 
 /**
  * Snap lines for the terminal split, positioned so the terminal lands on a

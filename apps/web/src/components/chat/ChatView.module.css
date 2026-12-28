@@ -26,6 +26,31 @@
   }
 }
 
+/* Native thin scrollbars override the track radius in Chromium. Keep the
+   desktop chat gutter at 11px and leave touch scrollbars to the platform. */
+@media (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    .container {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+
+    .container::-webkit-scrollbar {
+      width: 11px;
+    }
+
+    .container::-webkit-scrollbar-track,
+    .container::-webkit-scrollbar-thumb {
+      border-radius: 8px;
+    }
+
+    .container::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+  }
+}
+
 .mobileVirtuoso {
   flex: 1;
   min-height: 0;
@@ -65,16 +90,57 @@
 }
 
 .vResizer {
-  width: 5px;
+  position: relative;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--resize-hit-width);
   background: var(--workspace-divider, var(--bg-elevated));
+  color: var(--color-primary-light);
   cursor: col-resize;
   flex-shrink: 0;
   border-inline: 1px solid var(--workspace-divider, var(--border-primary));
-  transition: background 0.15s;
 }
 
-.vResizer:hover {
-  background: var(--border-secondary);
+/* Only the outline separates the chat scrollbar and terminal. Keep the rest
+   of the drag target over the terminal's padding, clear of the scrollbar. */
+.terminalResizer {
+  margin-right: calc(var(--terminal-divider-width) - var(--resize-hit-width));
+  background: transparent;
+  border-right-color: transparent;
+}
+
+.vResizer::before,
+.vResizer::after {
+  content: '';
+  position: absolute;
+  /* Both panels' outlines occupy the first pixel of the drag target. */
+  transform: translateX(calc((1px - var(--resize-hit-width)) / 2));
+}
+
+/* Keep the wider hit area invisible. */
+.vResizer::before {
+  width: calc(var(--resize-hit-width) + 6px);
+  height: 36px;
+}
+
+.vResizer::after {
+  width: 1px;
+  height: 14px;
+  background: currentColor;
+  box-shadow: -2px 0, 2px 0;
+  opacity: 0;
+}
+
+/* Give feedback at the pointer even when the centered grip is far away. */
+.vResizer:is(:hover, :active, [data-grip-near]) {
+  border-left-color: var(--color-primary-shadow);
+
+  &::after {
+    opacity: 1;
+  }
 }
 
 .terminalToggle {
@@ -85,14 +151,23 @@
   width: 14px;
   height: 48px;
   margin-left: -14px;
+  padding: 0;
+  border: none;
   flex-shrink: 0;
   cursor: pointer;
   color: var(--text-disabled);
   background: var(--overlay-light-faint);
   border-radius: 4px 0 0 4px;
   transition: background 0.2s, color 0.2s;
-  z-index: 20;
+  z-index: 22;
   position: relative;
+  left: var(--workspace-inset, 0px);
+}
+
+/* Dock against the open terminal, just above the centered resize grip. */
+.terminalToggle[aria-expanded="true"] {
+  left: var(--terminal-divider-width);
+  top: -50px;
 }
 
 .terminalToggle:hover {
@@ -543,6 +618,8 @@
 }
 
 .innerSplitArea {
+  --resize-hit-width: 5px;
+  --terminal-divider-width: 1px; /* RESIZER_WIDTH_PX in splitDragCalc.js */
   flex: 1;
   display: flex;
   min-width: 0;
