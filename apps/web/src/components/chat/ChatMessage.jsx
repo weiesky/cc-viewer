@@ -92,10 +92,12 @@ const SimplifiedToolImages = React.memo(function SimplifiedToolImages({ images }
 //   → 这里的 memo 浅比较 streaming bool 变化 → 切换 svgAnimated / svg
 //   → streaming 变 false 时自动切回静态 svg
 const ModelAvatar = React.memo(function ModelAvatar({ modelInfo, streaming, animated }) {
-  const svgSource = (streaming && modelInfo?.svgAnimated) || modelInfo?.svg;
+  const liveSvg = streaming && modelInfo?.svgAnimated;
+  const svgSource = liveSvg || modelInfo?.svg;
   if (svgSource) {
     return (
-      <InlineAvatarSvg className={styles.avatar} style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }}
+      <InlineAvatarSvg className={liveSvg ? `${styles.avatar} ${styles.liveAvatar}` : styles.avatar}
+        style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }}
         svg={svgSource}
       />
     );

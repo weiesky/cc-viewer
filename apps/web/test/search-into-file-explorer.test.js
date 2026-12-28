@@ -83,14 +83,26 @@ describe('search merged into FileExplorer', () => {
     assert.match(fileExplorerSrc, /className=\{styles\.embeddedSearchPanel\}/, 'dragged-mode sizing class passed into SearchPanel');
   });
 
+  it('keeps unrelated chat renders out of the root and nested file lists', () => {
+    const explorer = chatViewSrc.match(/<FileExplorer\b[\s\S]*?\/>/)[0];
+    assert.doesNotMatch(explorer, /=>|=\{\s*\{/, 'an inline callback or style object invalidates every frame');
+    assert.ok(fileExplorerSrc.includes('React.memo(FileExplorer)'));
+    assert.ok(fileExplorerSrc.includes('React.memo(TreeNode)'));
+    assert.match(fileExplorerSrc, /<MemoTreeNode key=\{item\.name\}/);
+    assert.match(fileExplorerSrc, /<MemoTreeNode key=\{child\.name\}/);
+    assert.ok(explorer.includes('onLaunchWorkspace={this.props.onLaunchWorkspace}'));
+    assert.ok(explorer.includes('instance={this.props.viewInstance}'));
+  });
+
   it('ChatView wires the full search prop chain into FileExplorer', () => {
     assert.match(chatViewSrc, /searchOpen=\{this\.state\.searchOpen\}/);
-    assert.match(chatViewSrc, /onToggleSearch=\{\(\) => this\._setSearchOpen\(!this\.state\.searchOpen\)\}/);
+    assert.ok(chatViewSrc.includes('onToggleSearch={this.handleExplorerToggleSearch}'));
+    assert.ok(chatViewSrc.includes('handleExplorerToggleSearch = () => this._setSearchOpen(!this.state.searchOpen)'));
     assert.match(chatViewSrc, /searchGetDirtyPath=\{this\.getOpenFileDirtyPath\}/);
-    assert.match(chatViewSrc, /onSearchReplaceApplied=\{\(files\) =>/);
-    assert.match(chatViewSrc, /onOpenSearchResult=\{\(path, line, range\) =>/);
+    assert.ok(chatViewSrc.includes('onSearchReplaceApplied={this.handleSearchReplaceApplied}'));
+    assert.ok(chatViewSrc.includes('onOpenSearchResult={this.handleOpenSearchResult}'));
     // Result click reveals the file in the tree (ancestors expanded + persisted).
-    const handler = chatViewSrc.slice(chatViewSrc.indexOf('onOpenSearchResult='));
+    const handler = chatViewSrc.match(/handleOpenSearchResult = \(path, line, range\) => \{([\s\S]*?)\n  \};/)[1];
     assert.match(handler, /new Set\(prev\.fileExplorerExpandedPaths\)/);
     assert.match(handler, /saveExpandedPaths\(viewProject, this\.state\.fileExplorerExpandedPaths\)/);
   });
@@ -101,7 +113,8 @@ describe('search merged into FileExplorer', () => {
   });
 
   it('closing the explorer resets searchOpen (no stale reopen)', () => {
-    assert.match(chatViewSrc, /onClose=\{\(\) => \{ this\._setSearchOpen\(false\); this\._setFileExplorerOpen\(false\); \}\}/);
+    assert.ok(chatViewSrc.includes('onClose={this.handleExplorerClose}'));
+    assert.match(chatViewSrc, /handleExplorerClose = \(\) => \{\s*this\._setSearchOpen\(false\);\s*this\._setFileExplorerOpen\(false\);/);
   });
 
   it('searchOpen persists across refresh via _setSearchOpen + ccv_searchOpen', () => {

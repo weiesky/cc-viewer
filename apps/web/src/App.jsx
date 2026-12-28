@@ -19,6 +19,7 @@ import CountryFlag from './components/common/CountryFlag';
 import UsageWindowPill from './components/dashboard/UsageWindowPill';
 import { extractLatestPlanUsage } from './utils/rateLimitParser';
 import { setViewScope } from './utils/viewScope';
+import { isHiddenStreamUpdate } from './utils/viewChannelState';
 import { t } from './i18n';
 import { reportSwallowed } from './utils/errorReport';
 import { filterRelevantRequests, visibleRequests, findPrevMainAgentTimestamp } from './utils/helpers';
@@ -183,6 +184,12 @@ class App extends AppBase {
       throw new Error(t('ui.update.restartTimeout'));
     } catch (err) { this.setState({ restarting: false, restartOverlaySlow: false, restartError: err.message }); }
   };
+
+  shouldComponentUpdate(nextProps, nextState) {
+    // React still commits the latest snapshot. Switching back renders it even
+    // if the stream has gone quiet, without remounting the composer.
+    return nextProps !== this.props || !isHiddenStreamUpdate(this.state, nextState);
+  }
 
   // 套餐用量:额度搭车在常规 Claude 响应头(anthropic-ratelimit-unified-*)上，SSE 已把最新响应
   // 喂进 requests，故无需独立请求/手动刷新——pill 自动跟随最新响应。仅在「有新响应」(requests 引用变化)

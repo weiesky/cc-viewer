@@ -107,7 +107,7 @@ import { isMobile, isIOS, isPad } from '../../env';
 import { t } from '../../i18n';
 import { apiUrl, withViewParams } from '../../utils/apiUrl';
 import {
-  CLOSED_SLASH_MENU, getSlashMenuContext, normalizeSdkCommands,
+  CLOSED_SLASH_MENU, getSlashMenuContext, inputChangePatch, normalizeSdkCommands,
   buildSlashMenuModel, composeOutgoingText,
 } from '../../utils/slashCommandMenu';
 import { tryOpenWithSystem } from '../../utils/fileOpen';
@@ -181,6 +181,30 @@ const EMPTY_MAP = {};
 const VirtuosoScroller = React.forwardRef((props, ref) => (
   <div ref={ref} {...props} className={styles.container} />
 ));
+
+// Claude's external SVG has its own SMIL clock. CSS animation-play-state
+// cannot stop it. Keep the object mounted so a resumed wait continues in phase.
+function WaitingSprite({ url, hidden }) {
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    const object = ref.current;
+    const resume = () => object.contentDocument?.documentElement?.unpauseAnimations?.();
+    const pause = () => object.contentDocument?.documentElement?.pauseAnimations?.();
+    if (!hidden) {
+      resume();
+      return;
+    }
+    const timer = setTimeout(() => {
+      pause();
+      object.addEventListener('load', pause);
+    }, 500); // allow the existing opacity transition to finish
+    return () => {
+      clearTimeout(timer);
+      object.removeEventListener('load', pause);
+    };
+  }, [url, hidden]);
+  return <object ref={ref} type="image/svg+xml" data={url} width="20" height="20" aria-hidden="true" tabIndex={-1} />;
+}
 
 // TODO: 7010 原窗口仍有悬停不显示三条竖线、点击后才显示的问题，独立 Chrome 未复现。
 // 预期沿分界线全高，鼠标进入左右各 5px 范围即显示，移出即隐藏，无需点击。
@@ -5390,13 +5414,7 @@ class ChatView extends React.Component {
       : null;
     if (ctx) this._retrySlashSkillsIfFailed();
     if (ctx) this._ensureSlashSkillsLoaded();
-    this.setState(prev => ({
-      inputEmpty: empty,
-      inputSuggestion: (prev.inputSuggestion && !empty) ? null : prev.inputSuggestion,
-      slashMenu: ctx
-        ? { open: true, query: ctx.query, activeIndex: ctx.query === prev.slashMenu.query ? prev.slashMenu.activeIndex : 0 }
-        : { ...CLOSED_SLASH_MENU },
-    }));
+    this.setState(prev => inputChangePatch(prev, empty, ctx));
   };
 
   handleSuggestionToTerminal = () => {
@@ -5445,6 +5463,85 @@ class ChatView extends React.Component {
     else if (this._openFileDirty === normalizeProjectPath(path)) this._openFileDirty = null;
   };
   getOpenFileDirtyPath = () => this._openFileDirty || null;
+
+  // Stable props let the explorer skip unrelated chat updates. Read the current
+  // workspace at invocation time so instance-only switches still take effect.
+  handleExplorerRefresh = () => this.setState(prev => ({ fileExplorerRefresh: prev.fileExplorerRefresh + 1 }));
+
+  handleExplorerClose = () => {
+    this._setSearchOpen(false);
+    this._setFileExplorerOpen(false);
+  };
+
+  handleExplorerFileClick = (path) => {
+    if (tryOpenWithSystem(path, 'file-explorer', { project: this.props.viewProject || this.props.projectName, instance: this.props.viewInstance })) return;
+    this.setState(prev => ({
+      currentFile: path, currentGitDiff: null, fileOpenId: prev.fileOpenId + 1,
+      scrollToLine: null, scrollToMatch: null,
+    }));
+  };
+
+  handleExplorerAttach = (filePath) => this._addPendingImage(filePath, 'explorer');
+
+  handleExplorerRename = (oldPath, newPath) => {
+    this.setState(prev => ({
+      currentFile: prev.currentFile === oldPath ? newPath : prev.currentFile,
+      fileExplorerRefresh: prev.fileExplorerRefresh + 1,
+    }));
+  };
+
+  handleExplorerToggleSearch = () => this._setSearchOpen(!this.state.searchOpen);
+
+  handleSearchReplaceApplied = (files) => {
+    this.setState(prev => ({ fileExplorerRefresh: prev.fileExplorerRefresh + 1 }));
+    const cur = normalizeProjectPath(this.state.currentFile);
+    if (cur && files.some(f => normalizeProjectPath(f) === cur)) {
+      // Reload the open (non-dirty — dirty is skipped) viewer to show replaced content.
+      this.setState(prev => ({ fileVersion: (prev.fileVersion || 0) + 1 }));
+    }
+  };
+
+  handleOpenSearchResult = (path, line, range) => {
+    // Capture the viewed project up front for the persistence
+    // callback below (same race guard as handleToggleExpandPath):
+    // it runs after setState, by which time a same-tick project
+    // switch would write the old project's paths under the new
+    // project's key. The tryOpenWithSystem call keeps the inline
+    // expression per the chat-file-open-scope source contract.
+    const viewProject = this.props.viewProject || this.props.projectName;
+    if (tryOpenWithSystem(path, 'search', { project: this.props.viewProject || this.props.projectName, instance: this.props.viewInstance })) return;
+    // Opening a result finishes any active $EDITOR session (mirrors the viewer's
+    // onClose) so the blocked terminal editor is released, not orphaned.
+    if (this.state.editorSessionId) {
+      fetch(apiUrl('/api/editor-done'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: this.state.editorSessionId }),
+      }).catch((err) => reportSwallowed('chat.editor-done', err));
+    }
+    // Reveal the hit in the adjacent tree too: expand its ancestors so the
+    // opened file is visible (same pattern as GitChanges.onOpenFile).
+    const parts = path.split('/');
+    const ancestors = [];
+    for (let i = 1; i < parts.length; i++) ancestors.push(parts.slice(0, i).join('/'));
+    this.setState(prev => {
+      const newSet = new Set(prev.fileExplorerExpandedPaths);
+      ancestors.forEach(p => newSet.add(p));
+      return {
+        currentFile: path,
+        fileOpenId: prev.fileOpenId + 1,
+        scrollToLine: line || 1,
+        scrollToMatch: range || null,
+        currentGitDiff: null,
+        editorSessionId: null,
+        editorFilePath: null,
+        fileVersion: prev.currentFile === path ? prev.fileVersion : 0,
+        fileExplorerExpandedPaths: newSet,
+      };
+    }, () => {
+      saveExpandedPaths(viewProject, this.state.fileExplorerExpandedPaths);
+    });
+  };
 
   handleToggleExpandPath = (path) => {
     // capture viewProject 到闭包：用户毫秒内切 viewed/workspace 时，callback 触发的写盘
@@ -6283,11 +6380,12 @@ class ChatView extends React.Component {
     // dedicated orbit/shimmer sprites as the fallback.
     const spinnerModel = streamingModelInfo || modelInfo;
     const spinnerSvg = spinnerModel?.provider !== 'Claude' && spinnerModel?.svgLoading;
+    const spinnerHidden = !uiStreaming || !!streamingLiveItem;
     const spinnerNode = showSpinner ? (
-      <div className={`${styles.streamingSpinnerWrap}${(!uiStreaming || streamingLiveItem) ? ' ' + styles.streamingSpinnerHidden : ''}`}>
+      <div className={`${styles.streamingSpinnerWrap}${spinnerHidden ? ' ' + styles.streamingSpinnerHidden : ''}`}>
         {spinnerSvg
           ? <InlineAvatarSvg as="span" className={styles.streamingLogo} aria-hidden="true" svg={spinnerSvg} />
-          : <object type="image/svg+xml" data={streamSpinnerUrl} width="20" height="20" aria-hidden="true" tabIndex={-1} />}
+          : <WaitingSprite url={streamSpinnerUrl} hidden={spinnerHidden} />}
       </div>
     ) : null;
 
@@ -6557,83 +6655,25 @@ class ChatView extends React.Component {
           <SnapLineOverlay isDragging={this.state.isDragging} activeSnapLine={this.state.activeSnapLine} snapLines={this.state.snapLines} currentLeft={snapCurrentLeft} />
           {this.state.fileExplorerOpen && (
             <FileExplorer
-              style={{ width: this.state.sidebarWidth }}
+              width={this.state.sidebarWidth}
               refreshTrigger={this.state.fileExplorerRefresh}
-              onManualRefresh={() => this.setState(prev => ({ fileExplorerRefresh: prev.fileExplorerRefresh + 1 }))}
+              onManualRefresh={this.handleExplorerRefresh}
               project={this.props.viewProject || this.props.projectName}
               instance={this.props.viewInstance}
-              onClose={() => { this._setSearchOpen(false); this._setFileExplorerOpen(false); }}
-              onFileClick={(path) => {
-                if (tryOpenWithSystem(path, 'file-explorer', { project: this.props.viewProject || this.props.projectName, instance: this.props.viewInstance })) return;
-                this.setState(prev => ({
-                  currentFile: path, currentGitDiff: null, fileOpenId: prev.fileOpenId + 1,
-                  scrollToLine: null, scrollToMatch: null,
-                }));
-              }}
+              onClose={this.handleExplorerClose}
+              onFileClick={this.handleExplorerFileClick}
               expandedPaths={this.state.fileExplorerExpandedPaths}
               onToggleExpand={this.handleToggleExpandPath}
               currentFile={this.state.currentFile}
-              onAttachToChat={(filePath) => this._addPendingImage(filePath, 'explorer')}
+              onAttachToChat={this.handleExplorerAttach}
               onInsertPathToChat={this._handleInsertPathToChat}
               onLaunchWorkspace={this.props.onLaunchWorkspace}
-              onFileRenamed={(oldPath, newPath) => {
-                this.setState(prev => ({
-                  currentFile: prev.currentFile === oldPath ? newPath : prev.currentFile,
-                  fileExplorerRefresh: prev.fileExplorerRefresh + 1,
-                }));
-              }}
+              onFileRenamed={this.handleExplorerRename}
               searchOpen={this.state.searchOpen}
-              onToggleSearch={() => this._setSearchOpen(!this.state.searchOpen)}
+              onToggleSearch={this.handleExplorerToggleSearch}
               searchGetDirtyPath={this.getOpenFileDirtyPath}
-              onSearchReplaceApplied={(files) => {
-                this.setState(prev => ({ fileExplorerRefresh: prev.fileExplorerRefresh + 1 }));
-                const cur = normalizeProjectPath(this.state.currentFile);
-                if (cur && files.some(f => normalizeProjectPath(f) === cur)) {
-                  // Reload the open (non-dirty — dirty is skipped) viewer to show replaced content.
-                  this.setState(prev => ({ fileVersion: (prev.fileVersion || 0) + 1 }));
-                }
-              }}
-              onOpenSearchResult={(path, line, range) => {
-                // Capture the viewed project up front for the persistence
-                // callback below (same race guard as handleToggleExpandPath):
-                // it runs after setState, by which time a same-tick project
-                // switch would write the old project's paths under the new
-                // project's key. The tryOpenWithSystem call keeps the inline
-                // expression per the chat-file-open-scope source contract.
-                const viewProject = this.props.viewProject || this.props.projectName;
-                if (tryOpenWithSystem(path, 'search', { project: this.props.viewProject || this.props.projectName, instance: this.props.viewInstance })) return;
-                // Opening a result finishes any active $EDITOR session (mirrors the viewer's
-                // onClose) so the blocked terminal editor is released, not orphaned.
-                if (this.state.editorSessionId) {
-                  fetch(apiUrl('/api/editor-done'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ sessionId: this.state.editorSessionId }),
-                  }).catch((err) => reportSwallowed('chat.editor-done', err));
-                }
-                // Reveal the hit in the adjacent tree too: expand its ancestors so the
-                // opened file is visible (same pattern as GitChanges.onOpenFile).
-                const parts = path.split('/');
-                const ancestors = [];
-                for (let i = 1; i < parts.length; i++) ancestors.push(parts.slice(0, i).join('/'));
-                this.setState(prev => {
-                  const newSet = new Set(prev.fileExplorerExpandedPaths);
-                  ancestors.forEach(p => newSet.add(p));
-                  return {
-                    currentFile: path,
-                    fileOpenId: prev.fileOpenId + 1,
-                    scrollToLine: line || 1,
-                    scrollToMatch: range || null,
-                    currentGitDiff: null,
-                    editorSessionId: null,
-                    editorFilePath: null,
-                    fileVersion: prev.currentFile === path ? prev.fileVersion : 0,
-                    fileExplorerExpandedPaths: newSet,
-                  };
-                }, () => {
-                  saveExpandedPaths(viewProject, this.state.fileExplorerExpandedPaths);
-                });
-              }}
+              onSearchReplaceApplied={this.handleSearchReplaceApplied}
+              onOpenSearchResult={this.handleOpenSearchResult}
             />
           )}
           {this.state.gitChangesOpen && (
@@ -6645,7 +6685,7 @@ class ChatView extends React.Component {
               project={this.props.viewProject || this.props.projectName}
               instance={this.props.viewInstance}
               onClose={() => this._setGitChangesOpen(false)}
-              onAttachToChat={(filePath) => this._addPendingImage(filePath, 'explorer')}
+              onAttachToChat={this.handleExplorerAttach}
               onInsertPathToChat={this._handleInsertPathToChat}
               onFileClick={(repoPath, filePath, commitHash) => {
                 const resolvedPath = repoPath && repoPath !== '.' ? `${repoPath}/${filePath}` : filePath;

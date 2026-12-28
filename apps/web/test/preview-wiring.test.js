@@ -53,7 +53,8 @@ describe('download-only preview wiring', () => {
     assert.ok(wrapper.includes('<CsvPreview key={fileOpenId}'));
     assert.ok(wrapper.includes('line={scrollToLine}'));
     assert.ok(chat.includes('fileOpenId={this.state.fileOpenId}'));
-    const treeClick = chat.slice(chat.indexOf('onFileClick={(path) =>'), chat.indexOf('expandedPaths={this.state.fileExplorerExpandedPaths}'));
+    assert.ok(chat.includes('onFileClick={this.handleExplorerFileClick}'));
+    const treeClick = chat.match(/handleExplorerFileClick = \(path\) => \{([\s\S]*?)\n  \};/)[1];
     assert.ok(treeClick.includes('fileOpenId: prev.fileOpenId + 1'));
   });
 

@@ -709,7 +709,9 @@
   color: var(--model-logo-mono);
 }
 
-.streamingSpinnerHidden .streamingLogo * {
+/* Outrank Bailing's three-class palette selectors, scoped to the hidden copy. */
+.streamingSpinnerWrap.streamingSpinnerHidden .streamingLogo > svg,
+.streamingSpinnerWrap.streamingSpinnerHidden .streamingLogo > svg * {
   animation-play-state: paused;
 }
 
