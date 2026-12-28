@@ -22,7 +22,7 @@ import {
 
 describe('computeTerminalSnapLines', () => {
   it('produces one line per standard column count inside the 15%-75% band', () => {
-    // 1400px container: 60col=468px..120col=936px (+5 resizer) all within 210..1050.
+    // 1400px container: 60col=468px..120col=936px plus the outline fit within 210..1050.
     const lines = computeTerminalSnapLines(1400);
     assert.deepEqual(lines.map(l => l.cols), [60, 80, 100, 120]);
     for (const l of lines) {
@@ -32,13 +32,13 @@ describe('computeTerminalSnapLines', () => {
   });
 
   it('drops lines wider than 75% of the container (narrow container)', () => {
-    // 800px container: 75% = 600px → 80col(624+5) and above are dropped.
+    // 800px container: 75% = 600px → 80col(624+1) and above are dropped.
     const lines = computeTerminalSnapLines(800);
     assert.deepEqual(lines.map(l => l.cols), [60]);
   });
 
   it('drops lines narrower than 15% of the container (huge container)', () => {
-    // 4000px container: 15% = 600px → 60col(468+5=473) is dropped, 80col(629) kept.
+    // 4000px container: 15% = 600px → 60col(468+1) is dropped, 80col(625) kept.
     const lines = computeTerminalSnapLines(4000);
     assert.deepEqual(lines.map(l => l.cols), [80, 100, 120]);
   });

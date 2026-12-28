@@ -17,6 +17,17 @@
   overflow: visible;
 }
 
+/* The 32px host reserves the space. Animated paths and viewBox changes
+   should only lay out the SVG, not the conversation's flex items. */
+.liveAvatar {
+  position: relative;
+}
+
+.liveAvatar > svg {
+  position: absolute;
+  inset: 0;
+}
+
 .avatarImg {
   width: 32px;
   height: 32px;

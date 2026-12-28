@@ -46,6 +46,19 @@ export function getSlashMenuContext(value, caret) {
   return { query: beforeCaret.slice(1) };
 }
 
+// The uncontrolled textarea owns the text. Returning null from the functional
+// updater skips rendering ChatView when none of the surrounding controls change.
+export function inputChangePatch(prev, inputEmpty, ctx) {
+  const inputSuggestion = inputEmpty ? prev.inputSuggestion : null;
+  const menu = prev.slashMenu;
+  const unchanged = ctx ? menu.open && menu.query === ctx.query : !menu.open;
+  if (unchanged && inputEmpty === prev.inputEmpty && inputSuggestion === prev.inputSuggestion) return null;
+  const slashMenu = ctx
+    ? { open: true, query: ctx.query, activeIndex: ctx.query === menu.query ? menu.activeIndex : 0 }
+    : CLOSED_SLASH_MENU;
+  return { inputEmpty, inputSuggestion, slashMenu };
+}
+
 // Sanitize a supportedCommands() payload into safe menu items.
 // Strips leading '/', drops empty/non-string/unsafe/duplicate names (first occurrence wins).
 export function normalizeSdkCommands(commands) {

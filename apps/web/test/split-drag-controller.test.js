@@ -73,10 +73,11 @@ describe('SplitDragController', () => {
     const host = makeHost();
     const ctl = new SplitDragController(host);
     ctl.onTerminalHandleDown(downEvent());
-    // 60-col line sits at 1400-468-5=927; cursor at x=930 → width 470, snap active.
+    // The snap line sits on the 1px terminal outline, outside the 468px terminal.
     doc.emit('mousemove', { clientX: 930 });
     assert.equal(host._state.terminalWidth, 470);
     assert.equal(host._state.activeSnapLine?.cols, 60);
+    assert.equal(host._state.activeSnapLine.linePosition, 1400 - 468 - 1);
     // Far from any line → no snap.
     doc.emit('mousemove', { clientX: 700 });
     assert.equal(host._state.activeSnapLine, null);

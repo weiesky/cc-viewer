@@ -6,6 +6,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CLOSED_SLASH_MENU,
+  inputChangePatch,
   getSlashMenuContext,
   normalizeSdkCommands,
   fsSkillsToMenuItems,
@@ -14,6 +16,28 @@ import {
   PERSONAL_SKILL_GROUP_KEY,
   BUILTIN_SKILL_GROUP_KEY,
 } from '../src/utils/slashCommandMenu.js';
+
+describe('inputChangePatch', () => {
+  const typing = { inputEmpty: false, inputSuggestion: null, slashMenu: CLOSED_SLASH_MENU };
+  it('skips unchanged controls on ordinary keys, including whitespace-only edits', () => {
+    assert.equal(inputChangePatch(typing, false, null), null);
+    const empty = { ...typing, inputEmpty: true, inputSuggestion: 'try this' };
+    assert.equal(inputChangePatch(empty, true, null), null);
+    assert.deepEqual(inputChangePatch(empty, false, null), typing);
+    assert.deepEqual(inputChangePatch(typing, true, null), { ...typing, inputEmpty: true });
+    assert.deepEqual(inputChangePatch({ ...typing, inputSuggestion: 'late' }, false, null), typing);
+  });
+
+  it('preserves the selected command until the query changes, and closes on composition', () => {
+    const opened = inputChangePatch(typing, false, { query: '' });
+    assert.deepEqual(opened.slashMenu, { open: true, query: '', activeIndex: 0 });
+    const selected = { ...opened, slashMenu: { ...opened.slashMenu, activeIndex: 2 } };
+    assert.equal(inputChangePatch(selected, false, { query: '' }), null);
+    assert.deepEqual(inputChangePatch(selected, false, { query: 'a' }).slashMenu,
+      { open: true, query: 'a', activeIndex: 0 });
+    assert.deepEqual(inputChangePatch(selected, false, null), typing);
+  });
+});
 
 describe('getSlashMenuContext', () => {
   it('opens on a bare leading slash', () => {

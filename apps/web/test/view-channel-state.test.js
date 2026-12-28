@@ -3,7 +3,27 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createChannelState, appendJournal, cacheKeyForScope, REACT_SLICE_KEYS, clearChannelTimers } from '../src/utils/viewChannelState.js';
+import { createChannelState, appendJournal, cacheKeyForScope, REACT_SLICE_KEYS, clearChannelTimers, isHiddenStreamUpdate } from '../src/utils/viewChannelState.js';
+
+describe('isHiddenStreamUpdate', () => {
+  const prev = { ...createChannelState().react, viewMode: 'raw', viewedInstance: 'A' };
+  const frame = { ...prev, streamingLatest: { content: ['live'] } };
+
+  it('skips only a new progress snapshot in the network view', () => {
+    assert.equal(isHiddenStreamUpdate(prev, frame), true);
+    assert.equal(isHiddenStreamUpdate(frame, prev), false);
+    assert.equal(isHiddenStreamUpdate(prev, prev), false);
+    assert.equal(isHiddenStreamUpdate({ ...prev, viewMode: 'chat' }, { ...frame, viewMode: 'chat' }), false);
+  });
+
+  it('renders a coalesced change to any other state, including a workspace switch', () => {
+    for (const patch of [{ requests: [] }, { isStreaming: true }, { viewMode: 'chat' },
+      { viewedInstance: 'B' }, { pendingPermission: {} }]) {
+      assert.equal(isHiddenStreamUpdate(prev, { ...frame, ...patch }), false);
+    }
+    assert.equal(isHiddenStreamUpdate({ ...prev, viewMode: 'chat' }, frame), false);
+  });
+});
 
 describe('createChannelState', () => {
   it('produces the full shape with an empty react slice matching REACT_SLICE_KEYS', () => {

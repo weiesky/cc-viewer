@@ -23,6 +23,13 @@ export const REACT_SLICE_KEYS = [
   'fileLoading', 'fileLoadingCount', 'fileLoadingBytes',
 ];
 
+// The desktop network view doesn't display the live text. Never skip a
+// batched update that also carries a final entry, approval or view change.
+export function isHiddenStreamUpdate(prev, next) {
+  if (next.viewMode !== 'raw' || !next.streamingLatest || next.streamingLatest === prev.streamingLatest) return false;
+  return Object.keys(next).every(key => key === 'streamingLatest' || Object.is(next[key], prev[key]));
+}
+
 export function createChannelState() {
   return {
     // Committed React slice (authoritative while this channel is rendered).

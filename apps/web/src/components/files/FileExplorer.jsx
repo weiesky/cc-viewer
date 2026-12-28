@@ -337,13 +337,16 @@ function TreeNode({ item, path, depth, onFileClick, expandedPaths, onToggleExpan
         <div className={styles.error} style={{ paddingLeft: 24 + depth * 16 }}>{error}</div>
       )}
       {expanded && children && children.map(child => (
-        <TreeNode key={child.name} item={child} path={childPath} depth={depth + 1} onFileClick={onFileClick} expandedPaths={expandedPaths} onToggleExpand={onToggleExpand} currentFile={currentFile} onFileRenamed={onFileRenamed} refreshTrigger={refreshTrigger} onHtmlPreview={onHtmlPreview} onAttachToChat={onAttachToChat} onInsertPathToChat={onInsertPathToChat} onImportFiles={onImportFiles} onLaunchWorkspace={onLaunchWorkspace} project={project} instance={instance} />
+        <MemoTreeNode key={child.name} item={child} path={childPath} depth={depth + 1} onFileClick={onFileClick} expandedPaths={expandedPaths} onToggleExpand={onToggleExpand} currentFile={currentFile} onFileRenamed={onFileRenamed} refreshTrigger={refreshTrigger} onHtmlPreview={onHtmlPreview} onAttachToChat={onAttachToChat} onInsertPathToChat={onInsertPathToChat} onImportFiles={onImportFiles} onLaunchWorkspace={onLaunchWorkspace} project={project} instance={instance} />
       ))}
     </>
   );
 }
 
-export default function FileExplorer({ style, onClose, onFileClick, expandedPaths, onToggleExpand, currentFile, refreshTrigger, onManualRefresh, onFileRenamed, onAttachToChat, onInsertPathToChat, onLaunchWorkspace, project, instance, searchOpen, onToggleSearch, searchGetDirtyPath, onSearchReplaceApplied, onOpenSearchResult }) {
+// Both the root map and recursive branches must use the memoized component.
+const MemoTreeNode = React.memo(TreeNode);
+
+function FileExplorer({ width, onClose, onFileClick, expandedPaths, onToggleExpand, currentFile, refreshTrigger, onManualRefresh, onFileRenamed, onAttachToChat, onInsertPathToChat, onLaunchWorkspace, project, instance, searchOpen, onToggleSearch, searchGetDirtyPath, onSearchReplaceApplied, onOpenSearchResult }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [htmlPreviewPath, setHtmlPreviewPath] = useState(null);
@@ -565,7 +568,7 @@ export default function FileExplorer({ style, onClose, onFileClick, expandedPath
   }, [searchOpen]);
 
   return (
-    <div ref={containerRef} className={`${styles.fileExplorer}${externalDragOver ? ' ' + styles.fileExplorerDragOver : ''}${internalContainerDragOver ? ' ' + styles.internalDragOverContainer : ''}`} style={style} data-file-explorer data-workspace-panel onDragOver={handleContainerDragOver} onDrop={handleContainerDrop}>
+    <div ref={containerRef} className={`${styles.fileExplorer}${externalDragOver ? ' ' + styles.fileExplorerDragOver : ''}${internalContainerDragOver ? ' ' + styles.internalDragOverContainer : ''}`} style={{ width }} data-file-explorer data-workspace-panel onDragOver={handleContainerDragOver} onDrop={handleContainerDrop}>
       <div className={styles.header}>
         <Dropdown menu={{ items: headerMenuItems, onClick: handleHeaderMenuClick }} trigger={['contextMenu']}>
           <span className={styles.headerTitle}>
@@ -616,11 +619,13 @@ export default function FileExplorer({ style, onClose, onFileClick, expandedPath
           </svg>
         </button>
       </div>
-      <div className={styles.treeContainer}>
+      {/* Expanded rows cache their children. Never reuse those across instances
+          with identical names, even when their root entries also match. */}
+      <div className={styles.treeContainer} key={JSON.stringify([project, instance])}>
         {error && <div className={styles.error}>{error}</div>}
         {!items && !error && <div className={styles.loading}>{t('ui.loading')}</div>}
         {items && items.map(item => (
-          <TreeNode key={item.name} item={item} path="" depth={0} onFileClick={onFileClick} expandedPaths={expandedPaths} onToggleExpand={onToggleExpand} currentFile={currentFile} onFileRenamed={onFileRenamed} refreshTrigger={refreshTrigger} onHtmlPreview={setHtmlPreviewPath} onAttachToChat={onAttachToChat} onInsertPathToChat={onInsertPathToChat} onImportFiles={handleImportFiles} onLaunchWorkspace={onLaunchWorkspace} project={project} instance={instance} />
+          <MemoTreeNode key={item.name} item={item} path="" depth={0} onFileClick={onFileClick} expandedPaths={expandedPaths} onToggleExpand={onToggleExpand} currentFile={currentFile} onFileRenamed={onFileRenamed} refreshTrigger={refreshTrigger} onHtmlPreview={setHtmlPreviewPath} onAttachToChat={onAttachToChat} onInsertPathToChat={onInsertPathToChat} onImportFiles={handleImportFiles} onLaunchWorkspace={onLaunchWorkspace} project={project} instance={instance} />
         ))}
         {/* Blank area below the list: right-click = the header context menu
             (same 'container' definition). Tree rows have their own Dropdown and
@@ -695,3 +700,5 @@ export default function FileExplorer({ style, onClose, onFileClick, expandedPath
     </div>
   );
 }
+
+export default React.memo(FileExplorer);
