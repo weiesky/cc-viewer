@@ -709,7 +709,7 @@
   color: var(--model-logo-mono);
 }
 
-/* Outrank Bailing's three-class palette selectors, scoped to the hidden copy. */
+/* Pause only the hidden spinner, including all animated SVG descendants. */
 .streamingSpinnerWrap.streamingSpinnerHidden .streamingLogo > svg,
 .streamingSpinnerWrap.streamingSpinnerHidden .streamingLogo > svg * {
   animation-play-state: paused;

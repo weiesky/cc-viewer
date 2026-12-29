@@ -404,6 +404,11 @@ html, body, #root {
   height: 100%;
 }
 
+/* Resting and animated Bailing logos share the same four gradients in dark mode. */
+[data-theme="light"] .ccv-bailing-logo path {
+  fill: #000;
+}
+
 ::selection {
   background-color: var(--color-selection-alt);
   color: inherit;

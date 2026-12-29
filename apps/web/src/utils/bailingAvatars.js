@@ -1,17 +1,10 @@
-// Build all three variants from the same paths and timeline. Only the waiting
-// indicator uses paint servers, so avatars inherit the theme even mid-turn.
-export function bailingAvatars(svgLoading) {
-  const svgAnimated = svgLoading
-    .replace('data-palette="color"', 'data-palette="mono"')
-    .replace(/<defs>[\s\S]*?<\/defs>/, '')
-    .replace(/\s+style="--ccv-bailing-red:[^"]+"/, '')
-    .replace(/fill="url\(#ccv-paint-[\w-]+\)"/g, 'fill="currentColor"');
-
-  // Strip the iris and animation selectors so a live copy on the same page
-  // cannot animate the resting logo in a completed message.
+// Keep the logo paths and their gradients. Remove the iris and animation
+// classes so a live copy cannot animate resting avatars on the same page.
+export function bailingAvatars(svgAnimated) {
   const svg = svgAnimated
-    .replace(/<style>[\s\S]*?(?=<g class="ccv-bailing-vortex">)/, '')
-    .replace(/ class="ccv-bailing[^"]*"/g, '');
+    .replace(/<radialGradient id="ccv-paint-iris-red"[\s\S]*?<\/radialGradient>/, '')
+    .replace(/<style>[\s\S]*?(?=<g class="ccv-bailing-logo )/, '')
+    .replace(/ class="ccv-bailing[^"]*"/g, cls => cls.includes('ccv-bailing-logo') ? ' class="ccv-bailing-logo"' : '');
 
-  return { svgLoading, svgAnimated, svg };
+  return { svgLoading: svgAnimated, svgAnimated, svg };
 }

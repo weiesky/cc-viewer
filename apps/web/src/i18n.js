@@ -4591,6 +4591,26 @@ const i18nData = {
     "tr": "Ağ",
     "uk": "Мережа"
   },
+  "ui.playModelAvatar": {
+    "zh": "播放 {{name}} 头像动画",
+    "en": "Play {{name}} avatar animation",
+    "zh-TW": "播放 {{name}} 頭像動畫",
+    "ko": "{{name}} 아바타 애니메이션 재생",
+    "ja": "{{name}} のアバターアニメーションを再生",
+    "de": "Avatar-Animation von {{name}} abspielen",
+    "es": "Reproducir la animación del avatar de {{name}}",
+    "fr": "Lire l’animation de l’avatar de {{name}}",
+    "it": "Riproduci l’animazione dell’avatar di {{name}}",
+    "da": "Afspil avataranimationen for {{name}}",
+    "pl": "Odtwórz animację awatara {{name}}",
+    "ru": "Воспроизвести анимацию аватара {{name}}",
+    "ar": "تشغيل حركة الصورة الرمزية لـ {{name}}",
+    "no": "Spill av avataranimasjonen for {{name}}",
+    "pt-BR": "Reproduzir animação do avatar de {{name}}",
+    "th": "เล่นภาพเคลื่อนไหวอวาตาร์ของ {{name}}",
+    "tr": "{{name}} avatar animasyonunu oynat",
+    "uk": "Відтворити анімацію аватара {{name}}"
+  },
   "ui.viewRequest": {
     "zh": "查看请求",
     "en": "View Request",
