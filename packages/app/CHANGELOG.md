@@ -1,5 +1,11 @@
 # cc-viewer
 
+## 1.9.58
+
+### Patch Changes
+
+- Replay a model animation when you click a MainAgent avatar. Bailing now picks a random eye and uses matching logo colors across themes. DeepSeek dives stay behind the waterline in Safari.
+
 ## 1.9.57
 
 ### Patch Changes

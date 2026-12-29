@@ -60,14 +60,14 @@
           }
         }
       }
-      @supports (clip-path: inset(0) view-box) {
-        .ccv-deepseek-surface { animation: ccv-deepseek-waterline var(--ccv-deepseek-cycle); }
+      @supports (clip-path: url(#ccv-paint-deepseek-water)) {
+        .ccv-deepseek-waterline { animation: ccv-deepseek-waterline var(--ccv-deepseek-cycle); }
         .ccv-deepseek-drop { animation: ccv-deepseek-flick var(--ccv-deepseek-cycle); }
         .ccv-deepseek-ripple { animation: ccv-deepseek-ring var(--ccv-deepseek-cycle); }
         /* Keep the cut at y=100 until the entire whale has cleared the water. */
         @keyframes ccv-deepseek-waterline {
-          0%, 39%, 82%, 100% { clip-path: inset(0) view-box; }
-          41%, 77% { clip-path: inset(0 0 39.1px) view-box; }
+          0%, 39%, 82%, 100% { transform: translateY(0); }
+          41%, 77% { transform: translateY(-39.1px); }
         }
         @keyframes ccv-deepseek-flick {
           0%, 64% { transform: translate(9px,85px) rotate(30deg) scale(0); }
@@ -82,7 +82,7 @@
           75% { transform: scale(.95); }
         }
       }
-      @supports not (clip-path: inset(0) view-box) {
+      @supports not (clip-path: url(#ccv-paint-deepseek-water)) {
         .ccv-deepseek-whale { animation: ccv-deepseek-glide 2.4s ease-in-out infinite; }
         .ccv-deepseek-tail, .ccv-deepseek-trail { animation: none; }
         @keyframes ccv-deepseek-glide {
@@ -93,7 +93,14 @@
       }
     }
   </style>
-  <g class="ccv-deepseek-surface">
+  <!-- WebKit resolves inset() against the moving whale's bounds. Anchor the
+       clip to the SVG coordinates and leave the ripple and drops outside it. -->
+  <defs>
+    <clipPath id="ccv-paint-deepseek-water" clipPathUnits="userSpaceOnUse">
+      <rect class="ccv-deepseek-waterline" width="139.1" height="139.1"/>
+    </clipPath>
+  </defs>
+  <g class="ccv-deepseek-surface" clip-path="url(#ccv-paint-deepseek-water)">
     <g class="ccv-deepseek-whale" transform="translate(0 18.35)">
       <!-- Both contours overlap around the same circular pivot in SVG coordinates. -->
       <g transform="translate(107.5 34.5)">

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- fix(web): Keep the DeepSeek whale below the waterline hidden during dives in Safari.
+
+- fix(web): Start Bailing avatar clicks with the logo folding inward, show one random eye, then reveal the logo again. Keep resting and animated Bailing logos black in the light theme and blue with gradients in the dark theme.
+
+- feat(web): Enlarge MainAgent avatars slightly on hover and replay the model animation once on click. Keep streaming animations running and respect reduced motion.
+
 - fix(deps): Update WebSocket, ZIP, proxy and IM dependencies in the CLI and desktop app. Refresh Electron, DOMPurify, YAML parsing and the optional MCP dependency chain.
 
 - fix(deps): Upgrade Pi to 1.12.0 in the CLI and Electron app for cross-spawn 7.1.2. Update proxy-addr, Vite, tar and shell-quote to address critical advisories in runtime and build dependencies.

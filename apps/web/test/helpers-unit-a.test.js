@@ -289,6 +289,15 @@ describe('getModelInfo', () => {
     }
   });
 
+  it('clips the diving whale at y=100 independently of its moving bounds', () => {
+    const svg = readFileSync(new URL('../src/img/deepseek/swim.svg', import.meta.url), 'utf8');
+    const [, id, height] = svg.match(/<clipPath id="(ccv-paint-[\w-]+)" clipPathUnits="userSpaceOnUse">\s*<rect [^>]*height="([\d.]+)"/);
+    const [, offset] = svg.match(/41%, 77% \{ transform: translateY\((-?[\d.]+)px\)/);
+    assert.equal(Number(height) + Number(offset), 100);
+    assert.ok(svg.includes('clip-path="url(#' + id + ')"'));
+    assert.doesNotMatch(svg, /clip-path:\s*inset\(/);
+  });
+
   it('recognizes Bailing and delimited Ling model names without matching unrelated suffixes', () => {
     for (const name of ['百灵', '蚂蚁百灵', 'BaiLing', 'bailing-chat', 'Ling', 'Ling-1T', 'ling2.5', 'inclusionAI/Ling-flash-2.0', 'ant-ling-plus']) {
       const info = H.getModelInfo(name);
@@ -302,24 +311,27 @@ describe('getModelInfo', () => {
     }
   });
 
-  it('keeps Bailing gradient fills in the waiting indicator and out of both avatars', () => {
+  it('shares Bailing theme colors across resting, waiting, streaming and clicked avatars', () => {
     const source = readFileSync(new URL('../src/img/bailing/song.svg', import.meta.url), 'utf8');
     const { svgLoading, svgAnimated, svg } = bailingAvatars(source);
-    assert.match(svgLoading, /data-palette="color"/);
-    assert.match(svgLoading, /fill="url\(#ccv-paint-wing\)"/);
-    for (const avatar of [svgAnimated, svg]) {
-      assert.match(avatar, /data-palette="mono"/);
-      // The animated mask controls alpha only. All four logo fills stay monochrome.
-      assert.doesNotMatch(avatar, /<(?:linear|radial)Gradient|url\(|#[\da-f]{6}|stroke-opacity/i);
-      assert.equal(avatar.match(/<path [^>]*fill="currentColor"/g).length, 4);
-    }
-    assert.match(svgAnimated, /--ccv-bailing-red: #fff/);
-    assert.match(svgAnimated, /--ccv-bailing-track: #000/);
-    assert.match(svgLoading, /--ccv-bailing-red: url\(#ccv-paint-iris-red\)/);
-    assert.match(svgLoading, /--ccv-bailing-purple: #90829b/);
-    assert.match(svgAnimated, /fill="none"/);
-    assert.equal(svgAnimated.match(/<style>[\s\S]*?<\/style>/)[0], svgLoading.match(/<style>[\s\S]*?<\/style>/)[0]);
-    assert.doesNotMatch(svg, /<style>|ccv-bailing-|<circle|<ellipse/);
+    assert.equal(svgLoading, svgAnimated);
+    assert.equal(svgAnimated.match(/<path [^>]*fill="url\(#ccv-paint-/g).length, 4);
+    assert.match(svgAnimated, /--ccv-bailing-red: url\(#ccv-paint-iris-red\)/);
+    assert.match(svgAnimated, /--ccv-bailing-purple: #90829b/);
+    const css = readFileSync(new URL('../src/global.css', import.meta.url), 'utf8');
+    assert.match(css, /\[data-theme="light"\] \.ccv-bailing-logo path\s*{\s*fill: #000;/);
+    assert.match(svgAnimated, /class="ccv-bailing-logo ccv-bailing-vortex"/);
+    const lightEye = svgAnimated.match(/\[data-theme="light"\] \.ccv-bailing-eye\s*{([^}]+)}/)[1];
+    assert.match(lightEye, /--ccv-bailing-red: #fff/);
+    assert.match(lightEye, /--ccv-bailing-purple: #fff/);
+    assert.match(lightEye, /--ccv-bailing-track: #000/);
+    assert.match(lightEye, /--ccv-bailing-center: #fff/);
+    assert.match(svg, /class="ccv-bailing-logo"/);
+    assert.deepEqual(svg.match(/<(?:linear|radial)Gradient[\s\S]*?<\/\w+Gradient>/g),
+      svgAnimated.match(/<(?:linear|radial)Gradient[\s\S]*?<\/\w+Gradient>/g).slice(0, 4));
+    assert.deepEqual(svg.match(/fill="url\(#ccv-paint-[\w-]+\)"/g),
+      svgAnimated.match(/fill="url\(#ccv-paint-[\w-]+\)"/g));
+    assert.doesNotMatch(svg, /<style>|ccv-bailing-vortex|ccv-paint-iris|<circle|<ellipse/);
   });
 
   it('preserves the five cx-viewer eye slots and the original iris timing', () => {

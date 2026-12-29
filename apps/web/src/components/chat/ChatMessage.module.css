@@ -17,6 +17,38 @@
   overflow: visible;
 }
 
+.modelAvatarButton {
+  display: flex;
+  align-self: flex-start;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .modelAvatarButton {
+    transition: transform 150ms ease-out;
+  }
+
+  .modelAvatarButton:hover {
+    transform: scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .avatarPop {
+    animation: avatarPop 420ms ease-out;
+  }
+}
+
+@keyframes avatarPop {
+  25% { transform: scale(.9); }
+  60% { transform: scale(1.08); }
+}
+
 /* The 32px host reserves the space. Animated paths and viewBox changes
    should only lay out the SVG, not the conversation's flex items. */
 .liveAvatar {

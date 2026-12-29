@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { Collapse, Typography, Radio, Checkbox, Input, Button, Tooltip, Popover, message } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { getSvgAvatar } from '../../utils/helpers';
+import { startModelAvatarReplay } from '../../utils/modelAvatarCycle';
 import { formatHms, formatMonthDayTime } from '../../utils/formatters';
 import { compactResultPreview, shouldInlineToolImages, formatOversizedImagePlaceholder } from '../../utils/toolResultCore.js';
 import { extractWebSearchGroups } from '../../utils/webSearchGrouping';
@@ -92,17 +93,46 @@ const SimplifiedToolImages = React.memo(function SimplifiedToolImages({ images }
 //   → 这里的 memo 浅比较 streaming bool 变化 → 切换 svgAnimated / svg
 //   → streaming 变 false 时自动切回静态 svg
 const ModelAvatar = React.memo(function ModelAvatar({ modelInfo, streaming, animated }) {
-  const liveSvg = streaming && modelInfo?.svgAnimated;
-  const svgSource = liveSvg || modelInfo?.svg;
-  if (svgSource) {
-    return (
-      <InlineAvatarSvg className={liveSvg ? `${styles.avatar} ${styles.liveAvatar}` : styles.avatar}
-        style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }}
-        svg={svgSource}
-      />
-    );
+  const button = React.useRef(null);
+  const [play, setPlay] = React.useState(null);
+  const liveSvg = (streaming || play) && modelInfo?.svgAnimated;
+  const name = modelInfo?.name || 'MainAgent';
+  let avatarClass = styles.avatar;
+  if (liveSvg) avatarClass += ` ${styles.liveAvatar}`;
+  else if (play) avatarClass += ` ${styles.avatarPop}`;
+
+  React.useLayoutEffect(() => {
+    if (!play) return;
+    if (play.modelInfo !== modelInfo || play.streaming !== streaming) {
+      setPlay(null);
+      return;
+    }
+    if (!liveSvg) return;
+    const duration = startModelAvatarReplay(button.current.querySelector('svg'));
+    if (streaming) return;
+    const timer = setTimeout(() => setPlay(null), duration);
+    return () => clearTimeout(timer);
+  }, [play, modelInfo, streaming, liveSvg]);
+
+  function replay() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Remount just this image, keeping keyboard focus and hover on the button.
+    setPlay(prev => ({ id: (prev?.id || 0) + 1, modelInfo, streaming }));
   }
-  return <DefaultModelAvatar className={styles.avatar} animated={animated} alt={modelInfo?.name || 'Agent'} />;
+
+  return (
+    <button ref={button} type="button" className={styles.modelAvatarButton}
+      aria-label={t('ui.playModelAvatar', { name })} onClick={replay}>
+      {modelInfo?.svg ? (
+        <InlineAvatarSvg key={play?.id} as="span" aria-hidden="true" className={avatarClass}
+          style={{ background: modelInfo.color || 'var(--bg-model-avatar)' }}
+          svg={liveSvg || modelInfo.svg}
+        />
+      ) : (
+        <DefaultModelAvatar key={play?.id} className={styles.avatar} animated={play ? true : animated} alt={name} />
+      )}
+    </button>
+  );
 });
 
 // 上下文 token 总量格式化：始终带 K 单位（与全站 formatTokenCount 行为不同：后者 0/<1000 不带 K）。
