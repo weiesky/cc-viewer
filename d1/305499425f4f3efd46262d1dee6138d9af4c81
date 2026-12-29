@@ -1,0 +1,40 @@
+apps/web/src/components/chat/ChatMessage.jsx
+  s_54ec23bacec40e::t_4f383ee8dcf97e 6,98,100-102,105-112,114,119,126
+  s_54ec23bacec40e::t_3f0ec78421bdbf 96-97,99,103-104,113,115-118,121-125,127-134
+history.md
+  s_54ec23bacec40e::t_65204deeba34de 6
+  s_54ec23bacec40e::t_728912ea507da1 5
+apps/web/src/img/waving-hand.svg
+  s_54ec23bacec40e::t_728912ea507da1 1-3
+apps/web/test/model-avatar-cycle.test.js
+  s_54ec23bacec40e::t_4f383ee8dcf97e 1-29
+apps/web/src/i18n.js
+  s_54ec23bacec40e::t_65204deeba34de 4594-4613
+apps/web/src/components/chat/ChatMessage.module.css
+  s_54ec23bacec40e::t_728912ea507da1 28
+  s_54ec23bacec40e::t_65204deeba34de 20-27,29-51
+apps/web/src/utils/modelAvatarCycle.js
+  s_54ec23bacec40e::t_4f383ee8dcf97e 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d1305499425f4f3efd46262d1dee6138d9af4c81",
+  "prompts": {},
+  "sessions": {
+    "s_54ec23bacec40e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c0ef-2ccf-7850-ba3b-8ccb04a11671",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_3f0ec78421bdbf": 1,
+    "t_4f383ee8dcf97e": 1,
+    "t_65204deeba34de": 1,
+    "t_728912ea507da1": 4
+  }
+}
