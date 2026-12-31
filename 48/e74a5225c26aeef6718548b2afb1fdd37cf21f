@@ -1,0 +1,182 @@
+scripts/tarball-baseline.json
+  s_347451b8a6a418::t_6fd6a477a631fe 1649,1802
+apps/web/test/context-usage-view.test.js
+  s_347451b8a6a418::t_708aba54d3e06e 1,377-379
+apps/web/test/project-key-from-cwd.test.js
+  s_347451b8a6a418::t_eb4f4b579ed771 43-49
+  s_347451b8a6a418::t_708aba54d3e06e 8,16-22,25-28
+apps/web/src/components/mobile/WorkspaceManagerModal.jsx
+  s_347451b8a6a418::t_59601ab4fce5af 1
+  s_347451b8a6a418::t_08adf15d90a990 29,117
+apps/web/test/resume-sessions-map.test.js
+  s_347451b8a6a418::t_d2b53806da0ee9 1,332-340,343-345
+apps/web/test/viewed-workspace-storage.test.js
+  s_347451b8a6a418::t_eb4f4b579ed771 249-259
+apps/web/src/utils/projectKeyFromCwd.js
+  s_347451b8a6a418::t_d7992d80998e50 1-4
+history.md
+  s_347451b8a6a418::t_7d5bd3924a72ab 5
+  s_347451b8a6a418::t_51f8cfcad1cb09 6
+packages/app/test/api-workspaces-launch-scope.test.js
+  s_347451b8a6a418::t_bd7af28d3cb9b6 136-155
+apps/web/src/components/dashboard/AppHeader.jsx
+  s_347451b8a6a418::t_59601ab4fce5af 174,334,451,468,1284,2209
+  s_347451b8a6a418::t_08adf15d90a990 1283,2375
+  s_347451b8a6a418::t_51f8cfcad1cb09 1,280,332,338
+packages/app/server/lib/sdk-manager.js
+  s_347451b8a6a418::t_51f8cfcad1cb09 148,1175,1308
+  s_347451b8a6a418::t_bd7af28d3cb9b6 40-41
+  s_347451b8a6a418::t_4745e77d60327a 149
+packages/app/server/pty-manager.js
+  s_347451b8a6a418::t_51f8cfcad1cb09 1,431
+  s_347451b8a6a418::t_1b11f5d50efb8f 428-429
+packages/app/server/lib/project-dir-header.js
+  s_347451b8a6a418::t_48e8d628c21c40 1-17
+packages/app/test/system-prompt-snapshots.test.js
+  s_347451b8a6a418::t_708aba54d3e06e 64
+packages/app/test/ws-instance-isolation.test.js
+  s_347451b8a6a418::t_708aba54d3e06e 1,231-232,234
+packages/app/server/workspace-registry.js
+  s_347451b8a6a418::t_2094c66cd9d723 3,9,59-69,72-75,77-99,118,120
+  s_347451b8a6a418::t_8c70cf4d1b7ca4 70-71,76
+  s_347451b8a6a418::t_191e9cbb541467 110-117,119
+  s_347451b8a6a418::t_4745e77d60327a 7-8,29
+  s_347451b8a6a418::t_573bfd27cf4cff 24-28,30-31,103
+packages/core/src/project-key.js
+  s_347451b8a6a418::t_8c70cf4d1b7ca4 31
+  s_347451b8a6a418::t_573bfd27cf4cff 1-2,8-9,12-22,27-29,32-36,48
+  s_347451b8a6a418::t_4ce3e2dc1de284 3,7,10-11,23-24,26,37-47
+  s_347451b8a6a418::t_191e9cbb541467 4-6,25,30
+apps/web/src/utils/resumeSessions.js
+  s_347451b8a6a418::t_59601ab4fce5af 1,141-143,147,150,162,195,205,238,248
+  s_347451b8a6a418::t_bd7af28d3cb9b6 111
+apps/web/test/plan-auto-approve-runtime.test.js
+  s_347451b8a6a418::t_d2b53806da0ee9 55
+apps/web/src/AppBase.jsx
+  s_347451b8a6a418::t_59601ab4fce5af 45,2023,4844
+  s_347451b8a6a418::t_1b11f5d50efb8f 246-247,743-744,746,755,1042-1045,1047,1057,2163-2164,2166,3683,3734,3807,3846,4920
+  s_347451b8a6a418::t_08adf15d90a990 740-742,745,1046,1153-1156,1158-1159,2024-2025,2162,2165,3712
+apps/web/src/components/dashboard/WorkspaceList.jsx
+  s_347451b8a6a418::t_573bfd27cf4cff 1,193
+apps/web/src/Mobile.jsx
+  s_347451b8a6a418::t_51f8cfcad1cb09 51-52,783
+  s_347451b8a6a418::t_08adf15d90a990 1201,1221
+packages/app/test/workspace-registry.test.js
+  s_347451b8a6a418::t_7d5bd3924a72ab 21
+  s_347451b8a6a418::t_eb4f4b579ed771 234-270
+  s_347451b8a6a418::t_708aba54d3e06e 62,68-80
+  s_347451b8a6a418::t_8e8175e7d6bbf1 81-82
+packages/app/server/routes/workspace-launch.js
+  s_347451b8a6a418::t_573bfd27cf4cff 55,69
+  s_347451b8a6a418::t_08adf15d90a990 190
+apps/web/src/App.jsx
+  s_347451b8a6a418::t_59601ab4fce5af 656
+  s_347451b8a6a418::t_08adf15d90a990 657
+packages/app/server/proxy.js
+  s_347451b8a6a418::t_51f8cfcad1cb09 1,374
+packages/app/test/spawn-model-resolver.test.js
+  s_347451b8a6a418::t_708aba54d3e06e 1,38,131,147
+packages/app/test/api-project-meta-gap.test.js
+  s_347451b8a6a418::t_d2b53806da0ee9 78-92
+packages/app/server/lib/queue-store.js
+  s_347451b8a6a418::t_4745e77d60327a 25,91
+apps/electron/electron/main.js
+  s_347451b8a6a418::t_08adf15d90a990 329,380,691
+apps/electron/electron/tab-worker.js
+  s_347451b8a6a418::t_08adf15d90a990 107-109
+  s_347451b8a6a418::t_4e89c8a4d05780 110
+packages/app/test/sdk-session-registry.test.js
+  s_347451b8a6a418::t_bd7af28d3cb9b6 88-102
+  s_347451b8a6a418::t_708aba54d3e06e 1,202,206,294,297
+packages/app/server/interceptor.js
+  s_347451b8a6a418::t_51f8cfcad1cb09 1,1468,1470,1474
+apps/electron/test/tab-bar.test.js
+  s_347451b8a6a418::t_fee0f9db6cdc5a 101-119
+packages/app/server/routes/scheduled-tasks.js
+  s_347451b8a6a418::t_59601ab4fce5af 23
+  s_347451b8a6a418::t_754c8ebd5542f4 116-120
+  s_347451b8a6a418::t_4745e77d60327a 89-92,95,180-181,183
+apps/web/test/resume-history-menu.test.js
+  s_347451b8a6a418::t_1b11f5d50efb8f 68
+apps/web/src/i18n.js
+  s_347451b8a6a418::t_191e9cbb541467 13875-13890
+  s_347451b8a6a418::t_08adf15d90a990 13872-13874,13891
+apps/web/test/workspace-launch-crosstalk.test.js
+  s_347451b8a6a418::t_754c8ebd5542f4 238-258
+apps/web/test/proxy-session-scope.test.js
+  s_347451b8a6a418::t_06187b28cf20db 75-76
+packages/app/test/interceptor-resume-project.test.js
+  s_347451b8a6a418::t_708aba54d3e06e 1-2,92-103
+  s_347451b8a6a418::t_2b972272eeb540 104
+.changeset/clear-workspace-names.md
+  s_347451b8a6a418::t_7d5bd3924a72ab 5
+  s_347451b8a6a418::t_48e8d628c21c40 1-4
+packages/app/server/lib/spawn-model-resolver.js
+  s_347451b8a6a418::t_573bfd27cf4cff 36-37,75
+packages/app/test/queue-store.test.js
+  s_347451b8a6a418::t_eb4f4b579ed771 257-265
+packages/app/test/scheduled-task-store.test.js
+  s_347451b8a6a418::t_eb4f4b579ed771 508-529
+packages/app/server/routes/project-meta.js
+  s_347451b8a6a418::t_191e9cbb541467 3,61
+  s_347451b8a6a418::t_bd7af28d3cb9b6 60,62,67-68
+  s_347451b8a6a418::t_08adf15d90a990 63-66
+apps/web/src/utils/viewedWorkspaceStorage.js
+  s_347451b8a6a418::t_4745e77d60327a 28-29,122,126,135,146,154,161-162,168-169
+packages/app/server/lib/scheduled-task-store.js
+  s_347451b8a6a418::t_4745e77d60327a 42,91,143-145
+  s_347451b8a6a418::t_f3e2035c9a4ec4 146
+apps/web/test/slow-upstream-lifecycle.test.js
+  s_347451b8a6a418::t_1b11f5d50efb8f 55
+packages/app/test/scheduled-task-routes.test.js
+  s_347451b8a6a418::t_eb4f4b579ed771 243-261,265-266
+  s_347451b8a6a418::t_754c8ebd5542f4 262-264
+packages/app/test/pty-manager-instance.test.js
+  s_347451b8a6a418::t_7d5bd3924a72ab 99-120
+packages/app/server/lib/system-prompt-snapshots.js
+  s_347451b8a6a418::t_573bfd27cf4cff 72
+  s_347451b8a6a418::t_59601ab4fce5af 35
+apps/web/src/components/files/FileBrowserModal.jsx
+  s_347451b8a6a418::t_08adf15d90a990 423,1438
+packages/app/test/interceptor-project-state.test.js
+  s_347451b8a6a418::t_708aba54d3e06e 1,42-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "48e74a5225c26aeef6718548b2afb1fdd37cf21f",
+  "prompts": {},
+  "sessions": {
+    "s_347451b8a6a418": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ca97-8e17-7c33-91ae-4b20baa5c5ca",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "weiesky.wangc <weiesky.wangc@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_06187b28cf20db": 3,
+    "t_08adf15d90a990": 3,
+    "t_191e9cbb541467": 3,
+    "t_1b11f5d50efb8f": 2,
+    "t_2094c66cd9d723": 3,
+    "t_4745e77d60327a": 3,
+    "t_48e8d628c21c40": 2,
+    "t_4ce3e2dc1de284": 3,
+    "t_51f8cfcad1cb09": 2,
+    "t_573bfd27cf4cff": 2,
+    "t_59601ab4fce5af": 2,
+    "t_6fd6a477a631fe": 2,
+    "t_708aba54d3e06e": 2,
+    "t_754c8ebd5542f4": 3,
+    "t_7d5bd3924a72ab": 3,
+    "t_8c70cf4d1b7ca4": 3,
+    "t_bd7af28d3cb9b6": 2,
+    "t_d2b53806da0ee9": 2,
+    "t_d7992d80998e50": 2,
+    "t_eb4f4b579ed771": 3,
+    "t_fee0f9db6cdc5a": 3
+  }
+}
