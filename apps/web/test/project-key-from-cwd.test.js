@@ -5,7 +5,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { projectKeyFromCwd } from '../src/utils/projectKeyFromCwd.js';
+import { projectKeyFromCwd, projectDisplayName } from '../src/utils/projectKeyFromCwd.js';
 
 describe('projectKeyFromCwd', () => {
   it('takes the basename and keeps ASCII word chars/dots/dashes', () => {
@@ -13,14 +13,19 @@ describe('projectKeyFromCwd', () => {
     assert.equal(projectKeyFromCwd('/Users/sky/cc-viewer'), 'cc-viewer');
   });
 
-  it('sanitizes spaces and CJK to underscores (matches server routing keys)', () => {
-    assert.equal(projectKeyFromCwd('/a/foo bar'), 'foo_bar');
-    assert.equal(projectKeyFromCwd('/a/工作区'), '___'.replace(/_/g, '_')); // 3 CJK → 3 underscores
-    assert.equal(projectKeyFromCwd('/a/工作区').length, 3);
+  it('preserves names for display and keys lossy names by their full path', () => {
+    assert.equal(projectDisplayName('/a/工作区/'), '工作区');
+    assert.equal(projectDisplayName('/a/测试 v2.0_4.4'), '测试 v2.0_4.4');
+    assert.equal(projectKeyFromCwd('/a/工作区'), 'ws-d4e079caf933fa5b');
+    assert.equal(projectKeyFromCwd('/a/工作区/'), projectKeyFromCwd('/a/工作区'));
+    const paths = ['/a/工作区', '/a/测试区', '/b/工作区', '/a/___', '/a/foo bar', '/a/foo_bar', '/a/foo!bar'];
+    assert.equal(new Set(paths.map(projectKeyFromCwd)).size, paths.length);
   });
 
-  it('handles windows-style separators', () => {
-    assert.equal(projectKeyFromCwd('C:\\dev\\my proj'), 'my_proj');
+  it('recognizes Windows paths but preserves literal backslashes on POSIX', () => {
+    assert.equal(projectKeyFromCwd('C:\\dev\\my proj'), projectKeyFromCwd('c:/DEV/My Proj/'));
+    assert.equal(projectDisplayName('C:\\dev\\项目'), '项目');
+    assert.equal(projectDisplayName('/a/foo\\bar'), 'foo\\bar');
   });
 
   it('degenerates empty / all-dots to _ (no path traversal)', () => {
@@ -34,4 +39,11 @@ describe('projectKeyFromCwd', () => {
     assert.equal(projectKeyFromCwd(undefined), '');
     assert.equal(projectKeyFromCwd(42), '');
   });
+});
+
+it('reserves generated names for keys while keeping bare route keys stable', () => {
+  const key = projectKeyFromCwd('/work/项目甲');
+  assert.notEqual(projectKeyFromCwd('/elsewhere/' + key), key);
+  assert.equal(projectKeyFromCwd(key), key);
+  assert.equal(projectKeyFromCwd('/work//./项目甲'), key);
 });

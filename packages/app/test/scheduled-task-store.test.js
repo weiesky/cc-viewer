@@ -505,3 +505,25 @@ test('finalizeTask: runs append failure keeps the claim (runs_unavailable), no s
   assert.equal(t.lastResult, null, 'no terminal state written');
   rmSync(runsFilePath(root), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
+
+test('old tasks stay visible to their own cwd on reads, claims and updates', async () => {
+  const { projectKeyForCwd } = await import('@ccv/core/project-key');
+  const names = ['项目甲', '项目乙', '___'];
+  const paths = names.map(n => join(root, n));
+  const keys = paths.map(projectKeyForCwd);
+  const now = Date.now();
+  for (const cwd of paths) await createTask(root, draft({ project: '___', cwd }), now);
+  const prefs = readPrefs();
+  for (const task of prefs.scheduledTasks.tasks) task.project = '___';
+  writeFileSync(prefsFilePath(root), JSON.stringify(prefs));
+  for (const [index, key] of keys.entries()) {
+    assert.deepEqual(listTasks(root, key).map(t => t.cwd), [paths[index]]);
+  }
+  assert.equal(readPrefs().scheduledTasks.tasks[0].project, '___', 'reads do not change the file');
+  const [a, b] = prefs.scheduledTasks.tasks;
+  const claimed = await claimTask(root, a.id, a.nextRunAt + 1);
+  assert.equal(claimed.task.project, keys[0]);
+  const paused = await updateTask(root, b.id, { enabled: false });
+  assert.equal(paused.task.project, keys[1]);
+  assert.deepEqual(readPrefs().scheduledTasks.tasks.map(t => t.project), keys);
+});

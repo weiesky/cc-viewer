@@ -133,6 +133,26 @@ after(() => {
 describe('launch reload — scope-filtered fan-out', () => {
   before(() => { writeV2Session(TARGET, TARGET_SID, '2026-06-01T10:00:00.000Z'); });
 
+  it('keeps the original path and uses the same key in launch, SSE, registry and storage', async () => {
+    const { loadWorkspaces } = await import('../server/workspace-registry.js');
+    const keys = new Set();
+    for (const name of ['中文甲', '中文乙', '预约单体验升级v2.0-4.3_4.4']) {
+      const path = join(wsRoot, name);
+      mkdirSync(path);
+      const viewer = makeClient();
+      const { status, data } = await launch({ path }, baseDeps({ clients: [viewer] }));
+      assert.equal(status, 200);
+      assert.match(data.projectName, /^ws-[a-f0-9]{16}$/);
+      const started = frameData(frameNamed(viewer, 'workspace_started')[0]);
+      assert.equal(started.path, path);
+      assert.equal(started.projectName, data.projectName);
+      assert.equal(loadWorkspaces().find(w => w.path === path).projectName, data.projectName);
+      assert.equal(interceptor._logDir, join(tmpDir, data.projectName));
+      keys.add(data.projectName);
+    }
+    assert.equal(keys.size, 3);
+  });
+
   it('sends load frames only to project-level viewers of the launched project', async () => {
     const foreign = makeClient({ _ccvViewProject: 'other-proj' });
     const target = makeClient({ _ccvViewProject: TARGET });

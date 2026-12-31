@@ -52,6 +52,7 @@ async function buildChatView() {
         const path = args.path;
         if (/\.(css|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|eot|mp3|wav|ogg)$/.test(path.split('?')[0])) return { path, namespace: 'asset' };
         if (path.startsWith('.') || path.startsWith('/') || path.startsWith('node:')) return null;
+        if (path === '@ccv/core/project-key') return null;
         if (path === 'react' || path === 'react-dom' || path === 'react-dom/client' || path.startsWith('react/')) return null;
         return { path, namespace: 'stub' };
       });

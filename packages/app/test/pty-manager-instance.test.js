@@ -96,6 +96,28 @@ describe('pty-manager multi-instance (instanceKey-keyed Map)', () => {
     assert.ok(headers.includes(`x-ccv-instance: ${minted}`), 'header carries the record instanceKey');
   });
 
+  it('passes a Unicode project through an HTTP-safe header and enforces scheduled task scope', async () => {
+    const cwd = '/work/中文目录';
+    const { decodeProjectDir } = await import('../server/lib/project-dir-header.js');
+    const { projectKeyForCwd } = await import('@ccv/core/project-key');
+    await spawnClaude(9999, cwd, [], '/bin/echo');
+    const value = spawned[0].opts.env.ANTHROPIC_CUSTOM_HEADERS.match(/^x-ccv-project-dir: (.+)$/m)[1];
+    assert.equal(decodeProjectDir(new Headers({ 'x-ccv-project-dir': value }).get('x-ccv-project-dir')), cwd);
+    const { scheduledTasksRoutes } = await import('../server/routes/scheduled-tasks.js');
+    const { _projectName } = await import('../server/interceptor.js');
+    const get = scheduledTasksRoutes.find(r => r.method === 'GET' && r.path === '/api/scheduled-tasks').handler;
+    const url = new URL('http://localhost/api/scheduled-tasks');
+    url.searchParams.set('instance', listLivePtys()[0].instanceKey);
+    let status;
+    const res = { writeHead(code) { status = code; }, end() {} };
+    url.searchParams.set('project', _projectName || 'other');
+    get({}, res, url);
+    assert.equal(status, 409);
+    url.searchParams.set('project', projectKeyForCwd(cwd));
+    get({}, res, url);
+    assert.equal(status, 200);
+  });
+
   it('exact-cwd resolution prefers the live/active record among same-cwd instances', async () => {
     await spawnClaude(9999, '/proj/solo', [], '/bin/echo'); // spawned[0]
     await spawnClaude(9999, '/proj/solo', [], '/bin/echo'); // spawned[1], becomes active

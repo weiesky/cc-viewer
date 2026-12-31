@@ -37,7 +37,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { registerSdkSessionLister } from './sdk-session-index.js';
 import { seedSessionProxyProfile, clearSessionProxyProfile, clearSessionProxyProfiles } from './proxy-session-registry.js';
 import { readPrefsRaw } from './prefs-store.js';
-import { projectKeyForCwd } from './system-prompt-snapshots.js';
+import { projectDisplayName, projectKeyForCwd } from '@ccv/core/project-key';
+import { encodeProjectDir } from './project-dir-header.js';
 import { AGENT_PROMPT_SNIPPET_LEN } from '@ccv/core/contentFilter';
 import { hasWireTaskLabel } from '@ccv/core/sdk-task-label';
 import {
@@ -144,9 +145,8 @@ function _getOrCreateSession(cwd) {
 function _active() { return _activeKey != null ? _sessions.get(_activeKey) : null; }
 
 function _matchesProject(sess, project) {
-  const rawBase = String(sess.cwd || '').replace(/\\/g, '/').split('/').filter(Boolean).pop();
-  const sanitized = rawBase ? rawBase.replace(/[^a-zA-Z0-9_\-.]/g, '_') : null;
-  return sanitized === project || rawBase === project;
+  const rawBase = projectDisplayName(sess.cwd);
+  return projectKeyForCwd(sess.cwd) === project || (rawBase === project && /[^a-zA-Z0-9_.-]/.test(rawBase));
 }
 
 // A project stamp matches a session when it names the session's exact normalized cwd
@@ -1172,7 +1172,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     // workspaces would double-write one transcript. Mutates options.env in place (PTY parity:
     // the same object is passed through — a copy would break reference-identity callers).
     if (options.env && _cwd) {
-      const headerCwd = String(_cwd).replace(/[\r\n\x00-\x1f\x7f]/g, '');
+      const headerCwd = encodeProjectDir(_cwd);
       if (headerCwd) {
         const projectHeader = `x-ccv-project-dir: ${headerCwd}`;
         // Same-name twin isolation (review P2): also self-report this session's stable
@@ -1305,7 +1305,7 @@ function _createSession(cwd, { freshKey = false } = {}) {
     // Route this child's transcript to ITS project (the task's cwd) under a synthetic
     // instance, exactly like the resident path tags x-ccv-project-dir/x-ccv-instance.
     try {
-      const headerCwd = String(_cwd).replace(/[\r\n\x00-\x1f\x7f]/g, '');
+      const headerCwd = encodeProjectDir(_cwd);
       if (headerCwd) {
         const injected = `x-ccv-project-dir: ${headerCwd}\nx-ccv-instance: ${ephInstanceKey}`;
         options.env.ANTHROPIC_CUSTOM_HEADERS = options.env.ANTHROPIC_CUSTOM_HEADERS

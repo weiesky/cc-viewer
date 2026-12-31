@@ -25,6 +25,8 @@
  * `storage` parameter is the node-test seam (injected fake localStorage).
  */
 
+import { upgradeProjectKey } from '@ccv/core/project-key';
+
 export const VIEWED_WORKSPACE_KEY = 'ccv_viewedWorkspace';
 
 function defaultStorage() {
@@ -117,10 +119,11 @@ export function clearViewedWorkspace(storage = defaultStorage()) {
  */
 export function resolveRestoredViewScope(saved, live) {
   if (!saved || typeof saved.project !== 'string' || !saved.project) return null;
+  const project = upgradeProjectKey(saved.project, saved.cwd);
   const processes = live && Array.isArray(live.processes) ? live.processes : [];
   const currentProject = live && typeof live.currentProject === 'string' ? live.currentProject : '';
   const currentInstanceKey = live && typeof live.currentInstanceKey === 'string' ? live.currentInstanceKey : '';
-  const rows = processes.filter((p) => p && p.project === saved.project);
+  const rows = processes.filter((p) => p && p.project === project);
   if (rows.length === 0) return null;
 
   const savedInstance = asStringOrNull(saved.instanceKey);
@@ -129,7 +132,7 @@ export function resolveRestoredViewScope(saved, live) {
   // The saved scope IS the bound project's own live instance: nothing to
   // "restore" — the bound view is the default boot, so fall back to it rather
   // than resurrecting the bound project as a spurious parallel view.
-  const isBoundInstance = saved.project === currentProject
+  const isBoundInstance = project === currentProject
     && savedInstance
     && currentInstanceKey
     && savedInstance === currentInstanceKey;
@@ -140,7 +143,7 @@ export function resolveRestoredViewScope(saved, live) {
     // project's own instance (handled above).
     if (isBoundInstance) return null;
     const exact = rows.find((p) => asStringOrNull(p.instanceKey) === savedInstance);
-    if (exact) return { project: saved.project, instance: savedInstance };
+    if (exact) return { project, instance: savedInstance };
 
     // Instance died (process/server restart re-mints instanceKeys): re-resolve
     // by cwd, which is immutable for a project directory.
@@ -148,22 +151,22 @@ export function resolveRestoredViewScope(saved, live) {
       const byCwd = rows.find((p) => typeof p.cwd === 'string' && p.cwd === savedCwd);
       if (byCwd) {
         const key = asStringOrNull(byCwd.instanceKey);
-        return { project: saved.project, instance: key || null };
+        return { project, instance: key || null };
       }
     }
 
     // No cwd anchor: name-only restore only when the name is unambiguous AND
     // it is not the bound project itself (restoring the bound project as a
     // "parallel view" would be wrong — the bound view is the default).
-    if (rows.length === 1 && saved.project !== currentProject) {
-      return { project: saved.project, instance: null };
+    if (rows.length === 1 && project !== currentProject) {
+      return { project, instance: null };
     }
     return null;
   }
 
   // Legacy instance-agnostic entry: single live row and not the bound name.
-  if (rows.length === 1 && saved.project !== currentProject) {
-    return { project: saved.project, instance: null };
+  if (rows.length === 1 && project !== currentProject) {
+    return { project, instance: null };
   }
   return null;
 }

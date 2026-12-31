@@ -39,6 +39,7 @@ import { isPidAlive } from './pid-alive.js';
 import { normalizeSchedule, nextBaseFor, occurrencesAtOrBefore, jitterForTaskId } from './schedule-model.js';
 import { appendRuns, appendRun, deleteRunsForTask, findRunByClaimId } from './scheduled-task-runs-store.js';
 import { reportSwallowed } from './error-report.js';
+import { upgradeProjectKey } from '@ccv/core/project-key';
 import { assembleScheduledPrompt } from '@ccv/core/ultraplanTemplates';
 
 const LEGACY_FILE_NAME = 'scheduled-tasks.json';
@@ -87,6 +88,7 @@ function _tasksFromPrefs(prefs) {
 // neutralized to avoid a permanently-stuck "running" display.
 function _exposeTask(t, { neutralizeClaim = false } = {}) {
   const { runs, ...rest } = t;
+  if (rest.project) rest.project = upgradeProjectKey(rest.project, rest.cwd);
   if (neutralizeClaim) rest.claim = null;
   return rest;
 }
@@ -137,6 +139,10 @@ function _stateForWrite(prefs) {
     err.code = 'JSON_STORE_CORRUPT';
     reportSwallowed('scheduled-task-store.state-corrupt', err);
     throw err;
+  }
+  // Claims and edits read the locked JSON directly, bypassing _exposeTask.
+  for (const task of st.tasks) {
+    if (task?.project) task.project = upgradeProjectKey(task.project, task.cwd);
   }
   return st;
 }

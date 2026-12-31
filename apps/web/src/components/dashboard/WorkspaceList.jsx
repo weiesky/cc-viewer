@@ -1,3 +1,4 @@
+import { projectDisplayName } from '@ccv/core/project-key';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Button, Input, Empty, Typography, Popconfirm, message, Modal } from 'antd';
 import { DeleteOutlined, PlusOutlined, ClockCircleOutlined, DatabaseOutlined, CloseOutlined, QuestionCircleOutlined } from '@ant-design/icons';
@@ -189,7 +190,7 @@ export default function WorkspaceList({ onLaunch, embedded = false }) {
                 {(showAll ? workspaces : workspaces.slice(0, PREVIEW_ROWS)).map(item => (
                   <tr key={item.id} className={styles.tr}>
                     <td className={styles.td}>
-                      <Text strong className={styles.cellName}>{item.projectName}</Text>
+                      <Text strong className={styles.cellName}>{projectDisplayName(item.path, item.projectName)}</Text>
                     </td>
                     <td className={styles.td}>
                       <Text type="secondary" className={styles.cellPath} title={item.path}>{item.path}</Text>

@@ -48,7 +48,8 @@ function MobileCtxLabelText({ projectName }) {
   return <>{t('ui.liveMonitoring')}{projectName ? `: ${projectName}` : ''}</>;
 }
 
-function MobileContextTag({ projectName, fallbackPercent, onToggle }) {
+function MobileContextTag({ projectName: key, displayName, fallbackPercent, onToggle }) {
+  const projectName = displayName || key;
   const sdk = useSdkContextUsage();
   const merged = mergeSdkContextBar({ sdk, fallbackPercent });
   const ctxColor = contextSeverityColor(merged.percent);
@@ -779,6 +780,7 @@ class Mobile extends AppBase {
               return (
                 <MobileContextTag
                   projectName={this.state.viewedProject || this.state.projectName}
+                  displayName={this.state.viewedProject ? this.state.viewedDisplayName : this.state.projectDisplayName}
                   fallbackPercent={mobileContextPercent}
                   onToggle={() => this.setState(prev => ({
                     ...this._closeAllMobileOverlays(),
@@ -1196,6 +1198,7 @@ class Mobile extends AppBase {
               open={this.state.workspaceManagerVisible}
               onClose={() => this.setState({ workspaceManagerVisible: false })}
               currentProject={this.state.projectName}
+              currentDisplayName={this.state.projectDisplayName}
               viewedProject={this.state.viewedProject}
               viewedInstance={this.state.viewedInstance}
               resumeSwitch={this.state.resumeSwitch}
@@ -1215,6 +1218,7 @@ class Mobile extends AppBase {
               open
               target={this.state._targetBrowser.target}
               rootLabel={this.state._targetBrowser.label}
+              projectLabel={this._visibleProjectName()}
               project={this.state.viewedProject || this.state.projectName}
               instance={this.state.viewedInstance}
               zIndex={1120}

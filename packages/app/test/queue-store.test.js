@@ -254,3 +254,12 @@ describe('queue-store sdk mode', () => {
     assert.equal(qs.loadQueueStore('sdk', 'k').items[0].text, 'sdk');
   });
 });
+
+it('rekeys parked PTY prompts only with a matching absolute legacy cwd', async () => {
+  const { projectKeyForCwd } = await import('@ccv/core/project-key');
+  const cwd = '/work/项目甲';
+  const anchors = [{ cwd, project: '___' }, { cwd, project: 'alias' }, { project: '___' }, { cwd: '/work/___', project: '___' }];
+  qs.saveQueueStore('pty', null, { items: anchors.map((a, i) => item('q' + i, 'text', now(), a)) });
+  const { items } = qs.loadQueueStore('pty', null);
+  assert.deepEqual(items.map(i => i.anchor.project), [projectKeyForCwd(cwd), 'alias', '___', '___']);
+});

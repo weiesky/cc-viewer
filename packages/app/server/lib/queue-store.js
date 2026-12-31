@@ -22,6 +22,7 @@
 // ./pid-alive.js + ./im/im-bridge-core.js + ../../findcc.js (L0). No new allowlist entries.
 
 import { existsSync, readFileSync, readdirSync, unlinkSync, renameSync } from 'node:fs';
+import { upgradeProjectKey } from '@ccv/core/project-key';
 import { join } from 'node:path';
 import { writeJsonAtomic } from './json-store.js';
 import { reportSwallowed } from './error-report.js';
@@ -87,7 +88,7 @@ function _cleanItem(raw, mode) {
     // live instance; persisting it would either drop noisily or misroute. Never persist.
     if (a && a.strictAnchor) return null;
     const anchor = {};
-    if (a && typeof a.project === 'string' && a.project) anchor.project = a.project;
+    if (a && typeof a.project === 'string' && a.project) anchor.project = upgradeProjectKey(a.project, a.cwd);
     if (a && typeof a.sessionId === 'string' && a.sessionId) anchor.sessionId = a.sessionId;
     // Keep the restart-stable absolute cwd: it disambiguates same-basename projects on restore.
     if (a && typeof a.cwd === 'string' && a.cwd) anchor.cwd = a.cwd;

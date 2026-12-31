@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(workspaces): Display original directory names, route non-ASCII paths through HTTP safely, and separate previously lossy project keys by full path. Keep stored task, queue and view identities aligned with the workspace. Transfer only unambiguous proxy choices and warn when review is needed. Legacy logs remain under their original keys.
+
 - fix(web): Keep the DeepSeek whale below the waterline hidden during dives in Safari.
 
 - fix(web): Start Bailing avatar clicks with the logo folding inward, show one random eye, then reveal the logo again. Keep resting and animated Bailing logos black in the light theme and blue with gradients in the dark theme.

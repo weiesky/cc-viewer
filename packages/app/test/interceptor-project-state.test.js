@@ -1,3 +1,4 @@
+import { projectKeyForCwd } from '@ccv/core/project-key';
 /**
  * interceptor → project-state push wiring: the three assignment sites of
  * `_projectName` (module init, initForWorkspace, resetWorkspace) must mirror
@@ -38,8 +39,8 @@ describe('interceptor mirrors _projectName into project-state', () => {
 
   it('initForWorkspace pushes the sanitized basename; project-prefs reads it', () => {
     interceptor.initForWorkspace(join(logDir, 'my project'));
-    assert.equal(state.getProjectName(), 'my_project');
-    assert.equal(prefs.getCurrentProjectName(), 'my_project');
+    assert.equal(state.getProjectName(), projectKeyForCwd(join(logDir, 'my project')));
+    assert.equal(prefs.getCurrentProjectName(), projectKeyForCwd(join(logDir, 'my project')));
   });
 
   it('resetWorkspace pushes the empty name back', () => {

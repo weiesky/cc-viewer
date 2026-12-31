@@ -1,3 +1,4 @@
+import { projectKeyForCwd } from '@ccv/core/project-key';
 /**
  * Per-cwd SDK session registry (sdk-manager.js, 2026-10-12) — the multi-session seam that
  * replaces the single resident session: launching a workspace registers one session per cwd,
@@ -82,6 +83,21 @@ describe('sdk-manager per-cwd session registry', () => {
     assert.equal(last.cwd, '/wa');
     assert.equal(last.permissionMode, 'bypassPermissions', 'wa keeps ITS OWN permissionMode, not wb’s');
     assert.equal(last.model, 'model-a');
+  });
+
+  it('targets the correct Unicode cwd and sends a transport-safe header', async () => {
+    const { decodeProjectDir } = await import('../server/lib/project-dir-header.js');
+    const rec = [];
+    sdk.__setQueryForTests(makeQuery(rec));
+    const a = '/work/项目甲';
+    const b = '/work/项目乙';
+    for (const cwd of [a, b]) sdk.initSdkSession(cwd, projectKeyForCwd(cwd), { ...deps, env: {} });
+    await sdk.sendUserMessage('target a', { project: projectKeyForCwd(a) });
+    await tick();
+    assert.equal(rec.at(-1).cwd, a);
+    const value = rec.at(-1).env.ANTHROPIC_CUSTOM_HEADERS.match(/^x-ccv-project-dir: (.+)$/m)[1];
+    assert.match(value, /^[\x20-\x7e]+$/);
+    assert.equal(decodeProjectDir(value), a);
   });
 
   it('each session self-tags x-ccv-project-dir AND x-ccv-instance = its own identity', async () => {
@@ -183,13 +199,11 @@ describe('sdk-manager per-cwd session registry', () => {
   });
 
   it('anchor by SANITIZED project name routes a send (dirs with spaces/CJK → projectKeyForCwd)', async () => {
-    // The web client sends projectName = projectKeyForCwd(cwd), which sanitizes non
-    // [a-zA-Z0-9_-] chars to '_'. A dir like "/ws/My Project" is sent as "My_Project" —
-    // anchor matching must use the sanitized name, or sends to such workspaces drop.
+    // The web client sends the canonical key even when the directory contains spaces.
     const rec = [];
     sdk.__setQueryForTests(makeQuery(rec));
     sdk.initSdkSession('/ws/My Project', 'My Project', deps);
-    await sdk.sendUserMessage('hi', { project: 'My_Project' });
+    await sdk.sendUserMessage('hi', { project: projectKeyForCwd('/ws/My Project') });
     await tick();
     assert.ok(rec.some((r) => r.cwd === '/ws/My Project'), 'sanitized project name routed to the spaced dir session');
   });
@@ -277,10 +291,10 @@ describe('sdk-manager per-cwd session registry', () => {
       'instance-only anchors keep their exact behavior');
 
     sdk.initSdkSession('/ws/My Project', 'My Project', deps);
-    await sdk.sendUserMessage('spaced', { project: 'My_Project' });
+    await sdk.sendUserMessage('spaced', { project: projectKeyForCwd('/ws/My Project') });
     await tick();
     const spaced = sdk.listSdkSessions().find((s) => s.cwd === '/ws/My Project');
-    assert.equal(sdk.getSessionId({ project: 'My_Project', instanceKey: spaced.instanceKey }), 's-/ws/My Project',
+    assert.equal(sdk.getSessionId({ project: projectKeyForCwd('/ws/My Project'), instanceKey: spaced.instanceKey }), 's-/ws/My Project',
       'sanitized project keys pair with their instance');
   });
 

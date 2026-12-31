@@ -1,3 +1,4 @@
+import { projectKeyForCwd } from '@ccv/core/project-key';
 /**
  * Unit tests for src/utils/contextUsageView.js — the pure view-model builders behind the
  * SDK-mode "Context usage" panel. Covers normalization (color / percent), the composition
@@ -373,9 +374,9 @@ describe('contextUsageView — scoped SDK usage indexes and routing', () => {
 
   it('requires a matching view and exact instance when identified', () => {
     const frame = { cwd: '/tmp/my project', instanceKey: 'a', ts: 1 };
-    assert.equal(sdkContextFrameMatchesView(frame, { project: 'my_project', instance: 'a' }), true);
-    assert.equal(sdkContextFrameMatchesView(frame, { project: 'my_project', instance: 'b' }), false);
-    assert.equal(sdkContextFrameMatchesView(frame, { project: 'my_project' }), false, 'unknown twin never flaps');
+    assert.equal(sdkContextFrameMatchesView(frame, { project: projectKeyForCwd(frame.cwd), instance: 'a' }), true);
+    assert.equal(sdkContextFrameMatchesView(frame, { project: projectKeyForCwd(frame.cwd), instance: 'b' }), false);
+    assert.equal(sdkContextFrameMatchesView(frame, { project: projectKeyForCwd(frame.cwd) }), false, 'unknown twin never flaps');
     assert.equal(sdkContextFrameMatchesView(frame, {}), false);
     assert.equal(sdkContextPath('my project', 'a'), '/api/sdk-context-usage?project=my+project&instance=a');
   });

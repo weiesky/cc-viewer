@@ -32,6 +32,7 @@
 // Identical re-binds refresh createdAt, so actively-resumed conversations stay alive.
 import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, readdirSync, statSync, realpathSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
+import { projectKeyForCwd } from '@ccv/core/project-key';
 import { randomBytes } from 'node:crypto';
 import { reportSwallowed } from '../lib/error-report.js';
 import { LOG_DIR, getClaudeConfigDir } from '../../findcc.js';
@@ -68,14 +69,7 @@ export function _setSnapshotDepsForTests({ now } = {}) {
   _now = typeof now === 'function' ? now : Date.now;
 }
 
-/** projectName derivation — same algorithm as interceptor.js (basename + sanitize). */
-export function projectKeyForCwd(cwd) {
-  if (!cwd || typeof cwd !== 'string') return '';
-  const key = basename(cwd).replace(/[^a-zA-Z0-9_\-\.]/g, '_');
-  // Parity with v2/layout.js sanitizePathComponent: all-dots degenerate names must not
-  // become path traversal segments.
-  return (!key || /^\.+$/.test(key)) ? '_' : key;
-}
+export { projectKeyForCwd };
 
 /** claude transcript projects root: CCV_PROJECTS_DIR override, else <config>/projects. */
 function projectsDir() {

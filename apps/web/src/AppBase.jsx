@@ -42,7 +42,7 @@ import { createV3Assembler } from './utils/v3Assembler.js';
 import { createChannelState, appendJournal, cacheKeyForScope, clearChannelTimers } from './utils/viewChannelState';
 import { createChannelManager, scopeKeyFor, scopeOfKey, BOUND_CHANNEL_KEY } from './utils/sseChannels';
 import { createMuxTransport } from './utils/wsMuxTransport';
-import { projectKeyFromCwd } from './utils/projectKeyFromCwd';
+import { projectKeyFromCwd, projectDisplayName } from './utils/projectKeyFromCwd';
 import { reinitializeMermaid } from './hooks/useMermaidRender';
 import './components/plugins/panelRuntime'; // side-effect: installs window.CCV before any panel bundle runs
 import styles from './App.module.css';
@@ -243,7 +243,8 @@ class AppBase extends React.Component {
       showAll: false,
       lang: getLang(),
       userProfile: null,    // { name, avatar }
-      projectName: '',      // 当前监控的项目名称
+      projectName: '',
+      projectDisplayName: '',
       // claude 自己存的项目偏好 model（~/.claude.json projects[cwd].lastModelUsage 推断），
       // 用作 AppHeader 血条 calibration 'auto' 启动期的回落 hint（避 haiku init ping 误判 200K）。
       // 初值 null = 还没拿到；/api/claude-settings 与 workspace_started SSE 都会塞值。
@@ -736,7 +737,13 @@ class AppBase extends React.Component {
     this.setState({ sdkModel: null });
     if (scopeProject && scopeProject !== this.state.projectName) {
       // Parallel-project resume: keep the viewed project/instance so the view stays on it.
-      this.setState({ attachedSid: uuid, viewedProject: scopeProject, viewedInstance: scopeInstance });
+      const sameView = scopeProject === this.state.viewedProject && scopeInstance === this.state.viewedInstance;
+      const cwd = resolveCwdForView(scopeProject, scopeInstance, this._lastProjectTabs || [])
+        || (sameView ? this.state.viewedCwd : null);
+      this.setState({
+        attachedSid: uuid, viewedProject: scopeProject, viewedInstance: scopeInstance,
+        viewedCwd: cwd, viewedDisplayName: projectDisplayName(cwd, scopeProject),
+      });
       if (!viewOnly) {
         // Persist the viewed workspace (project-level only — the sid attach is
         // intentionally NOT replayed after a refresh; the restore lands on the
@@ -745,7 +752,7 @@ class AppBase extends React.Component {
         writeViewedWorkspace({
           project: scopeProject,
           instanceKey: scopeInstance,
-          cwd: resolveCwdForView(scopeProject, scopeInstance, this._lastProjectTabs || []),
+          cwd,
           ts: Date.now(),
         });
       }
@@ -1032,7 +1039,12 @@ class AppBase extends React.Component {
     // WS-side attach, this POST covers the server-side anchor for non-WS readers.
     // Multi-instance: carry the instanceKey so the server attaches THIS exact process.
     attachMainPty(chip.project, { instanceKey: chipInstance });
-    this.setState({ viewedProject: chip.project, viewedInstance: chipInstance, attachedSid: null, pinnedStableId: null });
+    const cwd = resolveCwdForView(chip.project, chipInstance, this._lastProjectTabs || [])
+      || (typeof chip.cwd === 'string' && chip.cwd ? chip.cwd : null);
+    this.setState({
+      viewedProject: chip.project, viewedInstance: chipInstance, attachedSid: null, pinnedStableId: null,
+      viewedCwd: cwd, viewedDisplayName: projectDisplayName(cwd, chip.project),
+    });
     // Per-session proxy: reload the proxy view for the now-active session (its own binding
     // or the global default it was seeded with), so the chip/Modal reflect THIS session.
     this._loadProxyProfiles(chipInstance);
@@ -1042,8 +1054,7 @@ class AppBase extends React.Component {
     writeViewedWorkspace({
       project: chip.project,
       instanceKey: chipInstance,
-      cwd: resolveCwdForView(chip.project, chipInstance, this._lastProjectTabs || [])
-        || (typeof chip.cwd === 'string' && chip.cwd ? chip.cwd : null),
+      cwd,
       ts: Date.now(),
     });
     // Warm switch: the chip's channel repaints instantly (no overlay, no new
@@ -1139,7 +1150,13 @@ class AppBase extends React.Component {
   }
 
   // App / Mobile 子类的 componentDidUpdate 都 `super.componentDidUpdate(...)`，故 pin 维护集中在此。
+  _visibleProjectName(state = this.state) {
+    return state.viewedProject ? (state.viewedDisplayName || state.viewedProject) : (state.projectDisplayName || state.projectName);
+  }
+
   componentDidUpdate(prevProps, prevState) {
+    const title = this._visibleProjectName();
+    if (!prevState || title !== this._visibleProjectName(prevState)) this._applyDocTitle(title);
     // Attach reconciler: while durably attached, re-derive the displayed segment
     // from the attached UUID on every sessions change. The attached session's own
     // /clear mints a new segment (v2:<uuid>:<seg+1>) whose stable id differs from the
@@ -2003,7 +2020,9 @@ class AppBase extends React.Component {
       .then(res => res.json())
       .then(data => {
         const projectName = data.projectName || '';
-        this.setState({ projectName }, () => this._applyDocTitle(projectName));
+        const displayName = data.displayName || projectName;
+        this.setState({ projectName, projectDisplayName: displayName });
+        if (data.profileNeedsReview) message.warning(t('ui.workspaces.reviewProfile', { name: displayName }), 12);
         // 移动端：从缓存恢复数据，在 SSE 数据到达前立即渲染
         if (isMobile && projectName && !logfile && this.state.requests.length === 0) {
           loadEntries(projectName).then(cached => {
@@ -2140,7 +2159,11 @@ class AppBase extends React.Component {
             .find((p) => p && p.project === scope.project && typeof p.instanceKey === 'string' && p.instanceKey);
           if (row) instance = row.instanceKey;
         }
-        this.setState({ viewedProject: scope.project, viewedInstance: instance });
+        const cwd = resolveCwdForView(scope.project, instance, data.processes) || saved.cwd;
+        this.setState({
+          viewedProject: scope.project, viewedInstance: instance,
+          viewedCwd: cwd, viewedDisplayName: projectDisplayName(cwd, scope.project),
+        });
         // Same idempotent multi-PTY anchor as handleActivateChip / load_end
         // backstop (fire-and-forget). Re-anchored again at load_end.
         attachMainPty(scope.project, { instanceKey: instance });
@@ -3657,6 +3680,7 @@ class AppBase extends React.Component {
       const launchAffectsView = this._launchAffectsRenderedView(channel, data.projectName || '');
       const boundView = channel.key === BOUND_CHANNEL_KEY;
       const boundDomainChanged = !!(prevBoundProject && data.projectName && data.projectName !== prevBoundProject);
+      const displayName = projectDisplayName(data.path, data.projectName);
       const shouldReset = isRebound ? reboundAffectsThisTab : launchAffectsView;
       if (shouldReset) {
         // 取消旧动画，防止旧 full_reload 回调覆盖新数据
@@ -3685,7 +3709,7 @@ class AppBase extends React.Component {
         // persisted. Storage is cleared only by real user actions (detach /
         // launch / return-to-list); a stale entry is harmlessly re-validated
         // against /api/live-processes on the next boot.
-        this._applyDocTitle(data.projectName || '');
+        if (data.profileNeedsReview) message.warning(t('ui.workspaces.reviewProfile', { name: displayName }), 12);
         // Reset isStreaming alongside streamingLatest — workspace switches happen
         // between user prompts and shouldn't leave streaming flags stuck. (turnEnd
         // false-fire on this transition is no longer a concern since we hook
@@ -3707,6 +3731,7 @@ class AppBase extends React.Component {
         this.setState({
           workspaceMode: false,
           projectName: data.projectName || '',
+          projectDisplayName: displayName,
           // viewMode is a pure display pref — inherit the user's current mode, don't force
           // 'chat' (user-pinned 2026-10-06, same principle as terminalVisible). cliMode stays
           // (a launched claude project needs the CLI surface).
@@ -3777,9 +3802,9 @@ class AppBase extends React.Component {
         // UNAFFECTED launch viewer (explicit foreign project / instance / sid):
         // keep content and live feed intact — another tab's switch must never
         // blank it (the crosstalk class). Only track the new bound domain.
-        this._applyDocTitle(data.projectName || '');
         this.setState({
           projectName: data.projectName || '',
+          projectDisplayName: displayName,
           claudeProjectModel: (typeof data.claudeProjectModel === 'string' && data.claudeProjectModel) ? data.claudeProjectModel : null,
         });
         // The old bound domain died for every client: close the bound channel
@@ -3818,6 +3843,7 @@ class AppBase extends React.Component {
       requests: [],
       mainAgentSessions: [],
       projectName: '',
+      projectDisplayName: '',
       pinnedStableId: null,
       attachedSid: null, // switching projects is an authoritative boundary: force-detach any attach
       viewedProject: null,
@@ -4815,6 +4841,7 @@ class AppBase extends React.Component {
       boundInstance: null,
       workspaceMode: false,
       projectName,
+      projectDisplayName: projectDisplayName(path, projectName),
       // Do NOT force a view: keep the user's CURRENT display prefs (user-pinned 2026-10-06).
       // The old hard `viewMode:'chat'` yanked a user in 'raw' view back to chat on every
       // workspace launch. cliMode:true is kept (a launched claude project needs the CLI
@@ -4890,6 +4917,7 @@ class AppBase extends React.Component {
           boundInstance: null,
           workspaceMode: true,
           projectName: '',
+          projectDisplayName: '',
           attachedSid: null, // switching projects is an authoritative boundary: force-detach any attach
           viewedProject: null,
           viewedInstance: null,

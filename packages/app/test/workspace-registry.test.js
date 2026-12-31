@@ -18,6 +18,7 @@ process.env.CLAUDE_CONFIG_DIR = __isoDir;
 
 // 隔离段之后才动态 import(此时 LOG_DIR 已固化到 __isoDir)
 const { LOG_DIR } = await import('../findcc.js');
+const { projectKeyForCwd } = await import('@ccv/core/project-key');
 const { getWorkspaces, loadWorkspaces, registerWorkspace, removeWorkspace } = await import('../server/workspace-registry.js');
 
 const WORKSPACES_FILE = join(LOG_DIR, 'workspaces.json');
@@ -58,10 +59,25 @@ describe('workspace-registry', () => {
     mkdirSync(wsDir, { recursive: true });
     const entry = await registerWorkspace(wsDir);
     assert.equal(entry.path, wsDir);
-    assert.equal(entry.projectName, wsDir.split('/').pop().replace(/[^a-zA-Z0-9_\-\.]/g, '_'));
+    assert.equal(entry.projectName, projectKeyForCwd(wsDir));
     const list = loadWorkspaces();
     assert.equal(list.length, 1);
     assert.equal(list[0].path, wsDir);
+  });
+
+  it('isolates old colliding workspaces before and after re-registration', async () => {
+    const paths = ['项目甲', '项目乙', '___'].map(name => join(__isoDir, 'work', name));
+    const rows = paths.map((path, i) => ({ id: String(i), path, projectName: '___' }));
+    writeFileSync(WORKSPACES_FILE, JSON.stringify({ workspaces: rows }));
+    mkdirSync(join(__isoDir, '___'), { recursive: true });
+    writeFileSync(join(__isoDir, '___', 'old.jsonl'), '{}');
+    const { workspaces } = await getWorkspaces();
+    assert.equal(new Set(workspaces.map(w => w.projectName)).size, 3);
+    assert.deepEqual(workspaces.map(w => w.logCount), [0, 0, 1]);
+    const entry = await registerWorkspace(paths[0]);
+    assert.equal(entry.id, '0');
+    assert.equal(entry.projectName, projectKeyForCwd(paths[0]));
+    assert.equal(readFileSync(join(__isoDir, '___', 'old.jsonl'), 'utf8'), '{}');
   });
 
   it('does not duplicate when registering same path twice', async () => {
@@ -214,4 +230,41 @@ describe('workspace-registry', () => {
     assert.ok(entry);
     assert.ok(!existsSync(LOCK_FILE)); // Lock should be gone after operation
   });
+});
+
+it('copies uniquely registered profile choices without moving logs or overwriting a new selection', async () => {
+  const path = join(__isoDir, 'work', '中文-test');
+  const old = '__-test';
+  const src = join(__isoDir, old);
+  const dest = join(__isoDir, projectKeyForCwd(path));
+  mkdirSync(src, { recursive: true });
+  const seed = () => writeFileSync(WORKSPACES_FILE, JSON.stringify({ workspaces: [{ id: 'a', path, projectName: old }] }));
+  seed();
+  const profile = { activeId: 'local', roles: { teammate: 'max' } };
+  writeFileSync(join(src, 'active-profile.json'), JSON.stringify(profile));
+  writeFileSync(join(src, 'session-pick.json'), JSON.stringify({ activeId: 'picked' }));
+  writeFileSync(join(src, 'history.jsonl'), '{}');
+  await registerWorkspace(path);
+  const active = join(dest, 'active-profile.json');
+  assert.deepEqual(JSON.parse(readFileSync(active, 'utf8')), profile);
+  assert.equal(JSON.parse(readFileSync(join(dest, 'session-pick.json'), 'utf8')).activeId, 'picked');
+  assert.equal(existsSync(join(dest, 'history.jsonl')), false);
+  writeFileSync(active, '{"activeId":"changed"}');
+  seed();
+  await registerWorkspace(path);
+  assert.equal(JSON.parse(readFileSync(active, 'utf8')).activeId, 'changed');
+  assert.deepEqual(JSON.parse(readFileSync(join(src, 'active-profile.json'), 'utf8')), profile);
+});
+
+it('does not assign an ambiguous legacy profile to any re-registered project', async () => {
+  const rows = ['中文-mix', '测试-mix'].map((name, id) => ({ id, path: join(__isoDir, name), projectName: '__-mix' }));
+  const src = join(__isoDir, '__-mix');
+  mkdirSync(src, { recursive: true });
+  writeFileSync(join(src, 'active-profile.json'), '{"activeId":"ambiguous"}');
+  writeFileSync(WORKSPACES_FILE, JSON.stringify({ workspaces: rows }));
+  for (const { path } of rows) {
+    const entry = await registerWorkspace(path);
+    assert.equal(entry.profileNeedsReview, true);
+    assert.equal(existsSync(join(__isoDir, entry.projectName, 'active-profile.json')), false);
+  }
 });

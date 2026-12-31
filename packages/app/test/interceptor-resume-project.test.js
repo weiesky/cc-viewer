@@ -1,3 +1,5 @@
+import { projectKeyForCwd } from '@ccv/core/project-key';
+import { encodeProjectDir, decodeProjectDir } from '../server/lib/project-dir-header.js';
 /**
  * Interceptor `_resumeProject` header extraction (2026-10).
  *
@@ -86,5 +88,18 @@ describe('interceptor x-ccv-project-dir → _resumeProject', () => {
     // The internal routing header never reached the upstream.
     const upstreamKeys = Object.keys(lastUpstreamHeaders).map(k => k.toLowerCase());
     assert.ok(!upstreamKeys.includes('x-ccv-project-dir'), 'header stripped before upstream');
+  });
+  it('routes encoded UTF-8 cwd headers to separate project stores', async () => {
+    for (const cwd of ['/work/项目甲', '/work/项目乙']) {
+      const headers = new Headers({ 'x-api-key': 'sk-test', 'x-ccv-project-dir': encodeProjectDir(cwd) });
+      assert.equal(decodeProjectDir(headers.get('x-ccv-project-dir')), cwd);
+      await globalThis.fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', headers,
+        body: JSON.stringify(mainAgentBody([textMsg('user', cwd)])),
+      });
+      await mod._v2Writer.flush();
+      assert.ok(sessionDirUnder(projectKeyForCwd(cwd)));
+      assert.equal(new Headers(lastUpstreamHeaders).has('x-ccv-project-dir'), false);
+    }
   });
 });

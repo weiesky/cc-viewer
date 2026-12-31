@@ -11,7 +11,6 @@
 // and L1 (lib/*). sdk-manager is a gated dynamic import so PTY-mode processes never load
 // the (optional) Agent SDK — precedent: routes/resume.js.
 
-import { basename } from 'node:path';
 import {
   initForWorkspace, markContinuedLaunch, markForkSession, markResumeSession,
   getLiveLogSource, isContinuedLaunch,
@@ -53,7 +52,7 @@ const RESUME_FLAGS = new Set(['-r', '--resume']);
  */
 export async function launchRegisteredWorkspace({ wsPath, extraArgs = [], forceNew = false, deps }) {
   const { registerWorkspace } = await import('../workspace-registry.js');
-  await registerWorkspace(wsPath);
+  const entry = await registerWorkspace(wsPath);
 
   // Electron multi-tab mode: the management server only fires the callback,
   // all log-related work (initForWorkspace, watchLogFile, spawnClaude) is done by the tab-worker child process.
@@ -67,7 +66,7 @@ export async function launchRegisteredWorkspace({ wsPath, extraArgs = [], forceN
       deps.launchCallback(wsPath, forceNew ? stripContinuationArgs(forwardedArgs) : forwardedArgs, forceNew);
     }
     deps.setWorkspaceLaunched(true);
-    return { projectName: basename(wsPath), instanceKey: null, pty: null, sdkAttached: null, electron: true };
+    return { projectName: entry.projectName, instanceKey: null, pty: null, sdkAttached: null, electron: true };
   }
 
   // Non-Electron mode (web / CLI): full logic
@@ -188,7 +187,7 @@ export async function launchRegisteredWorkspace({ wsPath, extraArgs = [], forceN
   // viewing. Only a SAME-cwd forceNew is a sibling — a forceNew into a DIFFERENT
   // directory changes the bound project and keeps the normal reset+reload.
   const isSiblingLaunch = isSameCwdForceNew && !!launchedInstanceKey;
-  const startedPayload = `event: workspace_started\ndata: ${JSON.stringify({ projectName: result.projectName, path: wsPath, claudeProjectModel: readClaudeProjectModel(wsPath), ...(isSiblingLaunch ? { sibling: true, instanceKey: launchedInstanceKey } : {}) })}\n\n`;
+  const startedPayload = `event: workspace_started\ndata: ${JSON.stringify({ projectName: result.projectName, path: wsPath, ...(entry.profileNeedsReview ? { profileNeedsReview: true } : {}), claudeProjectModel: readClaudeProjectModel(wsPath), ...(isSiblingLaunch ? { sibling: true, instanceKey: launchedInstanceKey } : {}) })}\n\n`;
   deps.clients.forEach(client => {
     try {
       sseWrite(client, startedPayload);
