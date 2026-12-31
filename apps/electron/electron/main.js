@@ -326,7 +326,7 @@ function broadcastApproval() {
   const others = [];
   for (const [tabId, st] of pendingByTab) {
     const count = _kindCount(st);
-    if (count > 0) others.push({ tabId, projectName: st.projectName || '', count });
+    if (count > 0) others.push({ tabId, projectName: tabs.get(tabId)?.projectName || st.projectName || '', count });
   }
   for (const [tabId, t] of tabs) {
     if (!t.view || t.view.webContents.isDestroyed()) continue;
@@ -377,7 +377,7 @@ function maybeNotify(tabId, kind, id, payload) {
   notifiedKeys.add(key);
   // 受 _notifyOnlyWhenHidden(用户偏好)控制:开启时窗口聚焦则不通知;关掉后聚焦也通知。
   if (_notifyOnlyWhenHidden && mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return;
-  const projectName = payload?.projectName || pendingByTab.get(tabId)?.projectName || 'CC Viewer';
+  const projectName = tabs.get(tabId)?.projectName || payload?.projectName || pendingByTab.get(tabId)?.projectName || 'CC Viewer';
   // i18n with safe fallback: t() returns the key itself when missing — detect that and substitute defaults.
   const _tr = (key, params, fallback) => {
     try {
@@ -688,7 +688,7 @@ function createTab(projectPath, extraArgs = [], { forceNew = false } = {}) {
       if (!tab) return;
       tab.port = msg.port;
       tab.token = msg.token;
-      tab.projectName = msg.projectName || projectName;
+      // Keep the native label derived from realPath. The worker returns a storage key.
       tab.status = 'ready';
 
       // Create WebContentsView (don't add to content yet — switchTab will manage it)

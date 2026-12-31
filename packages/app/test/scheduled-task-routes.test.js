@@ -240,3 +240,27 @@ describe('scheduled-tasks routes', () => {
     assert.equal('templateContent' in row, false);
   });
 });
+
+it('refuses a bound-project/foreign-instance pair and derives an instance-only task from its cwd', async () => {
+  const { registerSdkSessionLister } = await import('../server/lib/sdk-session-index.js');
+  const { projectKeyForCwd } = await import('@ccv/core/project-key');
+  const cwd = join(tmpDir, '项目乙');
+  const instance = 'ccv-ab12';
+  const create = route('POST', '/api/scheduled-tasks');
+  const body = { instance, prompt: 'sample', enabled: false, mode: 'inject', schedule: { kind: 'daily', time: '10:00' } };
+  registerSdkSessionLister(() => [{ cwd, instanceKey: instance }]);
+  try {
+    const wrong = await callPost(create, { ...body, project: 'projA' });
+    assert.equal(wrong.status, 409);
+    assert.equal(wrong.data.error, 'project_ambiguous');
+    const correct = await callPost(create, body);
+    assert.equal(correct.status, 200);
+    assert.equal(correct.data.task.cwd, cwd);
+    assert.equal(correct.data.task.project, projectKeyForCwd(cwd));
+    const list = callGet(route('GET', '/api/scheduled-tasks'), { project: projectKeyForCwd(cwd), instance });
+    assert.deepEqual(list.data.tasks.map(t => t.id), [correct.data.task.id]);
+    const own = callGet(route('GET', '/api/scheduled-tasks'), { instance });
+    assert.equal(own.data.tasks[0].project, projectKeyForCwd(cwd));
+    assert.equal(callGet(route('GET', '/api/scheduled-tasks'), { project: 'projA', instance }).status, 409);
+  } finally { registerSdkSessionLister(null); }
+});

@@ -20,6 +20,7 @@
 // Boundary: L3 may import L1 (lib/*) and L2 (pty-manager/interceptor). The scheduler
 // singleton is imported directly (L3→L1); server.js owns its init/start/stop.
 
+import { projectKeyForCwd } from '@ccv/core/project-key';
 import { _projectName } from '../interceptor.js';
 import { LOG_DIR } from '../../findcc.js';
 import { listLivePtys } from '../pty-manager.js';
@@ -85,22 +86,13 @@ function _resolveProjectToCwd(project, instance) {
   //    the project name so two same-basename workspaces never cross-execute (review: the
   //    bound-project branch must not shadow a deliberate instance pick).
   if (instance) {
-    try {
-      const sdkHit = listSdkSessionInstances().find(s => s.instanceKey === instance);
-      if (sdkHit && sdkHit.cwd) {
-        // Consistency: the instance's cwd must actually belong to the named project,
-        // else this is a forged/mismatched project+instance pair (security review).
-        if (!project || project === bound || _projectNameOf(sdkHit.cwd) === project) return { ok: true, cwd: sdkHit.cwd };
-        return { ok: false, status: 409, error: 'project_ambiguous' };
-      }
-    } catch { /* fall through */ }
-    const ptyHit = listLivePtys().find(p => p.instanceKey === instance && p.ptyKind === 'claude');
-    if (ptyHit) {
-      if (!project || project === bound || _projectNameOf(ptyHit.cwd) === project) return { ok: true, cwd: ptyHit.cwd };
+    const hit = listSdkSessionInstances().find(s => s.instanceKey === instance && s.cwd)
+      || listLivePtys().find(p => p.instanceKey === instance && p.ptyKind === 'claude');
+    if (!hit?.cwd) return { ok: false, status: 404, error: 'project_unresolved' };
+    if (project && projectKeyForCwd(hit.cwd) !== project) {
       return { ok: false, status: 409, error: 'project_ambiguous' };
     }
-    // An explicit instance that resolves to nothing is an error, not a silent fallback.
-    return { ok: false, status: 404, error: 'project_unresolved' };
+    return { ok: true, cwd: hit.cwd };
   }
   // 2. The bound project (the common case) → the server's own cwd / CCV_PROJECT_DIR.
   if (!project || project === bound) {
@@ -119,15 +111,13 @@ function _resolveProjectToCwd(project, instance) {
   return { ok: false, status: 404, error: 'project_unresolved' };
 }
 
-// Project key (sanitized basename) for a cwd, matching the store/UI naming.
-function _projectNameOf(cwd) {
-  const base = String(cwd || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || '';
-  return base.replace(/[^a-zA-Z0-9_\-.]/g, '_');
-}
-
 /** Public list for a project (bound project when omitted). */
 function listHandler(req, res, parsedUrl) {
-  const project = parsedUrl.searchParams.get('project') || (_projectName || '');
+  const instance = parsedUrl.searchParams.get('instance') || '';
+  const requested = parsedUrl.searchParams.get('project') || '';
+  const resolved = _resolveProjectToCwd(requested, instance);
+  if (instance && !resolved.ok) return sendJson(res, resolved.status, { ok: false, error: resolved.error });
+  const project = requested || (instance ? projectKeyForCwd(resolved.cwd) : _projectName || '');
   const root = LOG_DIR;
   let reg = { tasks: [], corrupt: false };
   try {
@@ -140,7 +130,6 @@ function listHandler(req, res, parsedUrl) {
   // Prompt secrecy (review): a project query only earns full prompts when it actually
   // resolves to a known project (bound / registry / live). Otherwise fall back to the
   // summary shape so an arbitrary ?project= can't pull another project's prompt text.
-  const resolved = project ? _resolveProjectToCwd(project, parsedUrl.searchParams.get('instance') || '') : { ok: false };
   const fullPrompt = !!project && resolved.ok;
   const tasks = (reg.tasks || []).filter(t => !project || t.project === project);
   const running = new Set();
@@ -188,9 +177,10 @@ function _spawnAvailableSafe() {
 function createHandler(req, res, parsedUrl, isLocal, deps) {
   if (!_guardWrite(req, res, parsedUrl, isLocal)) return;
   _readBody(req, res, deps, async (body) => {
-    const project = (typeof body.project === 'string' && body.project) || (_projectName || '');
-    const resolved = _resolveProjectToCwd(project, body.instance);
+    const requested = typeof body.project === 'string' ? body.project : '';
+    const resolved = _resolveProjectToCwd(requested, body.instance);
     if (!resolved.ok) return sendJson(res, resolved.status, { ok: false, error: resolved.error });
+    const project = requested || projectKeyForCwd(resolved.cwd);
     if (body.mode === 'spawn' && !_spawnAvailableSafe()) {
       return sendJson(res, 400, { ok: false, error: 'spawn_unavailable' });
     }

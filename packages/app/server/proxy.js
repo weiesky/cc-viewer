@@ -1,3 +1,4 @@
+import { decodeProjectDir } from './lib/project-dir-header.js';
 
 import { createServer } from 'node:http';
 import { Readable, Transform, pipeline } from 'node:stream';
@@ -370,7 +371,7 @@ async function handleLlmApiRequest(req, res, fullUrl, fetchOptions, body, proxyD
   let slowInstance = '';
   let slowReqId = null;
   if (liveCtx.isUtility !== true) {
-    slowCwd = findHeader(fetchOptions.headers, 'x-ccv-project-dir') || '';
+    slowCwd = decodeProjectDir(findHeader(fetchOptions.headers, 'x-ccv-project-dir')) || '';
     slowInstance = findHeader(fetchOptions.headers, 'x-ccv-instance') || '';
     slowReqId = `sq-${++_slowReqSeq}`;
     slowTimer = setTimeout(() => {

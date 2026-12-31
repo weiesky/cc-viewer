@@ -246,3 +246,14 @@ describe('resolveCwdForView', () => {
     assert.equal(resolveCwdForView('', null, tabs), null);
   });
 });
+
+it('restores a legacy Unicode view by cwd instead of the live literal underscore project', async () => {
+  const { projectKeyForCwd } = await import('@ccv/core/project-key');
+  const cwd = '/work/项目甲';
+  const key = projectKeyForCwd(cwd);
+  const saved = { project: '___', instanceKey: 'dead', cwd };
+  const literal = proc('___', 'wrong', '/work/___');
+  assert.equal(resolveRestoredViewScope(saved, { processes: [literal] }), null);
+  assert.deepEqual(resolveRestoredViewScope(saved, { processes: [literal, proc(key, 'live', cwd)] }),
+    { project: key, instance: 'live' });
+});

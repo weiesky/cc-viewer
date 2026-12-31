@@ -1,3 +1,4 @@
+import { projectDisplayName } from '@ccv/core/project-key';
 import { useEffect, useState } from 'react';
 import { Modal, Button, Tag, Empty } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -25,6 +26,7 @@ export default function WorkspaceManagerModal({
   open,
   onClose,
   currentProject,
+  currentDisplayName,
   viewedProject,
   viewedInstance,
   resumeSwitch,
@@ -112,7 +114,7 @@ export default function WorkspaceManagerModal({
             >
               <span className={styles.rowMain}>
                 <span className={styles.rowLabel}>
-                  <span className={styles.rowName}>{row.project}</span>
+                  <span className={styles.rowName}>{projectDisplayName(row.cwd, (row.project === currentProject && currentDisplayName) || row.project)}</span>
                   {row.suffix && <span className={styles.rowSuffix}>{row.suffix}</span>}
                 </span>
                 {row.cwd && <span className={styles.rowCwd} title={row.cwd}>{row.cwd}</span>}

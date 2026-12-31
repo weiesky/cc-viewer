@@ -98,3 +98,22 @@ test('menu follows the zoomed rail and remains available when navigation is hidd
   header(null, null);
   assert.equal(menu.children.length, 0);
 });
+
+test('worker ready preserves the directory name for native tabs and approvals', () => {
+  const main = readFileSync(new URL('../electron/main.js', import.meta.url), 'utf8');
+  const ready = main.match(/if \(msg.type === 'ready'\) \{([\s\S]*?)const view = new WebContentsView/)[1];
+  const tab = { projectName: '中文目录' };
+  const approvals = [];
+  const state = {
+    tabs: new Map([['A', tab], ['B', { view: { webContents: {
+      isDestroyed: () => false, send: (_, payload) => approvals.push(payload),
+    } } }]]),
+    tabId: 'A', msg: { projectName: 'ws-1234567890abcdef' }, timeout: null, clearTimeout() {},
+    pendingByTab: new Map([['A', { projectName: 'ws-1234567890abcdef', ask: new Map([['1', {}]]) }]]),
+  };
+  const broadcast = main.match(/function broadcastApproval\(\)[\s\S]*?\n}/)[0];
+  runInNewContext('(() => {' + ready + '})();' + broadcast + ';broadcastApproval()', { ...state, _kindCount: () => 1 });
+  assert.equal(tab.status, 'ready');
+  assert.equal(tab.projectName, '中文目录');
+  assert.equal(approvals[0].others[0].projectName, '中文目录');
+});

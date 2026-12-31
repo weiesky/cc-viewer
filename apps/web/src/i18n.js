@@ -13869,6 +13869,26 @@ const i18nData = {
     "ar": "فشل البدء", "no": "Kunne ikke starte", "pt-BR": "Falha ao iniciar",
     "th": "เริ่มไม่สำเร็จ", "tr": "Başlatma başarısız", "uk": "Не вдалося запустити"
   },
+  "ui.workspaces.reviewProfile": {
+    "zh": "无法确认旧代理配置属于哪个工作区。请在发送消息前核对「{name}」的代理配置。",
+    "en": "The previous proxy settings could not be matched to a workspace. Check the proxy for “{name}” before sending a message.",
+    "zh-TW": "無法確認舊代理設定屬於哪個工作區。請在傳送訊息前核對「{name}」的代理設定。",
+    "ko": "이전 프록시 설정의 작업 공간을 확인할 수 없습니다. 메시지를 보내기 전에 ‘{name}’의 프록시를 확인하세요.",
+    "ja": "以前のプロキシ設定の対象を特定できません。送信前に「{name}」のプロキシ設定を確認してください。",
+    "de": "Die bisherigen Proxy-Einstellungen konnten nicht zugeordnet werden. Prüfen Sie vor dem Senden den Proxy für „{name}“.",
+    "es": "No se pudo identificar el espacio de trabajo del proxy anterior. Comprueba el proxy de «{name}» antes de enviar mensajes.",
+    "fr": "Impossible d’attribuer les anciens réglages du proxy à un espace de travail. Vérifiez le proxy de « {name} » avant l’envoi.",
+    "it": "Impossibile associare il proxy precedente a un’area di lavoro. Verifica il proxy di «{name}» prima di inviare messaggi.",
+    "da": "De tidligere proxyindstillinger kunne ikke knyttes til et arbejdsområde. Tjek proxyen for “{name}”, før du sender.",
+    "pl": "Nie udało się przypisać poprzednich ustawień proxy do obszaru roboczego. Przed wysłaniem sprawdź proxy dla „{name}”.",
+    "ru": "Не удалось определить рабочую область прежних настроек прокси. Перед отправкой проверьте прокси для «{name}».",
+    "ar": "تعذر تحديد مساحة العمل لإعدادات الوكيل السابقة. تحقّق من وكيل «{name}» قبل الإرسال.",
+    "no": "De forrige proxyinnstillingene kunne ikke knyttes til et arbeidsområde. Sjekk proxyen for «{name}» før du sender.",
+    "pt-BR": "Não foi possível associar o proxy anterior a um espaço de trabalho. Verifique o proxy de “{name}” antes de enviar mensagens.",
+    "th": "ไม่พบพื้นที่ทำงานของการตั้งค่าพร็อกซีเดิม โปรดตรวจสอบพร็อกซีของ “{name}” ก่อนส่งข้อความ",
+    "tr": "Önceki proxy ayarlarının hangi çalışma alanına ait olduğu belirlenemedi. Göndermeden önce “{name}” için proxy ayarlarını kontrol edin.",
+    "uk": "Не вдалося визначити робочий простір попередніх налаштувань проксі. Перед надсиланням перевірте проксі для «{name}»."
+  },
   "ui.workspaces.colProject": {
     "zh": "项目", "en": "Project", "zh-TW": "專案",
     "ko": "프로젝트", "ja": "プロジェクト", "de": "Projekt",

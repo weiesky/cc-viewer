@@ -72,7 +72,8 @@ describe('AppBase — per-session proxy wiring', () => {
     const detachStart = appBase.indexOf('handleDetachView = ');
     assert.ok(detachStart >= 0 && appBase.slice(detachStart, detachStart + 3000).includes('this._loadProxyProfiles('), 'handleDetachView reloads the bound view');
     const attachStart = appBase.indexOf('_applyViewAttach = ');
-    assert.ok(attachStart >= 0 && appBase.slice(attachStart, attachStart + 3600).includes('this._loadProxyProfiles('), '_applyViewAttach reloads the attached view');
+    const attachEnd = appBase.indexOf('\n  };', attachStart);
+    assert.ok(attachStart >= 0 && attachEnd > attachStart && appBase.slice(attachStart, attachEnd).includes('this._loadProxyProfiles(scopeInstance)'), '_applyViewAttach reloads the attached view');
   });
   it('reloads the proxy view after a close rebound / launch rebind (no stale workspace residue)', () => {
     // Regression: closing the bound workspace rebinds to a survivor and broadcasts

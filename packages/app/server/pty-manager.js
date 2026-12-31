@@ -1,3 +1,4 @@
+import { encodeProjectDir } from './lib/project-dir-header.js';
 import { resolveNativePath, LOG_DIR } from '../findcc.js';
 import { normalizeSessionCwd } from './lib/v2/layout.js';
 import { fileURLToPath } from 'node:url';
@@ -424,10 +425,10 @@ async function _spawnClaudeImpl(key, proxyPort, cwd, extraArgs = [], claudePath 
   // requests with `x-ccv-project-dir` = its own cwd, so the writer routes its
   // writes to ITS project — not the (possibly re-bound) server project. This is
   // what lets a kept-alive OLD project's background claude keep writing to its
-  // own dir after the server binding moves away. Strip CR/LF/control chars
-  // defensively (header values may not contain them).
+  // own dir after the server binding moves away. Encode non-ASCII or control
+  // characters so the header survives the HTTP transport intact.
   {
-    const headerCwd = String(cwd || process.cwd()).replace(/[\r\n\x00-\x1f\x7f]/g, '');
+    const headerCwd = encodeProjectDir(cwd || process.cwd());
     if (headerCwd) {
       const projectHeader = `x-ccv-project-dir: ${headerCwd}`;
       env.ANTHROPIC_CUSTOM_HEADERS = env.ANTHROPIC_CUSTOM_HEADERS

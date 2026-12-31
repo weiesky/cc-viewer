@@ -1,3 +1,4 @@
+import { projectDisplayName } from '@ccv/core/project-key';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Space, Tag, Button, Dropdown, Popover, Popconfirm, Modal, Collapse, Drawer, Switch, Tabs, Input, Select, AutoComplete, Segmented, Tooltip, message } from 'antd';
@@ -170,7 +171,7 @@ function SortableProjectTab({ id, children }) {
   );
 }
 
-function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedProject, viewedInstance, resumeSwitch, onActivateChip, onDetachView, onCloseProject, onNewProject }) {
+function HeaderProjectTabs({ tabs, displayName, currentProject, currentInstanceKey, viewedProject, viewedInstance, resumeSwitch, onActivateChip, onDetachView, onCloseProject, onNewProject }) {
   const viewing = viewedProject || currentProject || null;
   // Multi-instance: "viewing" identity is project+instance — a same-cwd twin tab is NOT the
   // viewed one just because the basename matches.
@@ -276,6 +277,7 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
     const tabInstance = tab.instanceKey || null;
     const isViewing = isViewingTab(tab);
     const isCurrent = tab.project === currentProject;
+    const name = projectDisplayName(tab.cwd, (isCurrent && displayName) || tab.project);
     // Tab-switch loading ring (2026-10-07): between the activate click and the cold-load
     // commit (load_end clears resumeSwitch), show a spinning ring in place of the status dot.
     // resumeSwitch.uuid is keyed `project+instance` for an instance switch (AppBase:767);
@@ -327,13 +329,13 @@ function HeaderProjectTabs({ tabs, currentProject, currentInstanceKey, viewedPro
             : isViewing
               ? <span className={styles.projectTabDot} aria-hidden="true" />
               : <span className={`${styles.projectTabDot} ${styles.projectTabDotIdle}`} aria-hidden="true" />}
-        {/* Basename (tab.project) ellipsizes; the same-name ` [n]` discriminator lives in a
+        {/* Directory name ellipsizes; the same-name ` [n]` discriminator lives in a
             non-shrinking sibling so a long name can't clip it off (P0 review). */}
-        <span className={styles.projectTabName} title={tab.cwd || tab.project}>{tab.project}</span>
+        <span className={styles.projectTabName} title={tab.cwd || name}>{name}</span>
         {tab.suffix && <span className={styles.projectTabIdx}>{tab.suffix}</span>}
         {onCloseProject && tab.closable !== false && (
           <Popconfirm
-            title={t('ui.projectTabs.closeConfirm', { project: tab.project })}
+            title={t('ui.projectTabs.closeConfirm', { project: name + (tab.suffix || '') })}
             okText={t('ui.ok')}
             cancelText={t('ui.cancel')}
             onConfirm={() => onCloseProject(tab.project, fallbackFor(tab), tabInstance)}
@@ -446,6 +448,7 @@ function HeaderProjectSwitcher(props) {
     return (
       <HeaderProjectTabs
         tabs={tabs}
+        displayName={props.displayName}
         currentProject={currentProject || (tabs.length === 1 ? tabs[0].project : null)}
         currentInstanceKey={currentInstanceKey}
         viewedProject={props.viewedProject}
@@ -462,7 +465,7 @@ function HeaderProjectSwitcher(props) {
     <>
       {/* (2026-10-06) plain current-project label — the recent-sessions hover dropdown
           moved into the star quick-settings menu (ResumeSessionsRow). */}
-      <HeaderProjectLabel projectName={currentProject} />
+      <HeaderProjectLabel projectName={props.displayName || currentProject} />
       <NewProjectButton onNewProject={props.onNewProject} />
     </>
   );
@@ -1277,7 +1280,8 @@ class AppHeader extends React.Component {
       nextProps.cacheType !== this.props.cacheType ||
       nextProps.isLocalLog !== this.props.isLocalLog ||
       nextProps.localLogFile !== this.props.localLogFile ||
-      nextProps.projectName !== this.props.projectName ||
+      nextProps.viewDisplayName !== this.props.viewDisplayName ||
+      nextProps.projectDisplayName !== this.props.projectDisplayName || nextProps.projectName !== this.props.projectName ||
       nextProps.filterIrrelevant !== this.props.filterIrrelevant ||
       nextProps.logDir !== this.props.logDir ||
       nextProps.cliMode !== this.props.cliMode ||
@@ -2202,6 +2206,7 @@ class AppHeader extends React.Component {
           {!isElectronTab && terminalVisible && !this.props.sdkMode && this._renderProxyChip()}
           <HeaderProjectSwitcher
             currentProject={projectName}
+            displayName={this.props.projectDisplayName}
             viewedProject={this.props.viewedProject || null}
             viewedInstance={this.props.viewedInstance || null}
             isLocalLog={isLocalLog}
@@ -2367,6 +2372,7 @@ class AppHeader extends React.Component {
             open
             target={this.state._targetBrowser.target}
             rootLabel={this.state._targetBrowser.label}
+            projectLabel={this.props.viewDisplayName}
             project={this.props.viewProject}
             instance={this.props.viewedInstance}
             zIndex={1120}

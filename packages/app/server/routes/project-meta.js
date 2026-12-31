@@ -1,5 +1,6 @@
 // Project metadata + stats routes (moved verbatim from server.js handleRequest).
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { isGeneratedProjectKey, projectDisplayName, projectKeyForCwd } from '@ccv/core/project-key';
 import { join } from 'node:path';
 import { PACKAGE_JSON } from '../_paths.js';
 import { requestStatsRefresh } from './_stats-refresh.js';
@@ -56,7 +57,15 @@ export function getInstallMethod({
 
 function projectName(req, res) {
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ projectName: _projectName || '' }));
+  const result = { projectName: _projectName || '' };
+  if (isGeneratedProjectKey(_projectName)) {
+    const cwd = process.env.CCV_PROJECT_DIR || process.cwd();
+    if (projectKeyForCwd(cwd) === _projectName) {
+      result.displayName = projectDisplayName(cwd);
+      if (loadWorkspaces().some(w => w?.path === cwd && w.profileNeedsReview)) result.profileNeedsReview = true;
+    }
+  }
+  res.end(JSON.stringify(result));
 }
 
 function projectDir(req, res) {

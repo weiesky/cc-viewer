@@ -1,3 +1,4 @@
+import { projectKeyForCwd } from '@ccv/core/project-key';
 /**
  * Same-name SDK twin WS isolation (review P2): a frame stamped with an instanceKey
  * must reach only clients viewing THAT instance — otherwise closing one same-basename
@@ -227,10 +228,10 @@ describe('sdkContextReplayFrame — context-only instance-aware reconnect replay
   it('falls back to a project anchor and filters via projectKeyForCwd', () => {
     const calls = [];
     const snap = frame('/ws/My Project');
-    const out = mod.sdkContextReplayFrame((anchor) => { calls.push(anchor); return snap; }, 'My_Project', null);
-    assert.deepEqual(calls, [{ project: 'My_Project' }], 'project is the fallback anchor');
+    const out = mod.sdkContextReplayFrame((anchor) => { calls.push(anchor); return snap; }, projectKeyForCwd('/ws/My Project'), null);
+    assert.deepEqual(calls, [{ project: projectKeyForCwd('/ws/My Project') }], 'project is the fallback anchor');
     assert.equal(out, snap, 'sanitized project keys match the sanitized cwd basename');
-    assert.equal(mod.sdkContextReplayFrame(() => frame('/ws/other'), 'My_Project', null), null,
+    assert.equal(mod.sdkContextReplayFrame(() => frame('/ws/other'), projectKeyForCwd('/ws/My Project'), null), null,
       'another project’s frame is rejected');
   });
 

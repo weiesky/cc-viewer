@@ -420,7 +420,7 @@ function GridCell({ item, childPath, isSelected, isGitIgnored, isRemote, onSelec
   );
 }
 
-export default function FileBrowserModal({ open = false, onClose, onAttachToChat, onInsertPathToChat, onFileRenamed, onLaunchWorkspace, refreshTrigger = 0, project, instance, target = null, rootLabel = '', title, zIndex = 1100 }) {
+export default function FileBrowserModal({ open = false, onClose, onAttachToChat, onInsertPathToChat, onFileRenamed, onLaunchWorkspace, refreshTrigger = 0, project, projectLabel, instance, target = null, rootLabel = '', title, zIndex = 1100 }) {
   const isExternal = !!target;
   // readOnly still gates drag-and-drop / upload / move (those stay disabled in the
   // target browser). The right-click context menu and inline preview editing are
@@ -1435,7 +1435,7 @@ export default function FileBrowserModal({ open = false, onClose, onAttachToChat
                     title={t('ui.fileBrowserModal.editPath')}
                   >
                     <CrumbDropTarget
-                      label={target ? (targetInfo?.rootKind === 'home' ? '~' : (project || rootLabel)) : (rootLabel || t('ui.fileBrowserModal.root'))}
+                      label={target ? (targetInfo?.rootKind === 'home' ? '~' : (projectLabel || project || rootLabel)) : (rootLabel || t('ui.fileBrowserModal.root'))}
                       path=""
                       link={!!currentPath}
                       onNavigate={navigate}

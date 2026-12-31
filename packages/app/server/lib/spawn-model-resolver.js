@@ -33,7 +33,8 @@
 // injectable for tests; the defaults derive from LOG_DIR / getClaudeConfigDir(), both
 // covered by the L1b/L1c/L1d test-isolation barriers.
 import { readFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { projectKeyForCwd } from '@ccv/core/project-key';
+import { join } from 'node:path';
 import { LOG_DIR, getClaudeConfigDir } from '../../findcc.js';
 import { resolveProfileModel } from './interceptor-core.js';
 
@@ -71,7 +72,7 @@ function readActiveProfile(spawnDir, logDir) {
   if (!data || !Array.isArray(data.profiles)) return null;
   let activeId = null;
   if (spawnDir) {
-    const projectName = basename(spawnDir).replace(/[^a-zA-Z0-9_\-\.]/g, '_');
+    const projectName = projectKeyForCwd(spawnDir);
     const ws = readJson(join(logDir, projectName, 'active-profile.json'));
     if (ws && typeof ws.activeId === 'string') activeId = ws.activeId;
   }

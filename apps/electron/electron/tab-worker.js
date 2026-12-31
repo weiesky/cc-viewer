@@ -92,11 +92,6 @@ async function launch({ path: projectPath, extraArgs = [], claudePath, isNpmVers
     serverMod.setWorkspaceClaudePath(claudePath, isNpmVersion);
   }
 
-  // 7. Initialize workspace log directory (sets LOG_FILE, _projectName, _logDir)
-  //    forceNew: false — 复用最近的日志文件以保留历史数据
-  const { initForWorkspace } = await importAbs(join(rootDir, 'server', 'interceptor.js'));
-  const result = initForWorkspace(projectPath, { forceNew: false });
-
   // 7a. Register into the shared workspace registry (mirrors cli.js and the
   //     /api/workspaces/launch route). Without this, IPC-launched tabs never
   //     appear in the picker history and the -c probe (GET /api/workspaces)
@@ -108,6 +103,10 @@ async function launch({ path: projectPath, extraArgs = [], claudePath, isNpmVers
   } catch (err) {
     console.warn('[worker] registerWorkspace failed (continuing):', err?.message || err);
   }
+
+  // Load the workspace profile only after registration has upgraded legacy settings.
+  const { initForWorkspace } = await importAbs(join(rootDir, 'server', 'interceptor.js'));
+  const result = initForWorkspace(projectPath, { forceNew: false });
 
   // 7b. Mark workspace as launched so React app shows chat view instead of workspace selector
   serverMod.setWorkspaceLaunched(true);

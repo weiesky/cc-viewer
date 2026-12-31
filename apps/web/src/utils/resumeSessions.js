@@ -1,3 +1,4 @@
+import { projectDisplayName } from '@ccv/core/project-key';
 // Pure view-model mapping for the /resume hover list (2026-10), split out of
 // ResumeSessionsPopover.jsx so the row logic is unit-testable without React.
 //
@@ -107,6 +108,7 @@ export function formatRelativeTime(iso, now = Date.now()) {
 // at most one reaches here per basename; instance rows are per-spawn instanceKey). This
 // is the same value the public `key` field is built from.
 const rowId = (r) => r.instanceKey || r.cwd || r.project;
+const displayName = (row) => projectDisplayName(row.cwd, row.project);
 
 /**
  * Same-name tab/chip disambiguation (2026-10-06). Two live main PTYs can share a
@@ -136,15 +138,16 @@ function applySameNameIndex(rows) {
   const groups = new Map();
   for (const r of rows || []) {
     if (!r || !r.project) continue;
-    let g = groups.get(r.project);
-    if (!g) { g = []; groups.set(r.project, g); }
+    const name = displayName(r);
+    let g = groups.get(name);
+    if (!g) { g = []; groups.set(name, g); }
     g.push(r);
   }
   const labelByRow = new Map();
-  for (const group of groups.values()) {
+  for (const [name, group] of groups) {
     if (group.length === 1) {
       const r = group[0];
-      labelByRow.set(rowId(r), r.project);
+      labelByRow.set(rowId(r), name);
       continue;
     }
     // Copy before sorting: the input array's order is untouched, so the caller's
@@ -156,7 +159,7 @@ function applySameNameIndex(rows) {
       return String(a.instanceKey || '').localeCompare(String(b.instanceKey || ''));
     });
     ordered.forEach((r, i) => {
-      labelByRow.set(rowId(r), `${r.project} [${i + 1}]`);
+      labelByRow.set(rowId(r), `${name} [${i + 1}]`);
     });
   }
   return labelByRow;
@@ -189,7 +192,7 @@ export function deriveActiveProcessChips(processes, currentProject) {
     const id = hasInst ? p.instanceKey : proj; // instanceKey distinguishes instances; else basename (legacy)
     if (!byKey.has(id)) byKey.set(id, { project: proj, cwd: p.cwd || null, instanceKey: hasInst || null, pid: p.pid });
   }
-  const rows = [...byKey.values()].sort((a, b) => String(a.project).localeCompare(String(b.project)));
+  const rows = [...byKey.values()].sort((a, b) => displayName(a).localeCompare(displayName(b)));
   const labels = applySameNameIndex(rows);
   return rows.map((r) => {
     const label = labels.get(rowId(r)) || r.project;
@@ -199,7 +202,7 @@ export function deriveActiveProcessChips(processes, currentProject) {
       label,
       // ` [n]` split out so the tab bar can render it as a non-shrinking span (ellipsis
       // would otherwise clip the discriminator off a long basename). null when unsuffixed.
-      suffix: label.length > r.project.length ? label.slice(r.project.length) : null,
+      suffix: label.slice(displayName(r).length) || null,
       cwd: r.cwd,
       pid: r.pid,
       instanceKey: r.instanceKey,
@@ -232,7 +235,7 @@ export function deriveProjectTabs(processes) {
     // in flight" flag — drives the tab bar's spinner dot.
     if (!byKey.has(id)) byKey.set(id, { project: proj, cwd: p.cwd || null, instanceKey: hasInst || null, pid: p.pid, active: p.active === true, busy: p.busy === true, closable: p.closable !== false });
   }
-  const rows = [...byKey.values()].sort((a, b) => String(a.project).localeCompare(String(b.project)));
+  const rows = [...byKey.values()].sort((a, b) => displayName(a).localeCompare(displayName(b)));
   const labels = applySameNameIndex(rows);
   return rows.map((r) => {
     const label = labels.get(rowId(r)) || r.project;
@@ -242,7 +245,7 @@ export function deriveProjectTabs(processes) {
       label,
       // ` [n]` split out so the tab bar can render it as a non-shrinking span (ellipsis
       // would otherwise clip the discriminator off a long basename). null when unsuffixed.
-      suffix: label.length > r.project.length ? label.slice(r.project.length) : null,
+      suffix: label.slice(displayName(r).length) || null,
       cwd: r.cwd,
       pid: r.pid,
       instanceKey: r.instanceKey,

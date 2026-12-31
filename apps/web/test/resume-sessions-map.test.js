@@ -1,3 +1,4 @@
+import { projectKeyForCwd } from '@ccv/core/project-key';
 /**
  * Unit tests for src/utils/resumeSessions.js — the /resume hover-list view-model
  * mapping and the parallel-project chip derivation (pure, no React).
@@ -328,11 +329,20 @@ describe('deriveProjectTabs', () => {
     assert.equal(tabs.find(t => t.instanceKey === 'inst-b').label, 'web [2]', '/b keeps [2]');
   });
 
+  it('numbers identical original names while preserving distinct routing keys', () => {
+    const paths = ['/b/中文目录', '/a/中文目录'];
+    const tabs = deriveProjectTabs(paths.map(cwd => main(projectKeyForCwd(cwd), cwd)));
+    assert.equal(tabs.length, 2);
+    assert.notEqual(tabs[0].project, tabs[1].project);
+    assert.equal(tabs.find(t => t.cwd === paths[1]).label, '中文目录 [1]');
+    assert.equal(tabs.find(t => t.cwd === paths[0]).suffix, ' [2]');
+  });
+
   it('three same-name rows fed out of cwd order still resolve to cwd-ascending labels', () => {
     const tabs = deriveProjectTabs([
-      main('dup', '/c3', true, 30, 'inst-x'),
-      main('dup', '/c1', false, 20, 'inst-y'),
-      main('dup', '/c2', false, 10, 'inst-z'),
+      main('dup', '/c3/dup', true, 30, 'inst-x'),
+      main('dup', '/c1/dup', false, 20, 'inst-y'),
+      main('dup', '/c2/dup', false, 10, 'inst-z'),
     ]);
     assert.equal(tabs.find(t => t.instanceKey === 'inst-y').label, 'dup [1]', '/c1');
     assert.equal(tabs.find(t => t.instanceKey === 'inst-z').label, 'dup [2]', '/c2');

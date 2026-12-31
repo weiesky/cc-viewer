@@ -1,10 +1,12 @@
 // Workspace Registry - 工作区持久化管理
 import { readdir, stat, readFile } from 'node:fs/promises';
-import { statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, linkSync, unlinkSync, statSync } from 'node:fs';
 import { mutateJson, readJsonSafe, writeJsonAtomic } from './lib/json-store.js';
 import { dirSizeAsync } from './lib/v2/layout.js';
 import { isDiscardableSession } from './lib/v2/session-select.js';
-import { join, basename, resolve, dirname } from 'node:path';
+import { projectKeyForCwd, upgradeProjectKey, legacyProjectKey } from '@ccv/core/project-key';
+import { join, resolve } from 'node:path';
+import { reportSwallowed } from './lib/error-report.js';
 import { randomBytes } from 'node:crypto';
 import { LOG_DIR } from '../findcc.js';
 
@@ -19,7 +21,14 @@ function getWorkspacesFile() { return join(LOG_DIR, 'workspaces.json'); }
 
 export function loadWorkspaces() {
   const data = readJsonSafe(getWorkspacesFile(), {});
-  return Array.isArray(data.workspaces) ? data.workspaces : [];
+  const rows = Array.isArray(data.workspaces) ? data.workspaces : [];
+  // Upgrade only exact legacy keys. Never claim an old log directory: multiple
+  // paths (including literal underscore names) may have written to it.
+  for (const row of rows) {
+    if (typeof row?.path !== 'string' || !row.path) continue;
+    row.projectName = upgradeProjectKey(row.projectName, row.path);
+  }
+  return rows;
 }
 
 // Full-list rewrite on every mutation; non-secret so no 0600 (mode:false → umask).
@@ -47,16 +56,68 @@ export function _setMaxWorkspacesForTests(n) {
   MAX_WORKSPACES = (typeof n === 'number' && Number.isFinite(n) && n > 0) ? Math.floor(n) : 50;
 }
 
+// Called under the registry lock, before the old entry is updated. Transfer
+// only the two settings files and only for one known owner. Never move shared
+// logs, overwrite newer selections, or follow a symlink into another store.
+const PROFILE_FILES = ['active-profile.json', 'session-pick.json'];
+
+function upgradeProfileSettings(entry, list, projectName) {
+  const old = entry.projectName;
+  if (old === projectName || !old || /^\.+$/.test(old) ||
+      upgradeProjectKey(old, entry.path) !== projectName) return;
+  const src = join(LOG_DIR, old);
+  const dest = join(LOG_DIR, projectName);
+  // A stale session pick would outrank a newer active profile. Treat both as a pair.
+  if (!existsSync(src) || PROFILE_FILES.some(file => existsSync(join(dest, file)))) return;
+  const conflict = list.some(row => row !== entry &&
+    (row?.projectName === old || legacyProjectKey(row?.path) === old));
+  for (const file of PROFILE_FILES) {
+    const from = join(src, file);
+    if (!existsSync(from)) continue;
+    if (conflict || !lstatSync(src).isDirectory() || !lstatSync(from).isFile()) {
+      entry.profileNeedsReview = true;
+      continue;
+    }
+    const settings = readJsonSafe(from, null);
+    if (!settings || Array.isArray(settings)) {
+      entry.profileNeedsReview = true;
+      continue;
+    }
+    mkdirSync(dest, { recursive: true, mode: 0o700 });
+    if (!lstatSync(dest).isDirectory()) throw new Error('Invalid workspace settings directory');
+    // Publish a separate inode with no-clobber semantics even when another
+    // process writes a new selection between the existence check and publish.
+    const tmp = join(dest, '.' + file + '.' + randomBytes(8).toString('hex'));
+    writeJsonAtomic(tmp, settings, { mode: 0o600 });
+    try { linkSync(tmp, join(dest, file)); }
+    catch (err) { if (err.code !== 'EEXIST') throw err; }
+    finally {
+      try { unlinkSync(tmp); } catch (err) { reportSwallowed('workspace.settings-cleanup', err); }
+    }
+  }
+}
+
 export async function registerWorkspace(absolutePath) {
   const result = await mutateJson(getWorkspacesFile(), (data) => {
     const resolvedPath = resolve(absolutePath);
-    const projectName = basename(resolvedPath).replace(/[^a-zA-Z0-9_\-\.]/g, '_');
+    const projectName = projectKeyForCwd(resolvedPath);
     let list = Array.isArray(data.workspaces) ? data.workspaces : [];
     // Windows NTFS 不分大小写——`C:\App` 跟 `c:\app` 是同目录但 `===` 视为不同。
     // 仅 Win 下小写化比较；POSIX 保持原样不引入回归。
     const pathEq = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
     const existing = list.find(w => pathEq(w.path, resolvedPath));
     if (existing) {
+      if (existing.profileNeedsReview && PROFILE_FILES.some(file => existsSync(join(LOG_DIR, projectName, file)))) {
+        delete existing.profileNeedsReview;
+      }
+      try { upgradeProfileSettings(existing, list, projectName); }
+      catch (err) {
+        reportSwallowed('workspace.settings-upgrade', err);
+        existing.profileNeedsReview = true;
+      }
+      if (existing.profileNeedsReview) {
+        console.warn('[CC Viewer] Previous proxy settings could not be attributed to this workspace. Check the proxy profile before sending.');
+      }
       existing.lastUsed = new Date().toISOString();
       existing.projectName = projectName;
       data.workspaces = list;

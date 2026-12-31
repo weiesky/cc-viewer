@@ -235,6 +235,27 @@ describe('workspace-launch crosstalk: foreign loads and starts never touch the v
     return { inst, mine, boundES, projES, boundCh, projCh };
   }
 
+  it('keeps the original name on mobile resume and follows the visible tab on a foreign launch', async () => {
+    const { projectKeyForCwd } = await import('@ccv/core/project-key');
+    const inst = await mount();
+    const cwd = '/work/项目甲';
+    const project = projectKeyForCwd(cwd);
+    inst.handleActivateChip({ project, cwd, instanceKey: 'ccv-a' });
+    await sleep(80);
+    assert.equal(document.title, '项目甲');
+    fire(esList.at(-1), 'workspace_started', { projectName: projectKeyForCwd('/work/项目乙'), path: '/work/项目乙' });
+    await sleep(80);
+    assert.equal(document.title, '项目甲');
+    assert.equal(inst.state.projectDisplayName, '项目乙');
+    inst._applyViewAttach('session-1', { project, instance: 'ccv-a' });
+    await sleep(80);
+    assert.equal(inst.state.viewedCwd, cwd);
+    assert.equal(inst.state.viewedDisplayName, '项目甲');
+    inst.handleDetachView();
+    await sleep(80);
+    assert.equal(document.title, '项目乙');
+  });
+
   it('a foreign workspace_started neither blanks the rendered project view nor opens a new socket', async () => {
     const { inst, mine, projES, projCh } = await mountTwoScopes();
     const reqBefore = inst.state.requests;

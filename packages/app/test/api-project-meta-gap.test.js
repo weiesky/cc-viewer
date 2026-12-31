@@ -75,6 +75,21 @@ describe('GET /api/project-name', () => {
     assert.deepEqual(res.json(), { projectName: '' });
   });
 
+  it('returns a separate original name for a hashed project', () => {
+    const cwd = join(PROJECT, '中文目录');
+    try {
+      process.env.CCV_PROJECT_DIR = cwd;
+      interceptor.initForWorkspace(cwd, { forceNew: true });
+      const res = makeRes();
+      route('/api/project-name')({}, res);
+      assert.match(res.json().projectName, /^ws-[0-9a-f]{16}$/);
+      assert.equal(res.json().displayName, '中文目录');
+    } finally {
+      process.env.CCV_PROJECT_DIR = PROJECT;
+      interceptor.initForWorkspace(PROJECT, { forceNew: true });
+    }
+  });
+
   it('reflects the project name after initForWorkspace (live binding)', () => {
     interceptor.initForWorkspace(PROJECT, { forceNew: true });
     const res = makeRes();

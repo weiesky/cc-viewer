@@ -61,7 +61,7 @@ after(() => {
 describe('projectKeyForCwd / transcriptDirForCwd', () => {
   it('derives the project key like interceptor.js (basename + sanitize)', () => {
     assert.equal(mod.projectKeyForCwd('/ws/alpha-project'), 'alpha-project');
-    assert.equal(mod.projectKeyForCwd('/ws/my proj!'), 'my_proj_');
+    assert.equal(mod.projectKeyForCwd('/ws/my proj!'), 'ws-6d0eedbe48f9ca89');
     assert.equal(mod.projectKeyForCwd(''), '');
     assert.equal(mod.projectKeyForCwd(null), '');
   });

@@ -1,3 +1,4 @@
+import { projectKeyForCwd } from '@ccv/core/project-key';
 // resolveSpawnModel (server/lib/spawn-model-resolver.js): resolves the "currently effective
 // config" model at spawn time. All data roots come via opts-injected mkdtemp temp dirs +
 // fake env; real user data is never read.
@@ -34,7 +35,7 @@ function writeProfiles(logDir, obj) {
 }
 function writeWorkspaceActive(logDir, spawnDir, activeId) {
   // Same sanitization rule as the resolver/interceptor
-  const projectName = spawnDir.split('/').pop().replace(/[^a-zA-Z0-9_\-\.]/g, '_');
+  const projectName = projectKeyForCwd(spawnDir);
   const dir = join(logDir, projectName);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'active-profile.json'), JSON.stringify({ activeId }));
@@ -127,8 +128,7 @@ describe('resolveSpawnModel: 三方 profile', () => {
       active: 'max',
       profiles: [{ id: 'max', name: 'Default' }, { id: 'ds', name: 'DeepSeek', ANTHROPIC_MODEL: 'deepseek-v4-pro' }],
     });
-    // spawnDir has chars needing sanitization (space→_), and the workspace file is placed
-    // under the sanitized directory name
+    // The spawn path and interceptor must look up the same hashed workspace.
     const spawnDir = '/Users/x/my project';
     writeWorkspaceActive(logDir, spawnDir, 'ds');
     assert.equal(resolveSpawnModel(spawnDir, {}, opts), 'deepseek-v4-pro', 'workspace override 生效');
@@ -144,7 +144,7 @@ describe('resolveSpawnModel: 三方 profile', () => {
     const spawnDir = '/Users/x/role proj';
     // Write the new-format file directly (with roles) — spawn resolution only reads
     // activeId (main role); roles must be ignored
-    const projectName = spawnDir.split('/').pop().replace(/[^a-zA-Z0-9_\-\.]/g, '_');
+    const projectName = projectKeyForCwd(spawnDir);
     const dir = join(logDir, projectName);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'active-profile.json'), JSON.stringify({

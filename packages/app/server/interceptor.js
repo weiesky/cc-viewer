@@ -1,3 +1,4 @@
+import { decodeProjectDir } from './lib/project-dir-header.js';
 // LLM Request Interceptor
 // 拦截并记录所有Claude API请求
 // Wire format 协议详见 docs/WIRE_FORMAT.md（mainAgent entry 形态 / 关键字段 / 信号链路）
@@ -1464,14 +1465,13 @@ export function setupInterceptor() {
           // project rather than this ccv process's cwd. Set ONLY the dedicated
           // `_resumeProject` override (the writer prefers it over the bound
           // project); `entry.project` keeps its original process-cwd meaning for
-          // every other consumer. projectKeyForCwd takes only the basename and
-          // sanitizes it, so the header cannot path-traverse.
+          // every other consumer. projectKeyForCwd always produces a safe storage key.
           ...(() => {
-            const dir = findHeader(headers, 'x-ccv-project-dir');
+            const dir = decodeProjectDir(findHeader(headers, 'x-ccv-project-dir'));
             const proj = (typeof dir === 'string' && dir) ? projectKeyForCwd(dir) : '';
             if (!proj) return {};
             // Same-name session isolation (2026-10-07): also surface the RAW full cwd
-            // (`dir`, the findHeader output — NOT the projectKeyForCwd basename above)
+            // (the decoded header value)
             // as `_resumeProjectCwd`, so the writer can stamp `meta.cwd` on the session
             // dir. The read-side fallback then tightens by full-path cwd, telling two
             // cross-dir same-basename projects apart (basename routing cannot). Using the
